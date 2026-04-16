@@ -1,0 +1,62 @@
+{
+  "name": "grasp",
+  "displayName": "Grasp",
+  "description": "Asistente pedagógico de código para VS Code, impulsado por modelos locales vía Ollama",
+  "version": "0.0.1",
+  "publisher": "grasp-dev",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "grasp.openChat",
+        "title": "Grasp: Abrir chat"
+      },
+      {
+        "command": "grasp.explainSelection",
+        "title": "Grasp: Explícame esto"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "grasp.explainSelection",
+          "when": "editorHasSelection",
+          "group": "grasp"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "grasp-sidebar",
+          "title": "Grasp",
+          "icon": "$(comment-discussion)"
+        }
+      ]
+    },
+    "views": {
+      "grasp-sidebar": [
+        {
+          "type": "webview",
+          "id": "grasp.chatView",
+          "name": "Chat"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}
