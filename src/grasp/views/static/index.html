@@ -45,7 +45,7 @@
   .chip.map { padding-right: 10px; }
   .map-actions { display: flex; gap: 6px; }
   .map-actions button { flex: 1; padding: 6px 8px; font-size: 13px; }
-  #mapStatus { margin: 0; font-size: 12px; color: var(--muted); }
+  #mapStatus, #profileName { margin: 0; font-size: 12px; color: var(--muted); }
 
   /* elección del modelo: ventana superpuesta */
   #modelInfo { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -114,6 +114,7 @@
     <h2>Proyecto</h2>
     <button id="openFolder">Abrir carpeta del proyecto</button>
     <div class="folder" hidden><span id="folderName"></span><button id="closeFolder" aria-label="Cerrar carpeta" title="Cerrar carpeta">×</button></div>
+    <p id="profileName" hidden></p>
     <div class="map-actions" hidden>
       <button class="ghost" id="genMap" title="Crea ARQUITECTURA.md: capas, qué hace cada archivo y cómo se conectan. Después se actualiza solo">Crear mapa</button>
       <button class="ghost" id="viewMap" hidden>Ver mapa</button>
@@ -346,6 +347,8 @@
     document.querySelector(".folder").hidden = !open;
     document.querySelector(".map-actions").hidden = !open;
     $("filter").hidden = !open;
+    $("profileName").hidden = !open;
+    $("profileName").textContent = open ? ws.profile : "";
     $("folderName").textContent = open ? ws.name : "";
     $("folderName").title = open ? ws.root : "";
     if ($("folderName").dataset.root !== ws.root) { selected.clear(); $("filter").value = ""; }  // otra carpeta: empezar de cero

@@ -14,18 +14,23 @@ class WorkspaceError(Exception):
 
 
 class Workspace:
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path, ignored_dirs=frozenset(), listed_suffixes: tuple[str, ...] | None = None):
+        """ignored_dirs y listed_suffixes los pone el perfil del proyecto (p. ej. Unity ignora Library/)."""
         self.root = Path(root).expanduser().resolve()
         if not self.root.is_dir():
             raise WorkspaceError(f"La carpeta no existe: {root}")
+        self.ignored_dirs = IGNORED_DIRS | set(ignored_dirs)
+        self.listed_suffixes = listed_suffixes
 
     def list_files(self) -> list[str]:
         """Rutas relativas (con /) de los archivos del proyecto, sin las carpetas ignoradas."""
         files = []
         for dirpath, dirnames, filenames in os.walk(self.root):
             # quitar de dirnames hace que os.walk no entre en esas carpetas
-            dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_DIRS and not d.startswith("."))
+            dirnames[:] = sorted(d for d in dirnames if d not in self.ignored_dirs and not d.startswith("."))
             for name in sorted(filenames):
+                if self.listed_suffixes and not name.endswith(self.listed_suffixes):
+                    continue
                 path = Path(dirpath) / name
                 if path.stat().st_size <= MAX_FILE_BYTES:
                     files.append(path.relative_to(self.root).as_posix())

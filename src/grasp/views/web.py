@@ -58,7 +58,8 @@ def workspace_info():
     ws = controller.workspace
     if ws is None:
         return {"root": None}
-    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status()}
+    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status(),
+            "profile": controller.profile.name}
 
 
 def keep_map_updated():

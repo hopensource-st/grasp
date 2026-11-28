@@ -1,6 +1,6 @@
 # 🌻 Grasp
 
-Tutor de programación **local y privado** especializado en **programación orientada a objetos** y en el patrón **Modelo-Vista-Controlador**, en Java y Python.
+Tutor de programación **local y privado** especializado en **programación orientada a objetos** y arquitectura: **MVC** en aplicaciones Java/Python y **arquitectura por componentes** en videojuegos con **Unity (C#)**.
 
 Grasp no te da el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas. Cuando se lo pides, te da la solución completa organizada en clases y capas MVC.
 
@@ -8,6 +8,7 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 - **Gratis y open source:** licencia AGPL-3.0.
 - **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
 - **Lee tu proyecto:** abre una carpeta, marca archivos y pregunta sobre tu propio código (solo lectura).
+- **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
 ## Uso (Windows)
@@ -46,7 +47,8 @@ src/grasp/
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
-│   ├── code_structure.py       análisis sin IA: clases, imports, capas MVC e infracciones
+│   ├── project_profile.py      perfiles de proyecto (MVC, Unity): capas, reglas y archivos
+│   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
 │   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente)
@@ -128,7 +130,7 @@ Campos: nombre exacto en Ollama, nombre visible, GB de descarga, GB de tarjeta g
 
 ```powershell
 .venv\Scripts\python -m pytest
-.uild_exe.ps1
+.\build_exe.ps1
 ```
 
 Si el modelo que tenía elegido un usuario ya no está instalado, Grasp le vuelve a mostrar la ventana de elección al abrirlo. El modelo antiguo se queda en su disco; se borra con `ollama rm <modelo>`.

@@ -65,7 +65,8 @@ src/grasp/
 │   ├── model_catalog.py     modelos que se ofrecen (Ligero / Potente)
 │   ├── settings.py          preferencias en settings.json
 │   ├── workspace.py         Workspace: la carpeta de proyecto abierta (solo lectura)
-│   ├── code_structure.py    análisis del código SIN IA: clases, imports, capa MVC, infracciones
+│   ├── project_profile.py   perfiles (MVC, Unity): capas, reglas, archivos, consejos
+│   ├── code_structure.py    análisis del código SIN IA (Python, Java, C#): clases, dependencias, infracciones
 │   ├── architecture_map.py  el mapa ARQUITECTURA.md y las descripciones del modelo (con caché)
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
@@ -180,12 +181,29 @@ Al primer arranque, la ventana de Grasp muestra los modelos de `model_catalog.py
 
 ---
 
+## Perfiles de proyecto: MVC y Unity
+
+Al abrir una carpeta, Grasp detecta qué tipo de proyecto es (`detect_profile`): si tiene `Assets/` y `ProjectSettings/`, es **Unity**; si no, **aplicación MVC** (Python/Java). El perfil decide qué archivos se analizan, qué carpetas se ignoran, qué capas tiene el mapa, qué reglas se comprueban y qué consejos extra recibe el tutor.
+
+| Decisión | Por qué |
+|----------|---------|
+| Perfil como datos (`ProjectProfile`) | Añadir Unreal será crear otro perfil, sin tocar el análisis ni el mapa |
+| Capas de Unity por **clase base**, no por carpeta | `: MonoBehaviour` → Componentes, `: ScriptableObject` → Datos, C# sin base → Lógica. Las carpetas `Editor/` y `UI/` mandan sobre lo anterior |
+| Regla estrella: el juego no puede usar scripts de **Editor** | Es una regla real de Unity: el juego no compila al exportarlo. Detectarla antes ahorra un buen susto |
+| Dependencias en C# por nombre de clase | `using` apunta a un namespace, no a un archivo. Se busca en cada archivo el nombre de las clases de los demás (una sola expresión regular con todos los nombres) |
+| Unity solo lista código y textos útiles | `Assets/` está lleno de texturas, modelos y `.meta`; se listan `.cs`, `.asmdef`, `.json`, shaders... Se ignoran `Library/`, `Temp/`, `Obj/`, `Logs/`... |
+| Consejos del perfil como mensaje aparte | Las instrucciones base no crecen para todos; los consejos de Unity (ciclo de vida, `[SerializeField]`, cachear `GetComponent`) solo se envían con un proyecto Unity |
+| Caracteres invisibles en el código | Al generar texto con `\b` desde un script, se coló un carácter de "retroceso" en vez de `\b`. Las expresiones regulares fallaban sin dar error. Comprobado ahora en todos los archivos |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
 - La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
-- Solo Python y Java en el mapa.
+- Mapa: Python, Java y C# (Unity). Unreal (C++) pendiente.
+- C#: las dependencias no ignoran comentarios ni textos entre comillas.
 - La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.
 - Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 
