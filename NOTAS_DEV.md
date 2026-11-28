@@ -1,204 +1,120 @@
 # Notas de desarrollo — Grasp
 
-> Este archivo documenta qué se construyó en cada paso, por qué se tomaron ciertas decisiones, y qué conceptos nuevos aparecen. Está escrito para alguien que está aprendiendo JavaScript/TypeScript mientras construye el proyecto.
+> Qué se construyó, por qué, y qué conceptos aparecen. Escrito para alguien que aprende mientras construye.
+
+> **Historia:** Grasp empezó como extensión de VS Code en TypeScript. Ese esqueleto se descartó (2026-11-28) y el proyecto pasó a Python con orientación a objetos y MVC, pensado para empaquetarse con Docker.
 
 ---
 
-## Paso 0 — Scaffolding: la estructura base
+## Qué es Grasp ahora
 
-### ¿Qué es el scaffolding?
+Un tutor de programación que se abre en el navegador y funciona 100 % en tu ordenador con Ollama. Está especializado en **programación orientada a objetos** y en el patrón **Modelo-Vista-Controlador**, en Java y en Python.
 
-"Scaffolding" (andamiaje) es el esqueleto inicial de un proyecto: los archivos de configuración que le dicen a las herramientas cómo compilar, qué permisos tiene la extensión, y cómo está organizado el código. Sin esto, nada funciona.
-
-En este paso no se escribió lógica real todavía. Se crearon solo los archivos necesarios para que VS Code reconozca el proyecto como una extensión válida y para que TypeScript sepa cómo compilarlo.
-
----
-
-### Archivos creados
-
-#### `package.json`
-
-En proyectos JavaScript/TypeScript, `package.json` es el archivo más importante de la raíz. Tiene dos roles distintos que conviene separar mentalmente:
-
-**Rol 1 — Manifiesto de la extensión (específico de VS Code)**
-VS Code lee ciertos campos de este archivo para saber qué hace la extensión:
-
-```json
-"engines": { "vscode": "^1.80.0" }
-```
-Le dice a VS Code: "esta extensión requiere VS Code 1.80 o superior". El `^` significa "esta versión o cualquier superior".
-
-```json
-"main": "./out/extension.js"
-```
-Le dice a VS Code dónde está el archivo compilado que debe cargar cuando la extensión se activa. Nota que apunta a `out/`, no a `src/`: TypeScript compila el código y lo deposita en `out/`.
-
-```json
-"activationEvents": []
-```
-Lista de eventos que activan la extensión. Está vacío porque VS Code moderno detecta automáticamente los comandos registrados en `contributes.commands` y activa la extensión cuando se usan.
-
-**Rol 2 — Configuración de dependencias y scripts (estándar de npm)**
-
-```json
-"scripts": {
-  "compile": "tsc -p ./",
-  "watch": "tsc -watch -p ./"
-}
-```
-Son atajos de terminal. `npm run compile` compila TypeScript a JavaScript una vez. `npm run watch` lo hace automáticamente cada vez que guardas un archivo.
-
-```json
-"devDependencies": {
-  "@types/vscode": "^1.80.0",
-  "@types/node": "^20.0.0",
-  "typescript": "^5.0.0"
-}
-```
-Son dependencias solo para desarrollo (no se incluyen en la extensión final):
-- `@types/vscode`: definiciones de tipos de la API de VS Code. Sin esto, TypeScript no sabe qué son `vscode.window`, `vscode.commands`, etc.
-- `@types/node`: definiciones de tipos de Node.js (el entorno donde corre el código).
-- `typescript`: el compilador de TypeScript.
-
-**¿Qué hay en `contributes`?**
-
-```json
-"contributes": {
-  "commands": [...],
-  "menus": {...},
-  "viewsContainers": {...},
-  "views": {...}
-}
-```
-
-Este bloque le dice a VS Code qué aporta la extensión:
-- `commands`: los comandos que aparecen en la paleta de comandos (`Ctrl+Shift+P`).
-- `menus.editor/context`: qué comandos aparecen en el menú del clic derecho del editor (configurado para aparecer solo cuando hay texto seleccionado: `"when": "editorHasSelection"`).
-- `viewsContainers` + `views`: registran el panel lateral de Grasp en la barra de actividad (los iconos de la izquierda de VS Code).
+Cómo se comporta (definido en `models/tutor_prompt.py`):
+1. Pregunta si le falta contexto.
+2. Enseña los conceptos con ejemplos cortos.
+3. Guía con preguntas para que pienses el siguiente paso.
+4. Solo da el código completo cuando se lo pides, y lo organiza en clases y capas MVC.
 
 ---
 
-#### `tsconfig.json`
+## Cómo se usa
 
-Le dice al compilador de TypeScript cómo hacer su trabajo:
+```powershell
+# una vez
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
 
-```json
-"module": "commonjs"
+# cada vez
+.venv\Scripts\python -m grasp        # abre http://127.0.0.1:8000
+.venv\Scripts\python -m pytest       # tests
 ```
-El formato de módulos que usa Node.js. VS Code corre en Node.js, así que usamos este formato.
 
-```json
-"target": "ES2020"
+Como ejecutable de doble clic (`dist\Grasp.exe`):
+```powershell
+.\build_exe.ps1        # genera dist\Grasp.exe (~17 MB, lleva Python dentro)
 ```
-A qué versión de JavaScript compilar. ES2020 es compatible con Node.js moderno y tiene todas las funciones que necesitamos.
+Al abrirlo: comprueba que Ollama está encendido, descarga el modelo si falta (solo la primera vez), arranca el servidor en segundo plano y abre Grasp **en su propia ventana**, sin consola ni navegador. Cerrar la ventana apaga Grasp.
 
-```json
-"outDir": "./out",
-"rootDir": "./src"
-```
-Los archivos `.ts` viven en `src/`. Cuando se compilan, los `.js` resultantes van a `out/`. Esta separación mantiene el código fuente limpio.
+- **Aplicación de ventana, como un videojuego o Discord.** `--windowed` le dice a PyInstaller que Windows no abra consola. La ventana la pone **pywebview** (BSD), que muestra la página del chat usando el motor de Edge (WebView2) que ya trae Windows. Por dentro sigue siendo la misma web: la Vista no ha cambiado.
+- **El servidor va en un hilo (`threading.Thread`).** El hilo principal se queda con la ventana; cuando se cierra, el programa termina y el hilo se apaga con él (`daemon=True`).
+- **Sin consola no hay `print` ni `input`.** Las preguntas y errores salen como ventanitas de Windows (`MessageBoxW` vía `ctypes`, incluido en Python). Los mensajes técnicos van a `%LOCALAPPDATA%\Grasp\grasp.log` por si algo falla.
+- La instalación de Ollama (winget) y la descarga del modelo (`ollama pull`) abren su propia ventana con el progreso, solo esas veces.
 
-```json
-"strict": true
-```
-Activa todas las comprobaciones de TypeScript. Hace que el compilador sea exigente: si algo puede ser `null` o `undefined`, obliga a manejarlo explícitamente. Más trabajo al principio, menos bugs en producción.
+- **PyInstaller** (GPL con excepción, gratis) empaqueta Python + Grasp en un `.exe`. Por eso `__main__.py` importa `app` directamente: dentro del `.exe` uvicorn no puede buscar el módulo por su nombre en texto.
+- **Ollama se instala solo** (`src/grasp/ollama_setup.py`): si no está, Grasp pregunta "¿Instalarlo ahora?" y usa `winget`, el instalador de programas que trae Windows 10/11. Winget descarga el instalador oficial de Ollama y comprueba que no está alterado. Si Ollama está instalado pero apagado, Grasp lo arranca en segundo plano. Se eligió winget en vez de meter el instalador de Ollama dentro del `.exe` porque así Grasp sigue siendo pequeño y siempre instala la última versión.
+- Windows mostrará el aviso "Windows protegió su PC" porque el `.exe` no está firmado: "Más información" → "Ejecutar de todas formas". Firmarlo cuesta dinero; para un proyecto open source se puede pedir gratis a SignPath.
 
-```json
-"sourceMap": true
+Con Docker (cuando lo instales):
+```powershell
+docker compose up -d
+docker compose exec ollama ollama pull llama3.2:3b   # solo la primera vez
 ```
-Genera archivos `.map` que permiten que el debugger muestre el código TypeScript original aunque el código que corre sea JavaScript compilado.
 
 ---
 
-#### `src/extension.ts`
+## Estructura y responsabilidades
 
-El punto de entrada de la extensión. VS Code lo carga automáticamente al activarse.
-
-**Concepto: módulos en TypeScript**
-```typescript
-import * as vscode from 'vscode';
 ```
-Importa todo lo que ofrece la librería `vscode` y lo pone bajo el nombre `vscode`. A partir de aquí, `vscode.window`, `vscode.commands`, etc. están disponibles.
-
-**Concepto: `export`**
-```typescript
-export function activate(...) { }
-export function deactivate() { }
+src/grasp/
+├── __main__.py              python -m grasp → arranca el servidor
+├── config.py                URL de Ollama, modelo, host y puerto (variables de entorno)
+├── models/                  MODELO: datos y reglas, no sabe que existe una web
+│   ├── conversation.py      Message, Conversation (y el recorte de contexto)
+│   ├── conversation_store.py  ConversationStore: guarda en SQLite
+│   ├── llm_client.py        OllamaClient
+│   └── tutor_prompt.py      las instrucciones del tutor
+├── controllers/             CONTROLADOR: coordina
+│   └── chat_controller.py   ChatController
+└── views/                   VISTA: lo que ve el usuario
+    ├── web.py               rutas HTTP (FastAPI)
+    └── static/index.html    la página del chat
+tests/test_chat_controller.py
 ```
-`export` significa que estas funciones son visibles desde fuera del archivo. VS Code busca específicamente dos funciones exportadas con estos nombres exactos: `activate` y `deactivate`. Son el contrato entre VS Code y la extensión.
 
-**La función `activate`**
-```typescript
-export function activate(context: vscode.ExtensionContext) {
-```
-`context` es un objeto que VS Code nos pasa con utilidades importantes:
-- `context.subscriptions`: un array donde registramos recursos que deben limpiarse al desactivar la extensión.
-- `context.globalState`: almacenamiento persistente entre sesiones (lo usaremos en Fase 2).
-- `context.extensionUri`: la ruta donde está instalada la extensión (necesario para la webview).
-
-**Registrar un comando**
-```typescript
-const openChatCommand = vscode.commands.registerCommand('grasp.openChat', () => {
-    vscode.window.showInformationMessage('...');
-});
-context.subscriptions.push(openChatCommand);
-```
-Tres partes:
-1. `registerCommand('grasp.openChat', callback)`: registra el comando con el ID `grasp.openChat`. Este ID debe coincidir exactamente con lo declarado en `package.json`.
-2. El segundo argumento es una función flecha (`() => { ... }`) que se ejecuta cuando el usuario activa el comando.
-3. `.push(openChatCommand)` en subscriptions: asegura que el comando se desregistra cuando la extensión se desactiva. Si no hiciéramos esto, habría una fuga de memoria.
-
-**¿Por qué los comandos son placeholders por ahora?**
-Porque los comandos reales dependen de módulos que aún no existen (`chatPanel.ts`, etc.). Es mejor tener comandos que funcionan (aunque hagan poco) que código que no compila. En cada paso siguiente se reemplazará el contenido del callback por la lógica real.
+**La regla de oro de MVC:** las dependencias solo van hacia dentro. `views` importa `controllers`, `controllers` importa `models`, y `models` no importa a nadie. Por eso se podría cambiar la web por una app de terminal sin tocar el Modelo.
 
 ---
 
-#### `.vscodeignore`
+## Conceptos de POO que aparecen
 
-Cuando la extensión se empaqueta para distribuir (`.vsix`), este archivo le dice qué NO incluir. El código fuente TypeScript (`src/`) no se incluye porque el usuario final no lo necesita: solo necesita el JavaScript compilado en `out/`.
-
-#### `.gitignore`
-
-Le dice a git qué archivos no rastrear:
-- `out/`: código compilado. Se puede regenerar en cualquier momento con `npm run compile`, no tiene sentido guardarlo en git.
-- `node_modules/`: las dependencias descargadas por npm. Pesan mucho y cualquiera puede instalarlas con `npm install`.
-- `*.vsix`: paquetes de distribución de la extensión.
+- **Clase y objeto.** `Conversation` es la clase (el molde); `Conversation(TUTOR_PROMPT)` crea un objeto (una conversación concreta).
+- **Encapsulación.** Nadie fuera de `Conversation` manipula la lista de mensajes a mano: se usan sus métodos `add`, `remove_last` y `reset`. Si mañana cambia cómo se guardan los mensajes, solo cambia esa clase.
+- **`@dataclass`.** `Message` solo guarda datos (`role`, `content`). El decorador genera automáticamente el constructor y la comparación, así no hay que escribirlos.
+- **Inyección de dependencias.** `ChatController` no crea su `OllamaClient`: lo **recibe** en el constructor. Por eso en los tests se le puede pasar un `FakeClient` que devuelve texto fijo, sin necesitar Ollama.
+- **Polimorfismo ("duck typing").** `FakeClient` no hereda de `OllamaClient`; solo tiene un método `stream_chat` con la misma forma. A Python le basta con eso: "si camina como un pato y hace cua, es un pato". En Java aquí se usaría una `interface`.
 
 ---
 
-### Cómo compilar y probar este scaffolding
+## Decisiones
 
-1. Abre una terminal en la raíz del proyecto.
-2. Instala las dependencias: `npm install`
-3. Compila: `npm run compile`
-4. Presiona `F5` en VS Code para abrir una ventana de desarrollo con la extensión cargada.
-5. En esa ventana, presiona `Ctrl+Shift+P` y escribe "Grasp" — deberías ver los dos comandos registrados.
-
-Si todo funciona, el scaffolding es válido.
-
----
-
-### Lo que falta (próximos pasos)
-
-| Paso | Módulo | Qué agrega |
-|------|--------|------------|
-| 1 | `src/ollamaClient.ts` | Comunicación HTTP con Ollama |
-| 2 | `src/promptEngine.ts` | System prompt pedagógico |
-| 3 | `src/chatPanel.ts` + `webview/` | UI del chat |
-| 4 | Streaming en `ollamaClient.ts` | Respuestas progresivas |
-| 5 | `src/contextManager.ts` | Qué código se le pasa al modelo |
-| 6 | `src/setupWizard.ts` | Onboarding con detección de Ollama |
-| 7 | Comando "Explícame esto" | Integración con el editor |
+| Decisión | Por qué |
+|----------|---------|
+| Vista web en vez de ventana de escritorio | Dentro de Docker las ventanas (Tkinter, Qt) dan problemas; una web funciona igual en cualquier sistema |
+| FastAPI + Uvicorn como únicas dependencias | Rutas web y respuestas en streaming con muy poco código |
+| Sin Jinja2 | La página es un HTML fijo; el texto lo rellena JavaScript. No hace falta un motor de plantillas |
+| `urllib` para hablar con Ollama | Viene con Python; Ollama solo necesita un POST con JSON |
+| Streaming | Ollama manda la respuesta en trozos (un JSON por línea); se reenvían al navegador según llegan |
+| `textContent` para los mensajes del usuario | Nunca `innerHTML`: así un texto con etiquetas HTML no puede ejecutar código en la página |
+| Markdown con `marked` + `DOMPurify` | El modelo responde en Markdown (`**negrita**`, bloques de código...). `marked` lo convierte en HTML y `DOMPurify` borra lo peligroso (`<script>`, `onerror=`...) antes de mostrarlo. Están copiados en `views/static/` (no se cargan de internet) para que Grasp funcione sin conexión y no avise a nadie de que se está usando. Licencias: MIT y Apache-2.0 |
+| Validación en `Question` | El texto debe tener entre 1 y 20 000 caracteres; FastAPI rechaza lo demás con un error 422 |
+| Si Ollama falla, no se guarda la pregunta | Para no dejar una pregunta sin respuesta que confunda al modelo después |
+| Varias conversaciones en SQLite | `sqlite3` viene con Python: un único archivo (`%LOCALAPPDATA%\Grasp\grasp.db`), sin servidor de base de datos. En Docker va en el volumen `grasp-data` |
+| Se guarda todo, se envía solo lo reciente | El modelo tiene una "memoria de trabajo" limitada (contexto, `GRASP_CONTEXT_TOKENS`, 8192 tokens). `Conversation.context_window()` envía el prompt del tutor + los mensajes más recientes que quepan en 3/4 de ese tamaño; el cuarto restante queda para la respuesta. Lo antiguo sigue guardado y visible, pero el tutor ya no lo "recuerda" |
+| `num_ctx` fijo en cada petición | Si no, Ollama usa su propio valor por defecto y no sabríamos cuánto cabe |
+| El prompt del tutor no se guarda en la base de datos | Se añade al enviar, así cambiar las instrucciones afecta también a conversaciones antiguas |
+| Vaciar / borrar / borrar todas | Vaciar olvida los mensajes pero conserva la conversación; borrar la elimina; las tres piden confirmación |
+| Docker: puerto `127.0.0.1:8000` | La app no tiene contraseña; así solo se abre desde tu propio ordenador |
+| Modelo por defecto `llama3.2:3b` | Es el que está instalado. Se cambia con la variable `GRASP_MODEL` (recomendado: `qwen2.5-coder:7b`) |
 
 ---
 
-### Preguntas abiertas / cosas a evaluar
+## Pendiente (marcado con `ponytail:` en el código)
 
-> Esta sección se irá llenando con dudas que surjan durante el desarrollo y observaciones sobre qué explicaciones funcionaron bien.
-
-- [ ] ¿El nivel de detalle de estas notas es útil, o sobra/falta información?
-- [ ] ¿Las analogías usadas (contrato, andamiaje) ayudan o confunden?
+- Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
+- Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
+- Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 
 ---
 
-*Última actualización: Paso 0 — Scaffolding*
+*Última actualización: 2026-11-28 — paso a Python con POO y MVC*

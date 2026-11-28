@@ -1,0 +1,80 @@
+"""Vista web: rutas HTTP finas que solo pasan datos entre el navegador y el Controlador."""
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from grasp import config
+from grasp.controllers.chat_controller import ChatController
+from grasp.models.conversation_store import ConversationStore
+from grasp.models.llm_client import OllamaClient
+from grasp.models.tutor_prompt import TUTOR_PROMPT
+
+STATIC = Path(__file__).parent / "static"
+
+app = FastAPI(title="Grasp")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+controller = ChatController(
+    OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS),
+    ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
+    config.CONTEXT_TOKENS,
+)
+
+
+class Question(BaseModel):
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/conversations")
+def list_conversations():
+    return controller.list()
+
+
+@app.post("/conversations")
+def create_conversation():
+    conversation = controller.create()
+    return {"id": conversation.id, "title": conversation.title}
+
+
+@app.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: int):
+    conversation = controller.get(conversation_id)
+    if conversation is None:
+        raise HTTPException(404, "Conversación no encontrada")
+    return {"id": conversation.id, "title": conversation.title,
+            "messages": [{"role": m.role, "content": m.content} for m in conversation.messages]}
+
+
+@app.delete("/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int):
+    if not controller.delete(conversation_id):
+        raise HTTPException(404, "Conversación no encontrada")
+    return {"ok": True}
+
+
+@app.delete("/conversations")
+def delete_all_conversations():
+    controller.delete_all()
+    return {"ok": True}
+
+
+@app.delete("/conversations/{conversation_id}/messages")
+def clear_conversation(conversation_id: int):
+    if not controller.clear(conversation_id):
+        raise HTTPException(404, "Conversación no encontrada")
+    return {"ok": True}
+
+
+@app.post("/conversations/{conversation_id}/chat")
+def chat(conversation_id: int, q: Question):
+    stream = controller.send(conversation_id, q.text)
+    if stream is None:
+        raise HTTPException(404, "Conversación no encontrada")
+    return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
