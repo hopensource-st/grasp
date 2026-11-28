@@ -4,12 +4,10 @@ Prepara Ollama, arranca el servidor en segundo plano y abre Grasp en su propia v
 Al cerrar la ventana se apaga todo. Sin consola: los avisos se muestran como ventanas de Windows.
 """
 import ctypes
-import os
 import socket
 import sys
 import threading
 import time
-from pathlib import Path
 
 import uvicorn
 import webview
@@ -79,8 +77,8 @@ def ensure_ready(client: OllamaClient) -> bool:
 
 def main():
     if sys.stdout is None:  # .exe sin consola: los mensajes técnicos van a un archivo para poder diagnosticar
-        log = Path(os.environ.get("LOCALAPPDATA", ".")) / "Grasp" / "grasp.log"
-        log.parent.mkdir(parents=True, exist_ok=True)
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        log = config.DATA_DIR / "grasp.log"
         sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
 
     if already_running():

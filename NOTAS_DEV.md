@@ -60,7 +60,8 @@ src/grasp/
 ├── __main__.py              python -m grasp → arranca el servidor
 ├── config.py                URL de Ollama, modelo, host y puerto (variables de entorno)
 ├── models/                  MODELO: datos y reglas, no sabe que existe una web
-│   ├── conversation.py      Message, Conversation
+│   ├── conversation.py      Message, Conversation (y el recorte de contexto)
+│   ├── conversation_store.py  ConversationStore: guarda en SQLite
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
 ├── controllers/             CONTROLADOR: coordina
@@ -97,7 +98,12 @@ tests/test_chat_controller.py
 | `textContent` para los mensajes del usuario | Nunca `innerHTML`: así un texto con etiquetas HTML no puede ejecutar código en la página |
 | Markdown con `marked` + `DOMPurify` | El modelo responde en Markdown (`**negrita**`, bloques de código...). `marked` lo convierte en HTML y `DOMPurify` borra lo peligroso (`<script>`, `onerror=`...) antes de mostrarlo. Están copiados en `views/static/` (no se cargan de internet) para que Grasp funcione sin conexión y no avise a nadie de que se está usando. Licencias: MIT y Apache-2.0 |
 | Validación en `Question` | El texto debe tener entre 1 y 20 000 caracteres; FastAPI rechaza lo demás con un error 422 |
-| Si Ollama falla, se borra la pregunta del historial | Para no dejar una pregunta sin respuesta que confunda al modelo después |
+| Si Ollama falla, no se guarda la pregunta | Para no dejar una pregunta sin respuesta que confunda al modelo después |
+| Varias conversaciones en SQLite | `sqlite3` viene con Python: un único archivo (`%LOCALAPPDATA%\Grasp\grasp.db`), sin servidor de base de datos. En Docker va en el volumen `grasp-data` |
+| Se guarda todo, se envía solo lo reciente | El modelo tiene una "memoria de trabajo" limitada (contexto, `GRASP_CONTEXT_TOKENS`, 8192 tokens). `Conversation.context_window()` envía el prompt del tutor + los mensajes más recientes que quepan en 3/4 de ese tamaño; el cuarto restante queda para la respuesta. Lo antiguo sigue guardado y visible, pero el tutor ya no lo "recuerda" |
+| `num_ctx` fijo en cada petición | Si no, Ollama usa su propio valor por defecto y no sabríamos cuánto cabe |
+| El prompt del tutor no se guarda en la base de datos | Se añade al enviar, así cambiar las instrucciones afecta también a conversaciones antiguas |
+| Vaciar / borrar / borrar todas | Vaciar olvida los mensajes pero conserva la conversación; borrar la elimina; las tres piden confirmación |
 | Docker: puerto `127.0.0.1:8000` | La app no tiene contraseña; así solo se abre desde tu propio ordenador |
 | Modelo por defecto `llama3.2:3b` | Es el que está instalado. Se cambia con la variable `GRASP_MODEL` (recomendado: `qwen2.5-coder:7b`) |
 
@@ -105,8 +111,9 @@ tests/test_chat_controller.py
 
 ## Pendiente (marcado con `ponytail:` en el código)
 
-- Una única conversación compartida: si varias personas usan el mismo servidor, comparten historial. Solucionar con una conversación por sesión.
-- El historial crece sin límite: recortarlo cuando las conversaciones largas llenen el contexto del modelo.
+- Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
+- Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
+- Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 
 ---
 

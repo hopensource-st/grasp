@@ -1,28 +1,53 @@
 from collections.abc import Iterator
 
 from grasp.models.conversation import Conversation
+from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 
 
 class ChatController:
-    """Recibe la pregunta de la Vista, la guarda en la conversación y pide la respuesta al modelo."""
+    """Coordina la Vista con los modelos: conversaciones guardadas y el cliente de Ollama."""
 
-    def __init__(self, client: OllamaClient, conversation: Conversation):
-        self.client = client  # se recibe desde fuera: en los tests se cambia por uno falso
-        self.conversation = conversation
+    def __init__(self, client: OllamaClient, store: ConversationStore, max_context_tokens: int):
+        self.client = client  # se reciben desde fuera: en los tests se cambian por otros
+        self.store = store
+        # se reserva un cuarto del contexto para que quepa la respuesta del modelo
+        self.history_tokens = max_context_tokens * 3 // 4
 
-    def send(self, text: str) -> Iterator[str]:
-        self.conversation.add("user", text)
+    def list(self) -> list[dict]:
+        return self.store.list()
+
+    def create(self) -> Conversation:
+        return self.store.create()
+
+    def get(self, conversation_id: int) -> Conversation | None:
+        return self.store.get(conversation_id)
+
+    def delete(self, conversation_id: int) -> bool:
+        return self.store.delete(conversation_id)
+
+    def clear(self, conversation_id: int) -> bool:
+        return self.store.clear_messages(conversation_id)
+
+    def delete_all(self) -> None:
+        self.store.delete_all()
+
+    def send(self, conversation_id: int, text: str) -> Iterator[str] | None:
+        """Devuelve la respuesta trozo a trozo, o None si la conversación no existe."""
+        conversation = self.store.get(conversation_id)
+        if conversation is None:
+            return None
+        return self._stream(conversation, text)
+
+    def _stream(self, conversation: Conversation, text: str) -> Iterator[str]:
+        conversation.add("user", text)
         reply = []
         try:
-            for chunk in self.client.stream_chat(self.conversation.messages):
+            for chunk in self.client.stream_chat(conversation.context_window(self.history_tokens)):
                 reply.append(chunk)
                 yield chunk
         except OSError as e:  # URLError y los errores de Ollama son OSError
-            self.conversation.remove_last()  # no dejar una pregunta sin respuesta en el historial
-            yield f"\n[No puedo hablar con Ollama: {e}. ¿Está encendido?]"
-            return
-        self.conversation.add("assistant", "".join(reply))
-
-    def reset(self) -> None:
-        self.conversation.reset()
+            yield f"\n\n*No puedo hablar con Ollama: {e}. ¿Está encendido?*"
+            return  # no se guarda nada: así no queda una pregunta sin respuesta
+        self.store.add_message(conversation.id, "user", text)
+        self.store.add_message(conversation.id, "assistant", "".join(reply))

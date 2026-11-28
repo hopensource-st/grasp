@@ -9,10 +9,11 @@ from grasp.models.conversation import Message
 class OllamaClient:
     """Habla con la API HTTP de Ollama. Solo usa la librería estándar (urllib)."""
 
-    def __init__(self, base_url: str, model: str):
+    def __init__(self, base_url: str, model: str, context_tokens: int = 8192):
         self.base_url = base_url.rstrip("/")
         self.url = self.base_url + "/api/chat"
         self.model = model
+        self.context_tokens = context_tokens
 
     def installed_models(self) -> list[str]:
         """Modelos descargados en Ollama. Lanza OSError si Ollama no está encendido."""
@@ -25,6 +26,7 @@ class OllamaClient:
             "model": self.model,
             "messages": [asdict(m) for m in messages],
             "stream": True,
+            "options": {"num_ctx": self.context_tokens},  # tamaño de contexto fijo y conocido
         }).encode()
         req = urllib.request.Request(self.url, body, {"Content-Type": "application/json"})
         with urllib.request.urlopen(req) as resp:
