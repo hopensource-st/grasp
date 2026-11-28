@@ -24,6 +24,11 @@ def start(exe: str) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def pull(exe: str, model: str) -> bool:
+    """Descarga el modelo con `ollama pull`, que abre su propia ventana con barra de progreso."""
+    return subprocess.run([exe, "pull", model]).returncode == 0
+
+
 def install() -> bool:
     """Instala Ollama con winget. Devuelve False si winget no existe o la instalación falla."""
     if not shutil.which("winget"):

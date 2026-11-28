@@ -32,13 +32,17 @@ python -m venv .venv
 
 Como ejecutable de doble clic (`dist\Grasp.exe`):
 ```powershell
-.\build_exe.ps1        # genera dist\Grasp.exe (~15 MB, lleva Python dentro)
+.\build_exe.ps1        # genera dist\Grasp.exe (~17 MB, lleva Python dentro)
 ```
-Al abrirlo: comprueba que Ollama está encendido, descarga el modelo si falta (solo la primera vez), arranca el servidor y abre el navegador. Si ya estaba abierto, solo abre el navegador. Cerrar la ventana negra apaga Grasp.
+Al abrirlo: comprueba que Ollama está encendido, descarga el modelo si falta (solo la primera vez), arranca el servidor en segundo plano y abre Grasp **en su propia ventana**, sin consola ni navegador. Cerrar la ventana apaga Grasp.
+
+- **Aplicación de ventana, como un videojuego o Discord.** `--windowed` le dice a PyInstaller que Windows no abra consola. La ventana la pone **pywebview** (BSD), que muestra la página del chat usando el motor de Edge (WebView2) que ya trae Windows. Por dentro sigue siendo la misma web: la Vista no ha cambiado.
+- **El servidor va en un hilo (`threading.Thread`).** El hilo principal se queda con la ventana; cuando se cierra, el programa termina y el hilo se apaga con él (`daemon=True`).
+- **Sin consola no hay `print` ni `input`.** Las preguntas y errores salen como ventanitas de Windows (`MessageBoxW` vía `ctypes`, incluido en Python). Los mensajes técnicos van a `%LOCALAPPDATA%\Grasp\grasp.log` por si algo falla.
+- La instalación de Ollama (winget) y la descarga del modelo (`ollama pull`) abren su propia ventana con el progreso, solo esas veces.
 
 - **PyInstaller** (GPL con excepción, gratis) empaqueta Python + Grasp en un `.exe`. Por eso `__main__.py` importa `app` directamente: dentro del `.exe` uvicorn no puede buscar el módulo por su nombre en texto.
-- **Ollama se instala solo** (`src/grasp/ollama_setup.py`): si no está, Grasp pregunta "¿Instalarlo ahora?" y usa `winget`, el instalador de programas que trae Windows 10/11. Winget descarga el instalador oficial de Ollama y comprueba que no está alterado. Si Ollama está instalado pero apagado, Grasp lo arranca en segundo plano. Se eligió winget en vez de meter el instalador de Ollama dentro del `.exe` porque así Grasp sigue pesando 15 MB y siempre instala la última versión.
-- **El modelo se descarga solo** la primera vez (~4,7 GB), con el progreso en la ventana.
+- **Ollama se instala solo** (`src/grasp/ollama_setup.py`): si no está, Grasp pregunta "¿Instalarlo ahora?" y usa `winget`, el instalador de programas que trae Windows 10/11. Winget descarga el instalador oficial de Ollama y comprueba que no está alterado. Si Ollama está instalado pero apagado, Grasp lo arranca en segundo plano. Se eligió winget en vez de meter el instalador de Ollama dentro del `.exe` porque así Grasp sigue siendo pequeño y siempre instala la última versión.
 - Windows mostrará el aviso "Windows protegió su PC" porque el `.exe` no está firmado: "Más información" → "Ejecutar de todas formas". Firmarlo cuesta dinero; para un proyecto open source se puede pedir gratis a SignPath.
 
 Con Docker (cuando lo instales):
