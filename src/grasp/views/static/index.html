@@ -8,8 +8,8 @@
 <style>
   /* Fraunces (licencia OFL, ver fonts/OFL-Fraunces.txt), copiada en local para funcionar sin internet */
   @font-face { font-family: "Fraunces"; src: url("/static/fonts/fraunces-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
-  :root { --bg: #f5f6f8; --fg: #1a2230; --muted: #5a6474; --line: #dde1e8; --me: #e6ecfb; --bot: #fff; --side: #eceef2; --accent: #2c55c9; --btn: #ccd5ae; --btn-fg: #2f3a1f; color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #12161d; --fg: #e6e9ee; --muted: #9aa3b1; --line: #2c3440; --me: #1c2645; --bot: #1a2029; --side: #0e1218; --accent: #85a5ff; } }
+  :root { --bg: #f5f6f8; --fg: #1a2230; --muted: #5a6474; --line: #dde1e8; --me: #e6ecfb; --bot: #fff; --side: #eceef2; --accent: #2c55c9; --btn: #ccd5ae; --btn-fg: #2f3a1f; --add: #e3f1d9; --del: #f8dcd9; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #12161d; --fg: #e6e9ee; --muted: #9aa3b1; --line: #2c3440; --me: #1c2645; --bot: #1a2029; --side: #0e1218; --accent: #85a5ff; --add: #1f3320; --del: #3d1f1d; } }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }  /* que ningún display: flex/grid de abajo lo anule */
   body { margin: 0; height: 100dvh; display: flex; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, sans-serif; }
@@ -50,6 +50,20 @@
   /* elección del modelo: ventana superpuesta */
   #modelInfo { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
   button.link { background: none; padding: 0; color: var(--accent); font: 600 12px system-ui; text-decoration: underline; }
+  /* modo Tutor / Editar y propuestas de cambios */
+  #mode { border: 1px solid var(--line); border-radius: 8px; background: var(--bot); color: var(--fg); font: 600 13px system-ui; padding: 0 8px; }
+  .proposal { border: 1px solid var(--line); border-radius: 10px; background: var(--bot); padding: 12px 14px; display: grid; gap: 10px; }
+  .proposal h3 { margin: 0; font-size: 15px; }
+  .proposal .file { font: 600 13px ui-monospace, Consolas, monospace; }
+  .proposal .errors { margin: 0; padding-left: 18px; color: #9b2c1f; font-size: 13px; }
+  .diff { margin: 4px 0 0; padding: 8px 0; border-radius: 6px; background: var(--bg); overflow-x: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+  .diff span { display: block; padding: 0 10px; white-space: pre; }
+  .diff .add { background: var(--add); }
+  .diff .del { background: var(--del); }
+  .diff .hunk { color: var(--muted); }
+  .proposal .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .proposal .actions button { padding: 6px 14px; }
+  .proposal .result { font-size: 13px; color: var(--muted); }
   #setup { position: fixed; inset: 0; z-index: 20; background: #0007; display: grid; place-items: center; padding: 16px; }
   #setup[hidden] { display: none; }
   .setup-card { background: var(--bot); border-radius: 12px; padding: 24px; width: min(520px, 100%); display: grid; gap: 14px; box-shadow: 0 10px 40px #0005; }
@@ -137,6 +151,10 @@
   <div id="log"></div>
   <div id="context" hidden></div>
   <form id="form">
+    <select id="mode" aria-label="Modo" title="Tutor: explica y guía. Editar: propone cambios en tu código, que tú apruebas">
+      <option value="tutor">Tutor</option>
+      <option value="edit">Editar</option>
+    </select>
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
     <button id="send">Enviar</button>
   </form>
@@ -161,7 +179,16 @@
 <script src="/static/mermaid.min.js"></script>
 <script>
   // Markdown → HTML con marked; DOMPurify quita cualquier <script> u HTML peligroso que pudiera escribir el modelo
-  const render = (md) => DOMPurify.sanitize(marked.parse(md));
+  const render = (md) => DOMPurify.sanitize(marked.parse(stripEdits(md)));
+
+  // Los bloques "archivo: ruta + código completo" (modo Editar) se enseñan como diferencias aparte, no enteros
+  function stripEdits(md) {
+    return md
+      .replace(/^archivo:[^\n]*\n```[^\n]*\n[\s\S]*?^```[ \t]*$\n?/gm, "")
+      .replace(/^archivo:[^\n]*\n```[\s\S]*$/m, "")  // bloque a medias mientras llega
+      .replace(/^archivo:[^\n]*$(?![\s\S])/m, "")
+      .trim();
+  }
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
 
@@ -251,6 +278,72 @@
     if (!confirm("¿Borrar TODAS las conversaciones? No se puede deshacer.")) return;
     await api("DELETE", "/conversations");
     newConversation();
+  }
+
+  // --- propuestas de cambios (modo Editar): nada se escribe hasta pulsar Aplicar ---
+
+  function diffView(diff) {
+    const pre = document.createElement("pre");
+    pre.className = "diff";
+    for (const line of diff.split("\n").slice(2)) {  // las 2 primeras líneas (--- +++) solo repiten la ruta
+      const span = document.createElement("span");
+      span.textContent = line;
+      span.className = line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : line.startsWith("@@") ? "hunk" : "";
+      pre.append(span);
+    }
+    return pre;
+  }
+
+  async function showProposal(conversationId) {
+    const { proposal } = await (await api("GET", "/conversations/" + conversationId + "/proposal")).json();
+    if (!proposal) return;
+    const card = document.createElement("div");
+    card.className = "proposal";
+    const title = document.createElement("h3");
+    const n = proposal.changes.length;
+    title.textContent = n ? "Cambios propuestos: " + n + (n === 1 ? " archivo" : " archivos") : "No se pudo preparar ningún cambio";
+    card.append(title);
+    for (const change of proposal.changes) {
+      const file = document.createElement("div");
+      file.className = "file";
+      file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : "");
+      card.append(file, diffView(change.diff));
+    }
+    if (proposal.errors.length) {
+      const ul = document.createElement("ul");
+      ul.className = "errors";
+      for (const e of proposal.errors) { const li = document.createElement("li"); li.textContent = e; ul.append(li); }
+      card.append(ul);
+    }
+    const actions = document.createElement("div"), result = document.createElement("span");
+    actions.className = "actions"; result.className = "result";
+    const apply = document.createElement("button"), reject = document.createElement("button");
+    apply.textContent = "Aplicar"; apply.disabled = !n;
+    reject.textContent = "Rechazar"; reject.className = "ghost";
+    apply.onclick = async () => {
+      const resp = await fetch("/conversations/" + conversationId + "/proposal/apply", { method: "POST" });
+      const data = await resp.json();
+      if (!resp.ok) { result.textContent = data.detail; return; }
+      const undo = document.createElement("button");
+      undo.textContent = "Deshacer"; undo.className = "ghost";
+      undo.onclick = async () => {
+        const r = await fetch("/changes/undo", { method: "POST" });
+        const d = await r.json();
+        result.textContent = r.ok ? "Deshecho: los archivos vuelven a estar como antes." : d.detail;
+        if (r.ok) undo.remove();
+      };
+      actions.replaceChildren(undo, result);
+      result.textContent = "Aplicado en " + data.applied.join(", ") + ".";
+    };
+    reject.onclick = async () => {
+      await api("DELETE", "/conversations/" + conversationId + "/proposal");
+      actions.replaceChildren(result);
+      result.textContent = "Rechazado: no se ha tocado ningún archivo.";
+    };
+    actions.append(apply, reject, result);
+    card.append(actions);
+    log.append(card);
+    log.scrollTop = log.scrollHeight;
   }
 
   // --- modelo de IA: se elige la primera vez y se puede cambiar ---
@@ -456,7 +549,8 @@
       if (currentId === null) {  // la conversación se crea al enviar la primera pregunta: así no quedan conversaciones vacías
         currentId = (await (await api("POST", "/conversations")).json()).id;
       }
-      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected] });
+      const mode = $("mode").value;
+      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected], mode });
       const reader = resp.body.getReader(), decoder = new TextDecoder();
       let md = "";
       for (;;) {
@@ -467,6 +561,7 @@
         log.scrollTop = log.scrollHeight;
       }
       drawDiagrams(out);
+      if (mode === "edit") await showProposal(currentId);
       refreshList();  // el título sale de la primera pregunta y la conversación sube arriba
     } catch (err) {
       out.textContent = "No se pudo contactar con el servidor (" + err.message + ").";

@@ -4,6 +4,7 @@ import logging
 import threading
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -48,6 +49,7 @@ class ModelChoice(BaseModel):
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
+    mode: Literal["tutor", "edit"] = "tutor"           # edit: el modelo propone cambios en el código
 
 
 class Folder(BaseModel):
@@ -164,7 +166,36 @@ def generate_map():
 
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text, q.files)
+    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit")
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
+
+
+# --- cambios propuestos (modo Editar) ---
+
+@app.get("/conversations/{conversation_id}/proposal")
+def get_proposal(conversation_id: int):
+    return {"proposal": controller.get_proposal(conversation_id)}
+
+
+@app.post("/conversations/{conversation_id}/proposal/apply")
+def apply_proposal(conversation_id: int):
+    try:
+        return {"applied": controller.apply_proposal(conversation_id)}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.delete("/conversations/{conversation_id}/proposal")
+def reject_proposal(conversation_id: int):
+    controller.reject_proposal(conversation_id)
+    return {"ok": True}
+
+
+@app.post("/changes/undo")
+def undo_changes():
+    try:
+        return {"undone": controller.undo_last()}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))

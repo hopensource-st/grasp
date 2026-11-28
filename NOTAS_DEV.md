@@ -197,11 +197,32 @@ Al abrir una carpeta, Grasp detecta qué tipo de proyecto es (`detect_profile`):
 
 ---
 
+## Fase 2: modo Editar (proponer, aprobar, aplicar, deshacer)
+
+Junto al cuadro de texto hay un selector **Tutor / Editar**. En modo Editar, con archivos marcados, el modelo explica en pocos puntos qué va a cambiar y escribe el **archivo completo** de cada archivo afectado. Grasp calcula las diferencias, las enseña (verde/rojo) y no escribe nada hasta pulsar **Aplicar**. Después hay **Deshacer**.
+
+| Decisión | Por qué |
+|----------|---------|
+| Archivo completo, no "buscar/reemplazar" | Se probó primero buscar/reemplazar (el formato de Aider): el modelo de 7B no copiaba el texto exacto y casi nunca seguía el formato. Escribir el archivo entero es lo que hace de forma natural. Medido: de 0/3 a 5/6 propuestas válidas, y las 6 respuestas guardadas se entienden ya todas |
+| Reconocer varias formas de indicar el archivo | `archivo: ruta`, `### Archivo: ruta`, `**ruta**`, una frase con `` `ruta` ``, bloques sangrados dentro de listas... Cada fallo real se convirtió en un test |
+| Un archivo compartido + un bloque = ese archivo | Respaldo para cuando el modelo pone la ruta lejos del código. Si hay ambigüedad (dos bloques), no se adivina |
+| Rechazar "... resto igual" | Si el modelo abrevia, aplicar borraría ese código |
+| Rechazar si borraría más de la mitad del archivo | Protege de que un fragmento de ejemplo sustituya el archivo entero |
+| Instrucciones de edición al final del contexto | La regla del tutor ("no des la solución hasta que la pida") ganaba y el modelo hacía preguntas. En modo Editar ya se ha pedido: se dice explícitamente y se coloca lo último, que es a lo que más caso hacen los modelos pequeños |
+| Planificar sin escribir (`plan_changes`) | Primero se calcula todo en memoria; se ve el resultado antes de tocar el disco |
+| Todo o nada al aplicar | Si algún archivo cambió desde la propuesta, no se aplica ninguno |
+| Deshacer comprueba que nadie tocó los archivos | Si los editaste después de aplicar, deshacer borraría ese trabajo: se avisa y no se hace |
+| Se respetan los saltos de línea del archivo | Windows usa CRLF; el modelo escribe LF. Se escribe con los que ya tenía el archivo |
+| El mapa se actualiza solo tras aplicar | El hilo del mapa detecta el cambio, como con cualquier edición |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
 - La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
+- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). Archivos grandes gastan muchos tokens al reescribirse enteros.
 - Mapa: Python, Java y C# (Unity). Unreal (C++) pendiente.
 - C#: las dependencias no ignoran comentarios ni textos entre comillas.
 - La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.

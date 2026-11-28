@@ -9,6 +9,7 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 - **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
 - **Lee tu proyecto:** abre una carpeta, marca archivos y pregunta sobre tu propio código (solo lectura).
 - **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
+- **Modo Editar:** pide un cambio y Grasp explica qué va a hacer, enseña las diferencias en verde y rojo y solo toca tus archivos cuando pulsas *Aplicar* (con *Deshacer*).
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
 ## Uso (Windows)
@@ -48,6 +49,7 @@ src/grasp/
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity): capas, reglas y archivos
+│   ├── code_edit.py            cambios propuestos: entenderlos, comprobarlos, aplicar y deshacer
 │   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)

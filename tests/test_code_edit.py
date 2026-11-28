@@ -1,0 +1,178 @@
+import pytest
+
+from grasp.controllers.chat_controller import ChatController
+from grasp.models.code_edit import FileEdit, apply_changes, parse_edits, plan_changes, undo_changes
+from grasp.models.conversation_store import ConversationStore
+from grasp.models.workspace import Workspace, WorkspaceError
+
+CUENTA = "class Cuenta:\n    def __init__(self):\n        self.saldo = 0\n\n    def ingresar(self, x):\n        self.saldo += x\n"
+CUENTA_NUEVA = ("class Cuenta:\n    def __init__(self):\n        self._saldo = 0\n\n    def ingresar(self, cantidad):\n"
+                "        if cantidad <= 0:\n            raise ValueError(\"La cantidad debe ser positiva\")\n"
+                "        self._saldo += cantidad\n")
+
+REPLY = f"""\
+- Encapsulo `saldo` para que no se modifique desde fuera.
+- Valido que el ingreso sea positivo.
+
+archivo: cuenta.py
+```python
+{CUENTA_NUEVA}```
+
+### `test_cuenta.py`
+```python
+from cuenta import Cuenta
+```
+"""
+
+
+@pytest.fixture
+def ws(tmp_path):
+    (tmp_path / "cuenta.py").write_text(CUENTA, encoding="utf-8")
+    return Workspace(tmp_path)
+
+
+def test_entiende_archivo_y_titulos_markdown():
+    edits = parse_edits(REPLY)
+    assert [e.path for e in edits] == ["cuenta.py", "test_cuenta.py"]
+    assert edits[0].content == CUENTA_NUEVA
+
+
+def test_no_confunde_titulos_normales_con_archivos():
+    assert parse_edits("### Explicación\n```python\nx = 1\n```\n") == []
+
+
+def test_planificar_no_escribe_nada(ws):
+    changes, errors = plan_changes(ws, parse_edits(REPLY))
+    assert errors == []
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA and not (ws.root / "test_cuenta.py").exists()
+    cuenta, nuevo = changes
+    assert "+        self._saldo = 0" in cuenta.diff() and "-        self.saldo = 0" in cuenta.diff()
+    assert nuevo.old is None
+
+
+def test_aplicar_y_deshacer(ws):
+    changes, _ = plan_changes(ws, parse_edits(REPLY))
+    apply_changes(ws, changes)
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA_NUEVA
+    assert (ws.root / "test_cuenta.py").exists()
+    undo_changes(ws, changes)
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA
+    assert not (ws.root / "test_cuenta.py").exists()  # el archivo creado se borra
+
+
+@pytest.mark.parametrize("abreviado", ["    # ... resto igual\n", "    # resto del código sin cambios\n", "    // ...\n"])
+def test_rechaza_archivos_abreviados(ws, abreviado):
+    changes, errors = plan_changes(ws, [FileEdit("cuenta.py", "class Cuenta:\n" + abreviado)])
+    assert changes == [] and "omite partes" in errors[0]
+
+
+def test_sin_cambios_reales_no_hay_propuesta(ws):
+    assert plan_changes(ws, [FileEdit("cuenta.py", CUENTA)]) == ([], [])
+
+
+def test_no_deja_editar_fuera_del_proyecto(ws):
+    _, errors = plan_changes(ws, [FileEdit("../fuera.py", "x = 1\n")])
+    assert "fuera del proyecto" in errors[0]
+
+
+def test_si_el_archivo_cambio_despues_de_la_propuesta_no_aplica_nada(ws):
+    changes, _ = plan_changes(ws, parse_edits(REPLY))
+    (ws.root / "cuenta.py").write_text(CUENTA + "# editado a mano\n", encoding="utf-8")
+    with pytest.raises(WorkspaceError, match="ha cambiado"):
+        apply_changes(ws, changes)
+    assert not (ws.root / "test_cuenta.py").exists()  # todo o nada
+
+
+def test_no_deshace_si_se_edito_despues_de_aplicar(ws):
+    changes, _ = plan_changes(ws, parse_edits(REPLY))
+    apply_changes(ws, changes)
+    (ws.root / "cuenta.py").write_text("trabajo nuevo\n", encoding="utf-8")
+    with pytest.raises(WorkspaceError, match="modificado después"):
+        undo_changes(ws, changes)
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == "trabajo nuevo\n"
+
+
+def test_respeta_los_saltos_de_linea_de_windows(tmp_path):
+    (tmp_path / "a.py").write_bytes(b"x = 1\r\ny = 2\r\n")
+    ws = Workspace(tmp_path)
+    changes, _ = plan_changes(ws, [FileEdit("a.py", "x = 1\ny = 3\n")])
+    apply_changes(ws, changes)
+    assert (tmp_path / "a.py").read_bytes() == b"x = 1\r\ny = 3\r\n"
+
+
+class FakeClient:
+    model = "fake:7b"
+
+    def __init__(self, reply):
+        self.reply = reply
+        self.received = []
+
+    def stream_chat(self, messages):
+        self.received = messages
+        yield self.reply
+
+
+def test_flujo_completo_en_el_controlador(ws, tmp_path):
+    client = FakeClient(REPLY)
+    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+
+    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    assert "MODO EDITAR" in [m for m in client.received if m.role == "system"][-1].content
+    proposal = controller.get_proposal(conv.id)
+    assert [c["path"] for c in proposal["changes"]] == ["cuenta.py", "test_cuenta.py"]
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA  # nada escrito todavía
+
+    assert controller.apply_proposal(conv.id) == ["cuenta.py", "test_cuenta.py"]
+    assert controller.get_proposal(conv.id) is None
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA_NUEVA
+
+    controller.undo_last()
+    assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA
+    with pytest.raises(WorkspaceError, match="No hay cambios"):
+        controller.undo_last()
+
+
+def test_modo_tutor_no_propone_cambios(ws, tmp_path):
+    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"]))
+    assert controller.get_proposal(conv.id) is None
+
+
+def test_editar_sin_carpeta_abierta(tmp_path):
+    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    assert "abre la carpeta" in "".join(controller.send(controller.create().id, "hola", edit=True))
+
+
+def test_ruta_en_una_frase_con_linea_en_blanco():
+    reply = "2. Contenido completo de `models/cuenta.py`:\n\n```py\nclass Cuenta: ...\n```\n"
+    assert [e.path for e in parse_edits(reply)] == ["models/cuenta.py"]
+
+
+def test_rechaza_propuestas_que_borrarian_medio_archivo(tmp_path):
+    (tmp_path / "grande.py").write_text("".join(f"linea_{i} = {i}\n" for i in range(30)), encoding="utf-8")
+    changes, errors = plan_changes(Workspace(tmp_path), [FileEdit("grande.py", "linea_0 = 0\n")])
+    assert changes == [] and "más de la mitad" in errors[0]
+
+
+@pytest.mark.parametrize("cabecera", ["### Archivo: models/cuenta.py", "**models/cuenta.py**", "models/cuenta.py",
+                                      "archivo: `models/cuenta.py`", "#### `models/cuenta.py`:"])
+def test_formas_de_indicar_el_archivo(cabecera):
+    assert [e.path for e in parse_edits(cabecera + "\n```py\nx = 1\n```\n")] == ["models/cuenta.py"]
+
+
+def test_un_solo_archivo_compartido_y_un_solo_bloque():
+    reply = "**Afecta a:**\n- `models/cuenta.py`\n\n**Contenido completo:**\n```py\nclass Cuenta: ...\n```\n"
+    assert [e.path for e in parse_edits(reply, "models/cuenta.py")] == ["models/cuenta.py"]
+    dos_bloques = reply + "\nEjemplo:\n```py\nCuenta()\n```\n"
+    assert parse_edits(dos_bloques, "models/cuenta.py") == []  # ambiguo: no se adivina
+    assert parse_edits(reply) == []  # sin archivo compartido tampoco
+
+
+def test_bloque_sangrado_dentro_de_una_lista():
+    reply = "2. **Contenido de `models/cuenta.py`:**\n   ```python\n   class Cuenta:\n       pass\n   ```\n"
+    edits = parse_edits(reply)
+    assert [e.path for e in edits] == ["models/cuenta.py"] and edits[0].content == "class Cuenta:\n    pass\n"
