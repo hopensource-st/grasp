@@ -243,7 +243,7 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 
 | Causa | Arreglo |
 |-------|---------|
-| Memoria fija de 8192 tokens: el mapa (~1100) + un archivo de ~3800 no cabían, y el archivo se descartaba **en silencio** | Memoria por modelo (`context_tokens` en `model_catalog.py`): 16384 el Ligero, 12288 el Potente (en una tarjeta de 12 GB el Potente usa ~10 % de CPU a ese tamaño). `GRASP_CONTEXT_TOKENS` manda si se define. Si un archivo no cabe, se avisa |
+| Memoria fija de 8192 tokens: el mapa (~1100) + un archivo de ~3800 no cabían, y el archivo se descartaba **en silencio** | Memoria por modelo (`context_tokens` en `model_catalog.py`): 16384 el Ligero, 9216 el Potente. `GRASP_CONTEXT_TOKENS` manda si se define. Si un archivo no cabe, se avisa |
 | En modo Editar no quedaba sitio para reescribir el archivo: la respuesta se cortaba | `MemoryPlan` reparte la memoria entre lo fijo, los archivos, el historial y la respuesta. En Editar la respuesta reserva al menos lo que ocupan los archivos |
 | Con archivos grandes el modelo escribe solo lo que cambia (y así gasta menos tokens) | `python_merge.py`: con `ast`, cada función, método, atributo o docstring del fragmento sustituye al del mismo nombre; lo que no aparece se conserva. Huecos (`...`, `pass`) se ignoran. Un "..." dentro de una función que se sustituye se rechaza. Se le pide expresamente al modelo (Python): menos tokens y menos ocasiones de tocar lo que no debe |
 | Fragmento o archivo completo con algo quitado | Fragmento = le falta algo **y** mide menos del 60 % del original. Si no, es el archivo completo (y se avisa si elimina funciones enteras) |
@@ -252,7 +252,21 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 | El selector no encontraba el archivo ("ChatController" vs `chat_controller.py`; sin mapa solo veía rutas) | Palabras: se separan CamelCase y guiones bajos. Sin mapa, el selector ve cada archivo con sus clases y métodos (`ast`). En Editar, si el modelo dice "ninguno", se usa la coincidencia por palabras |
 | La ruta quedaba lejos del código con las explicaciones nuevas | Se busca en las 6 líneas anteriores una ruta que exista en el proyecto (con o sin comillas) |
 
+**Velocidad (medida en una RTX 4070 de 12 GB):**
+
+| Modelo y memoria | Escribe | Dónde se ejecuta |
+|---|---|---|
+| Potente, 12288 | 27-33 tokens/s | 10 % en el procesador |
+| Potente, 9216 | 49 tokens/s | 100 % en la tarjeta |
+| Ligero, 16384 | 84-94 tokens/s | 100 % en la tarjeta |
+
+- Si el modelo no cabe entero en la tarjeta, la parte que va al procesador frena todo: por eso el Potente usa 9216 (el máximo que cabe entero) y no 12288.
+- Cambiar el tamaño de memoria obliga a Ollama a recargar el modelo (~20 s). Si otro programa usa el mismo modelo con otro tamaño, se recarga cada vez que se alternan.
+- En modo Editar la respuesta reserva hasta un tercio de la memoria (en Python el modelo escribe solo lo que cambia) y la explicación va en una línea por punto: de ~45 s a 11-22 s por propuesta.
+- Una función suelta del fragmento que en realidad es un método existente (`def devolver` sin `class Biblioteca:`) se encaja como ese método, con su sangría.
+
 **Revisar con conocimiento de causa:**
+- En la respuesta del modo Editar, el código se **pliega** en «Ver código propuesto (N líneas)»: se lee la explicación y lo que cambia se revisa en la tarjeta (que solo enseña las líneas cambiadas, con altura máxima). Antes el código salía entero y duplicado. Plegado y no borrado: si una propuesta falla, se puede ver qué escribió el modelo. Las respuestas del tutor (no de edición) siguen enseñando su código de ejemplo.
 - El modelo explica cada cambio en tres puntos: **Qué** (archivo y función), **Por qué** (problema y concepto) y **Qué revisar** (cambios de comportamiento, líneas que se quitan).
 - La tarjeta añade un **resumen calculado por Grasp** por archivo: `+líneas −líneas · Nuevo / Modificado / Eliminado: Clase.método`. No depende de lo que diga el modelo: si toca métodos que no pediste, se ve.
 - Medido con un proyecto de ejemplo y el modelo Potente: 4/4 propuestas; 3 centradas y 1 desviada que el resumen deja en evidencia.

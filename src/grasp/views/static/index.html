@@ -60,7 +60,10 @@
   .proposal .summary p { margin: 0; }
   .proposal .errors { margin: 0; padding-left: 18px; color: #9b2c1f; font-size: 13px; }
   .proposal .warnings { margin: 0; padding-left: 18px; color: #8a5a00; font-size: 13px; }
-  .diff { margin: 4px 0 0; padding: 8px 0; border-radius: 6px; background: var(--bg); overflow-x: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+  .diff { margin: 4px 0 0; padding: 8px 0; border-radius: 6px; background: var(--bg); overflow: auto; max-height: 360px; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
+  .assistant details { margin: .5em 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .assistant details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .assistant details pre { margin: 8px 0 0; }
   .diff span { display: block; padding: 0 10px; white-space: pre; }
   .diff .add { background: var(--add); }
   .diff .del { background: var(--del); }
@@ -186,16 +189,7 @@
 <script src="/static/mermaid.min.js"></script>
 <script>
   // Markdown → HTML con marked; DOMPurify quita cualquier <script> u HTML peligroso que pudiera escribir el modelo
-  const render = (md) => DOMPurify.sanitize(marked.parse(stripEdits(md)));
-
-  // Los bloques "archivo: ruta + código completo" (modo Editar) se enseñan como diferencias aparte, no enteros
-  function stripEdits(md) {
-    return md
-      .replace(/^archivo:[^\n]*\n```[^\n]*\n[\s\S]*?^```[ \t]*$\n?/gm, "")
-      .replace(/^archivo:[^\n]*\n```[\s\S]*$/m, "")  // bloque a medias mientras llega
-      .replace(/^archivo:[^\n]*$(?![\s\S])/m, "")
-      .trim();
-  }
+  const render = (md) => DOMPurify.sanitize(marked.parse(md));
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
 
@@ -222,10 +216,25 @@
     return resp;
   }
 
+  // Respuesta del modo Editar: la explicación se lee; el código se revisa en la tarjeta de cambios
+  const isEditReply = (md) => /^\s*(?:archivo:|[-*#\d.\s]*\**Qu[ée]\**:)/im.test(md);
+
+  // Pliega los bloques de código en "Ver código propuesto (N líneas)": queda a mano si hace falta, sin ocupar la pantalla
+  function foldCode(container) {
+    for (const pre of container.querySelectorAll("pre")) {
+      if (pre.closest("details") || !pre.querySelector("code")) continue;
+      const details = document.createElement("details"), summary = document.createElement("summary");
+      const lines = pre.textContent.trimEnd().split("\n").length;
+      summary.textContent = "Ver código propuesto (" + lines + (lines === 1 ? " línea)" : " líneas)");
+      pre.replaceWith(details);
+      details.append(summary, pre);
+    }
+  }
+
   function bubble(role, content) {
     const div = document.createElement("div");
     div.className = "msg " + role;
-    if (role === "assistant") { div.innerHTML = render(content); drawDiagrams(div); }
+    if (role === "assistant") { div.innerHTML = render(content); drawDiagrams(div); if (isEditReply(content)) foldCode(div); }
     else div.textContent = content;  // textContent, nunca innerHTML: evita inyectar HTML
     log.append(div);
     log.scrollTop = log.scrollHeight;
@@ -580,9 +589,11 @@
         if (done) break;
         md += decoder.decode(value, { stream: true });
         out.innerHTML = render(md);  // se vuelve a convertir entero en cada trozo: simple y suficiente para un chat
+        if (mode === "edit") foldCode(out);  // también mientras llega, para que el código no ocupe la pantalla
         log.scrollTop = log.scrollHeight;
       }
       drawDiagrams(out);
+      if (mode === "edit") foldCode(out);
       if (mode === "edit") await showProposal(currentId);
       refreshList();  // el título sale de la primera pregunta y la conversación sube arriba
     } catch (err) {
