@@ -100,7 +100,9 @@ def main():
         error(f"No se pudo arrancar Grasp en {URL}. ¿Otro programa usa el puerto {config.PORT}?")
         return
 
-    webview.create_window("Grasp", URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi())
+    # text_select=True: pywebview bloquea por defecto seleccionar texto con el ratón (y por tanto Ctrl+C)
+    webview.create_window("Grasp", URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi(),
+                          text_select=True)
     webview.start()  # bloquea hasta que se cierra la ventana
     server.should_exit = True
 

@@ -43,13 +43,16 @@ jobs:
           $hash = (Get-FileHash dist\Grasp.exe -Algorithm SHA256).Hash
           "sha256=$hash" >> $env:GITHUB_OUTPUT
 
-      - name: Crear la Release (solo con etiqueta)
+      - name: Crear o completar la Release (solo con etiqueta)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: dist/Grasp.exe
           generate_release_notes: true  # lista de cambios a partir de las PR fusionadas
+          append_body: true  # si la versión se creó desde la web con notas, no se borran
           body: |
+
+            ---
             **[Descargar Grasp.exe](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Grasp.exe)** (Windows 10/11, un solo archivo, sin instalación).
 
             Windows mostrará «Windows protegió su PC» porque el `.exe` no está firmado: **Más información → Ejecutar de todas formas**.
