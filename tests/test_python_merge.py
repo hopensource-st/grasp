@@ -120,3 +120,11 @@ def test_la_propuesta_trae_resumen_contadores_y_aviso_de_eliminado(tmp_path):
 def test_archivo_completo_con_una_funcion_quitada_no_es_fragmento():
     sin_exportar = ORIGINAL.replace("def exportar(banco):\n    return json.dumps(banco.cuentas)\n", "")
     assert not python_merge.is_partial(ORIGINAL, sin_exportar)
+
+
+def test_funcion_suelta_que_es_un_metodo_existente():
+    snippet = "def ingresar(self, nombre, cantidad):\n    if cantidad <= 0:\n        raise ValueError('no')\n    self.cuentas[nombre] += cantidad\n"
+    merged = python_merge.merge(ORIGINAL, snippet)
+    assert "        if cantidad <= 0:" in merged       # dentro de la clase, con su sangría
+    assert merged.count("def ingresar") == 1 and "\ndef ingresar" not in merged
+    assert python_merge.describe_changes(ORIGINAL, merged) == ["Modificado: `Banco.ingresar`"]

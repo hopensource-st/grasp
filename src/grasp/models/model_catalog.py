@@ -13,7 +13,9 @@ class ModelOption:
     min_vram_gb: int        # memoria de tarjeta gráfica a partir de la que se recomienda
     description: str
     # Memoria de trabajo (contexto) en tokens. Más contexto = caben archivos más grandes, pero usa más
-    # memoria de la tarjeta. ponytail: valores pensados para una tarjeta de 12 GB; ajustar si hay quejas de lentitud
+    # memoria de la tarjeta. Si no cabe entero en la tarjeta, parte va al procesador y va MUCHO más lento.
+    # Medido en una RTX 4070 (12 GB): 14B entero en la tarjeta hasta 9216 (49 tok/s); con 12288, 10 % en CPU (30 tok/s).
+    # ponytail: valor fijo para tarjetas de 12 GB; con más memoria, subirlo con GRASP_CONTEXT_TOKENS
     context_tokens: int = 8192
 
 
@@ -21,7 +23,7 @@ DEFAULT_OPTIONS = (
     ModelOption("qwen2.5-coder:7b", "Ligero", 4.7, 6,
                 "Rápido. Funciona bien en la mayoría de ordenadores.", context_tokens=16384),
     ModelOption("qwen2.5-coder:14b", "Potente", 9.0, 11,
-                "Explica mejor y se equivoca menos. Más lento y necesita más memoria.", context_tokens=12288),
+                "Explica mejor y se equivoca menos. Más lento y necesita más memoria.", context_tokens=9216),
 )
 
 

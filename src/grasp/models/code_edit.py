@@ -16,8 +16,8 @@ from grasp.models.workspace import Workspace, WorkspaceError
 EDIT_INSTRUCTIONS = """\
 MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
 no hagas preguntas, propón los cambios ahora.
-1. Explica cada cambio para que la persona pueda revisarlo con conocimiento de causa (aquí puedes extenderte \
-lo necesario, siempre en puntos). Por cada cambio:
+1. Explica cada cambio para que la persona pueda revisarlo con conocimiento de causa: UNA línea por punto, \
+sin introducción ni resumen final. Por cada cambio:
    - Qué: archivo y función o clase que cambia.
    - Por qué: el problema que resuelve y el concepto de POO, arquitectura o buena práctica que aplica.
    - Qué revisar: si cambia el comportamiento, si se quita alguna línea o algo deja de hacerse.

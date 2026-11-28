@@ -81,7 +81,7 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 | `GRASP_MODEL` | *(sin definir)* | Fija un modelo concreto y Grasp no pregunta cuál usar (útil en Docker o para probar otros) |
 | `GRASP_MODEL_LIGERO` | `qwen2.5-coder:7b` | Modelo que se ofrece como opción «Ligero» |
 | `GRASP_MODEL_POTENTE` | `qwen2.5-coder:14b` | Modelo que se ofrece como opción «Potente» |
-| `GRASP_CONTEXT_TOKENS` | *(según el modelo)* | Memoria de trabajo del modelo, en tokens (Ligero 16384, Potente 12288) |
+| `GRASP_CONTEXT_TOKENS` | *(según el modelo)* | Memoria de trabajo del modelo, en tokens (Ligero 16384, Potente 9216: lo máximo que cabe entero en una tarjeta de 12 GB) |
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
 | `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |

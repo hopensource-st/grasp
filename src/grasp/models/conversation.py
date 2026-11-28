@@ -23,9 +23,10 @@ class MemoryPlan:
     min_history_tokens: int = 512  # sitio mínimo para la pregunta y algo de conversación
 
     def reply_tokens(self, files_tokens: int) -> int:
-        """Sitio para la respuesta. En modo Editar el modelo reescribe los archivos enteros: al menos lo mismo."""
+        """Sitio para la respuesta: un cuarto de la memoria. En modo Editar puede reescribir lo que cambia
+        (en Python, solo las funciones: no el archivo entero), así que se reserva más, hasta un tercio."""
         base = self.context_tokens // 4
-        return max(base, files_tokens + 512) if self.edit else base
+        return max(base, min(files_tokens + 512, self.context_tokens // 3)) if self.edit else base
 
     def fits(self, files_tokens: int) -> bool:
         used = self.fixed_tokens + files_tokens + self.reply_tokens(files_tokens) + self.min_history_tokens

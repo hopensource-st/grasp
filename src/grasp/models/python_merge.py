@@ -7,6 +7,7 @@ ponytail: solo Python (ast viene con Python); Java y C# siguen necesitando el ar
 """
 import ast
 import re
+import textwrap
 
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
@@ -103,6 +104,10 @@ def merge(old: str, snippet: str, omission: re.Pattern | None = None) -> str | N
                 continue
             if node.name in old_top:
                 ops.append(_replace(old_top[node.name], text))
+            elif len(owners := _methods_named(old_tree, node.name)) == 1:
+                # "def devolver(...)" suelto pero es el método de una clase: se sustituye ese, con su sangría
+                method = owners[0]
+                ops.append(_replace(method, textwrap.indent(textwrap.dedent(text), " " * method.col_offset)))
             else:
                 ops.append((len(old_lines), len(old_lines), "\n\n" + text))
         elif isinstance(node, ast.ClassDef):
@@ -137,6 +142,12 @@ def _merge_class(old_cls: ast.ClassDef, new_cls: ast.ClassDef, new_lines: list[s
         elif _member_name(member):
             ops.append((old_cls.end_lineno, old_cls.end_lineno, "\n" + text))
     return ops
+
+
+def _methods_named(tree: ast.Module, name: str) -> list[ast.stmt]:
+    """Métodos con ese nombre en las clases de arriba del todo."""
+    return [m for cls in tree.body if isinstance(cls, ast.ClassDef)
+            for m in cls.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and m.name == name]
 
 
 def _member_name(node: ast.stmt) -> str | None:
