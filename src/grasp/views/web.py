@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -11,10 +12,13 @@ from grasp.controllers.chat_controller import ChatController
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 from grasp.models.tutor_prompt import TUTOR_PROMPT
+from grasp.models.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="Grasp")
+# Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 controller = ChatController(
     OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS),
@@ -25,6 +29,16 @@ controller = ChatController(
 
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
+    files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
+
+
+class Folder(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+
+
+def workspace_info():
+    ws = controller.workspace
+    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files()} if ws else {"root": None}
 
 
 @app.get("/")
@@ -34,7 +48,7 @@ def index():
 
 @app.get("/conversations")
 def list_conversations():
-    return controller.list()
+    return controller.list_conversations()
 
 
 @app.post("/conversations")
@@ -72,9 +86,29 @@ def clear_conversation(conversation_id: int):
     return {"ok": True}
 
 
+@app.get("/workspace")
+def get_workspace():
+    return workspace_info()
+
+
+@app.post("/workspace")
+def open_workspace(folder: Folder):
+    try:
+        controller.open_workspace(folder.path)
+    except WorkspaceError as e:
+        raise HTTPException(400, str(e))
+    return workspace_info()
+
+
+@app.delete("/workspace")
+def close_workspace():
+    controller.close_workspace()
+    return {"root": None}
+
+
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text)
+    stream = controller.send(conversation_id, q.text, q.files)
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

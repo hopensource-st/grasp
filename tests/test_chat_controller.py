@@ -60,7 +60,7 @@ def test_conversaciones_independientes_y_borrado(tmp_path):
     assert controller.get(b.id).messages == []
     assert controller.delete(a.id)
     assert controller.get(a.id) is None
-    assert [c["id"] for c in controller.list()] == [b.id]
+    assert [c["id"] for c in controller.list_conversations()] == [b.id]
     assert controller.send(a.id, "hola") is None  # conversación que ya no existe
 
 
@@ -79,7 +79,7 @@ def test_borrar_todas(tmp_path):
     for _ in range(3):
         "".join(controller.send(controller.create().id, "hola"))
     controller.delete_all()
-    assert controller.list() == []
+    assert controller.list_conversations() == []
 
 
 def test_context_window_recorta_lo_antiguo_y_conserva_lo_reciente():

@@ -31,6 +31,14 @@ def error(text: str) -> None:
     message(text, 0x10)  # icono de error
 
 
+class DesktopApi:
+    """Funciones de Python que la página puede llamar desde JavaScript (window.pywebview.api.*)."""
+
+    def pick_folder(self) -> str | None:
+        result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
+        return result[0] if result else None
+
+
 def already_running() -> bool:
     with socket.socket() as s:
         return s.connect_ex((config.HOST, config.PORT)) == 0
@@ -99,7 +107,7 @@ def main():
         error(f"No se pudo arrancar Grasp en {URL}. ¿Otro programa usa el puerto {config.PORT}?")
         return
 
-    webview.create_window("Grasp", URL, width=1000, height=760, min_size=(420, 500))
+    webview.create_window("Grasp", URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi())
     webview.start()  # bloquea hasta que se cierra la ventana
     server.should_exit = True
 

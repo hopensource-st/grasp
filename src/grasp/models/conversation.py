@@ -30,12 +30,12 @@ class Conversation:
     def add(self, role: str, content: str) -> None:
         self.messages.append(Message(role, content))
 
-    def context_window(self, max_tokens: int) -> list[Message]:
-        """Prompt de sistema + los mensajes más recientes que quepan en max_tokens.
+    def context_window(self, max_tokens: int, extra: list[Message] = ()) -> list[Message]:
+        """Prompt de sistema + `extra` (p. ej. archivos del proyecto) + los mensajes más recientes que quepan.
 
         El último mensaje se incluye siempre, aunque sea muy largo.
         """
-        budget = max_tokens - estimate_tokens(self.system_prompt)
+        budget = max_tokens - estimate_tokens(self.system_prompt) - sum(estimate_tokens(m.content) for m in extra)
         picked: list[Message] = []
         for message in reversed(self.messages):
             cost = estimate_tokens(message.content)
@@ -44,4 +44,4 @@ class Conversation:
             picked.append(message)
             budget -= cost
         system = [Message("system", self.system_prompt)] if self.system_prompt else []
-        return system + picked[::-1]
+        return system + list(extra) + picked[::-1]

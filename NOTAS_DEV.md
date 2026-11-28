@@ -62,6 +62,7 @@ src/grasp/
 ├── models/                  MODELO: datos y reglas, no sabe que existe una web
 │   ├── conversation.py      Message, Conversation (y el recorte de contexto)
 │   ├── conversation_store.py  ConversationStore: guarda en SQLite
+│   ├── workspace.py         Workspace: la carpeta de proyecto abierta (solo lectura)
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
 ├── controllers/             CONTROLADOR: coordina
@@ -109,10 +110,31 @@ tests/test_chat_controller.py
 
 ---
 
+## Leer el proyecto del usuario (fase 1, solo lectura)
+
+En la barra lateral, **Abrir carpeta del proyecto** abre el diálogo de Windows. Se listan sus archivos y se pueden marcar los que el tutor debe ver; aparecen como etiquetas encima del cuadro de texto.
+
+| Decisión | Por qué |
+|----------|---------|
+| Clase `Workspace` en el Modelo | Toda la lógica de "qué se puede leer" está en un sitio: listar, leer y comprobar rutas |
+| `resolve()` + `is_relative_to()` | Convierte la ruta en absoluta y comprueba que sigue dentro de la carpeta. Bloquea trucos como `../../secreto.txt` o rutas absolutas. Hay tests para ello |
+| `os.walk` saltándose carpetas | `.venv`, `node_modules`, `.git`, `build`... pueden tener miles de archivos; quitándolas de `dirnames` ni se recorren |
+| Límites (200 KB por archivo, 2000 archivos) | Un archivo mayor no cabe en el contexto del modelo de todas formas |
+| Los archivos se leen del disco **en cada pregunta** | El modelo ve siempre la versión actual (importante para la fase 2, cuando Grasp proponga cambios) |
+| No se guardan en el historial | Solo se guarda la pregunta. Así la base de datos no se llena de copias y el historial deja sitio a los archivos |
+| Los archivos ocupan como mucho 2/3 de la memoria | Si no caben, Grasp avisa en vez de enviar algo recortado; el resto queda para los mensajes recientes |
+| La selección vive en la página, no en el servidor | El servidor solo guarda qué carpeta está abierta; cada pregunta dice qué archivos lleva |
+| `js_api` de pywebview | La página llama a `window.pywebview.api.pick_folder()` y Python abre el diálogo nativo. En el navegador (Docker) se pide la ruta escrita |
+| `TrustedHostMiddleware` | Como Grasp ya lee archivos del disco, solo responde a peticiones dirigidas a `127.0.0.1`/`localhost`. Evita que una web maliciosa use un truco de DNS ("DNS rebinding") para hablar con Grasp |
+| Renombrado `list()` → `list_conversations()` | Un método llamado `list` tapa el `list` de Python dentro de la clase y rompía las anotaciones `list[str]` |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
+- La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.
 - Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 
 ---

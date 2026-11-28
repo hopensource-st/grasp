@@ -27,6 +27,21 @@
   aside .bottom { padding: 12px; border-top: 1px solid var(--line); }
   #deleteAll { width: 100%; }
 
+  /* sección del proyecto: carpeta abierta y archivos que se comparten con el tutor */
+  #project { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 45%; min-height: 0; }
+  #project h2 { margin: 0; font: 600 12px system-ui; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #openFolder { padding: 8px 12px; }
+  .folder { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder button { background: none; color: var(--muted); padding: 2px 8px; font-size: 16px; }
+  #filter { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px system-ui; background: var(--bot); color: var(--fg); }
+  #files { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; font: 13px ui-monospace, Consolas, monospace; }
+  #files label { display: flex; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+  #files label:hover { background: var(--bot); }
+  #context { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; max-width: 860px; width: 100%; margin: 0 auto; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 99px; background: var(--btn); color: var(--btn-fg); font: 12px ui-monospace, Consolas, monospace; }
+  .chip button { background: none; padding: 0 6px; font-size: 14px; color: inherit; }
+
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* cabecera en tres columnas: menú | marca centrada | vaciar */
   header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -69,6 +84,13 @@
 <aside>
   <div class="top"><button id="new">+ Nueva conversación</button></div>
   <ul id="list"></ul>
+  <section id="project">
+    <h2>Proyecto</h2>
+    <button id="openFolder">Abrir carpeta del proyecto</button>
+    <div class="folder" hidden><span id="folderName"></span><button id="closeFolder" aria-label="Cerrar carpeta" title="Cerrar carpeta">×</button></div>
+    <input id="filter" type="search" placeholder="Filtrar archivos…" aria-label="Filtrar archivos" hidden>
+    <ul id="files"></ul>
+  </section>
   <div class="bottom"><button class="ghost danger" id="deleteAll">Borrar todas las conversaciones</button></div>
 </aside>
 <main>
@@ -78,6 +100,7 @@
     <button class="ghost danger" id="clear" title="El tutor olvida lo hablado; la conversación sigue en la lista" hidden>Vaciar conversación</button>
   </header>
   <div id="log"></div>
+  <div id="context" hidden></div>
   <form id="form">
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
     <button id="send">Enviar</button>
@@ -165,6 +188,64 @@
     newConversation();
   }
 
+  // --- carpeta del proyecto (solo lectura) ---
+  let projectFiles = [];
+  const selected = new Set();  // archivos marcados: se envían con cada pregunta
+
+  function showWorkspace(ws) {
+    const open = ws.root !== null;
+    $("openFolder").hidden = open;
+    document.querySelector(".folder").hidden = !open;
+    $("filter").hidden = !open;
+    $("folderName").textContent = open ? ws.name : "";
+    $("folderName").title = open ? ws.root : "";
+    projectFiles = open ? ws.files : [];
+    selected.clear();
+    $("filter").value = "";
+    renderFiles();
+  }
+
+  function renderFiles() {
+    const q = $("filter").value.toLowerCase();
+    $("files").replaceChildren(...projectFiles.filter((f) => f.toLowerCase().includes(q)).slice(0, 300).map((f) => {
+      const li = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
+      box.type = "checkbox"; box.checked = selected.has(f);
+      box.onchange = () => { box.checked ? selected.add(f) : selected.delete(f); renderContext(); };
+      label.append(box, f);
+      li.append(label);
+      return li;
+    }));
+    renderContext();
+  }
+
+  function renderContext() {
+    const ctx = $("context");
+    ctx.hidden = !selected.size;
+    ctx.replaceChildren(...[...selected].map((f) => {
+      const chip = document.createElement("span"), x = document.createElement("button");
+      chip.className = "chip"; chip.textContent = f.split("/").pop(); chip.title = f;
+      x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Quitar " + f);
+      x.onclick = () => { selected.delete(f); renderFiles(); };
+      chip.append(x);
+      return chip;
+    }));
+  }
+
+  async function openFolder() {
+    // en la app de escritorio, diálogo nativo de Windows; en el navegador (Docker), escribir la ruta
+    const path = window.pywebview?.api ? await window.pywebview.api.pick_folder()
+                                       : prompt("Ruta de la carpeta del proyecto:");
+    if (!path) return;
+    const resp = await fetch("/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
+    const data = await resp.json();
+    if (!resp.ok) { alert(data.detail || "No se pudo abrir la carpeta."); return; }
+    showWorkspace(data);
+  }
+
+  async function closeFolder() {
+    showWorkspace(await (await api("DELETE", "/workspace")).json());
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const question = text.value.trim();
@@ -177,7 +258,7 @@
       if (currentId === null) {  // la conversación se crea al enviar la primera pregunta: así no quedan conversaciones vacías
         currentId = (await (await api("POST", "/conversations")).json()).id;
       }
-      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question });
+      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected] });
       const reader = resp.body.getReader(), decoder = new TextDecoder();
       let md = "";
       for (;;) {
@@ -203,8 +284,12 @@
   $("clear").onclick = clearConversation;
   $("deleteAll").onclick = deleteAll;
   $("menu").onclick = () => document.body.classList.toggle("menu");
+  $("openFolder").onclick = openFolder;
+  $("closeFolder").onclick = closeFolder;
+  $("filter").oninput = renderFiles;
 
   newConversation();
+  api("GET", "/workspace").then((r) => r.json()).then(showWorkspace);
 </script>
 </body>
 </html>
