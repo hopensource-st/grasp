@@ -1,4 +1,7 @@
 """Vista web: rutas HTTP finas que solo pasan datos entre el navegador y el Controlador."""
+import logging
+import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -9,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from grasp import config
 from grasp.controllers.chat_controller import ChatController
+from grasp.models.architecture_map import FileDescriber
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 from grasp.models.tutor_prompt import TUTOR_PROMPT
@@ -20,10 +24,12 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+client = OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS)
 controller = ChatController(
-    OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS),
+    client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
     config.CONTEXT_TOKENS,
+    FileDescriber(client, config.DATA_DIR / "grasp.db"),
 )
 
 
@@ -38,7 +44,23 @@ class Folder(BaseModel):
 
 def workspace_info():
     ws = controller.workspace
-    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files()} if ws else {"root": None}
+    if ws is None:
+        return {"root": None}
+    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status()}
+
+
+def keep_map_updated():
+    """Hilo en segundo plano: cada pocos segundos, si el código cambió, actualiza ARQUITECTURA.md."""
+    while True:
+        time.sleep(MAP_CHECK_SECONDS)
+        try:
+            controller.refresh_map_if_changed()
+        except Exception:  # un fallo puntual (archivo bloqueado, carpeta cerrada a mitad...) no debe parar el hilo
+            logging.exception("No se pudo actualizar el mapa")
+
+
+MAP_CHECK_SECONDS = 5  # ponytail: sondeo sencillo; usar watchdog (avisos del sistema de archivos) si se queda corto
+threading.Thread(target=keep_map_updated, daemon=True).start()
 
 
 @app.get("/")
@@ -104,6 +126,16 @@ def open_workspace(folder: Folder):
 def close_workspace():
     controller.close_workspace()
     return {"root": None}
+
+
+@app.get("/workspace/map")
+def get_map():
+    return {"content": controller.read_map()}
+
+
+@app.post("/workspace/map")
+def generate_map():
+    return StreamingResponse(controller.generate_map(), media_type="text/plain; charset=utf-8")
 
 
 @app.post("/conversations/{conversation_id}/chat")
