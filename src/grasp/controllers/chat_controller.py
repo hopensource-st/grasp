@@ -130,6 +130,9 @@ class ChatController:
         return self._stream(conversation, text, list(files))
 
     def _stream(self, conversation: Conversation, text: str, files: list[str]) -> Iterator[str]:
+        if not self.client.model:
+            yield "*Primero elige un modelo de IA.*"
+            return
         extra = []
         project_map = self.read_map()
         if project_map:  # el mapa va siempre: es el resumen de todo el proyecto

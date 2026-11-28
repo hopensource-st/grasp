@@ -86,6 +86,8 @@ def test_render_map(python_project):
 
 
 class FakeClient:
+    model = "fake:7b"
+
     def __init__(self):
         self.calls = 0
 

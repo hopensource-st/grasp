@@ -9,7 +9,7 @@ from grasp.models.conversation import Message
 class OllamaClient:
     """Habla con la API HTTP de Ollama. Solo usa la librería estándar (urllib)."""
 
-    def __init__(self, base_url: str, model: str, context_tokens: int = 8192):
+    def __init__(self, base_url: str, model: str | None, context_tokens: int = 8192):
         self.base_url = base_url.rstrip("/")
         self.url = self.base_url + "/api/chat"
         self.model = model
@@ -19,6 +19,25 @@ class OllamaClient:
         """Modelos descargados en Ollama. Lanza OSError si Ollama no está encendido."""
         with urllib.request.urlopen(self.base_url + "/api/tags", timeout=5) as resp:
             return [m["name"] for m in json.load(resp)["models"]]
+
+    def pull(self, model: str) -> Iterator[tuple[str, int | None]]:
+        """Descarga un modelo. Devuelve (estado, porcentaje) según avanza. Lanza OSError si falla."""
+        body = json.dumps({"model": model}).encode()
+        req = urllib.request.Request(self.base_url + "/api/pull", body, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req) as resp:
+            for line in resp:
+                part = json.loads(line)
+                if "error" in part:
+                    raise OSError(part["error"])
+                done, total = part.get("completed"), part.get("total")
+                yield part.get("status", ""), (done * 100 // total if done and total else None)
+
+    def delete(self, model: str) -> None:
+        """Borra un modelo descargado para liberar disco. Lanza OSError si falla."""
+        body = json.dumps({"model": model}).encode()
+        req = urllib.request.Request(self.base_url + "/api/delete", body, {"Content-Type": "application/json"},
+                                     method="DELETE")
+        urllib.request.urlopen(req, timeout=30).close()
 
     def stream_chat(self, messages: list[Message]) -> Iterator[str]:
         """Devuelve la respuesta trozo a trozo. Lanza OSError si Ollama no responde."""

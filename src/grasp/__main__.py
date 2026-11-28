@@ -53,33 +53,26 @@ def wait_for_ollama(client: OllamaClient, seconds: int = 60) -> list[str] | None
     return None
 
 
-def ensure_ready(client: OllamaClient) -> bool:
-    """Deja Ollama encendido y con el modelo descargado. Instala lo que falte, preguntando antes."""
-    exe = ollama_setup.find_ollama()
+def ensure_ollama(client: OllamaClient) -> bool:
+    """Deja Ollama instalado y encendido, preguntando antes de instalar.
+    El modelo se elige y descarga después, dentro de la ventana de Grasp."""
     try:
-        models = client.installed_models()
+        client.installed_models()
+        return True
     except OSError:
+        pass
+    exe = ollama_setup.find_ollama()
+    if not exe:
+        if not ask("Grasp necesita Ollama (gratuito y open source) y no está instalado.\n\n¿Instalarlo ahora?"):
+            return False
+        exe = ollama_setup.find_ollama() if ollama_setup.install() else None
         if not exe:
-            if not ask("Grasp necesita Ollama (gratuito y open source) y no está instalado.\n\n¿Instalarlo ahora?"):
-                return False
-            exe = ollama_setup.find_ollama() if ollama_setup.install() else None
-            if not exe:
-                error("No se pudo instalar Ollama.\nDescárgalo desde https://ollama.com y vuelve a abrir Grasp.")
-                return False
-        ollama_setup.start(exe)
-        models = wait_for_ollama(client)
-        if models is None:
-            error("Ollama no responde.\nÁbrelo desde el menú Inicio y vuelve a abrir Grasp.")
+            error("No se pudo instalar Ollama.\nDescárgalo desde https://ollama.com y vuelve a abrir Grasp.")
             return False
-    if config.MODEL not in models:
-        if not exe:
-            error(f"Falta el modelo {config.MODEL}.\nEjecuta en una terminal: ollama pull {config.MODEL}")
-            return False
-        message(f"Grasp va a descargar el modelo {config.MODEL} (unos 5 GB, solo la primera vez).\n\n"
-                "Se abrirá una ventana con el progreso.")
-        if not ollama_setup.pull(exe, config.MODEL):
-            error("No se pudo descargar el modelo. Revisa la conexión y vuelve a abrir Grasp.")
-            return False
+    ollama_setup.start(exe)
+    if wait_for_ollama(client) is None:
+        error("Ollama no responde.\nÁbrelo desde el menú Inicio y vuelve a abrir Grasp.")
+        return False
     return True
 
 
@@ -92,7 +85,7 @@ def main():
     if already_running():
         message("Grasp ya está abierto.")
         return
-    if not ensure_ready(OllamaClient(config.OLLAMA_URL, config.MODEL)):
+    if not ensure_ollama(OllamaClient(config.OLLAMA_URL, None)):
         return
 
     from grasp.views.web import app  # import directo (no "grasp.views.web:app") para que funcione dentro del .exe

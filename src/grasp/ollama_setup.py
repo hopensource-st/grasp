@@ -24,9 +24,18 @@ def start(exe: str) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def pull(exe: str, model: str) -> bool:
-    """Descarga el modelo con `ollama pull`, que abre su propia ventana con barra de progreso."""
-    return subprocess.run([exe, "pull", model]).returncode == 0
+def gpu_memory_gb() -> float | None:
+    """Memoria de la tarjeta gráfica NVIDIA en GB, o None si no hay o no se puede saber."""
+    # ponytail: solo NVIDIA (nvidia-smi); con AMD/Intel se recomienda el modelo ligero
+    if not shutil.which("nvidia-smi"):
+        return None
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        return max(int(line) for line in out.stdout.split()) / 1024
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def install() -> bool:

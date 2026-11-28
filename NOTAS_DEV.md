@@ -62,6 +62,8 @@ src/grasp/
 ├── models/                  MODELO: datos y reglas, no sabe que existe una web
 │   ├── conversation.py      Message, Conversation (y el recorte de contexto)
 │   ├── conversation_store.py  ConversationStore: guarda en SQLite
+│   ├── model_catalog.py     modelos que se ofrecen (Ligero / Potente)
+│   ├── settings.py          preferencias en settings.json
 │   ├── workspace.py         Workspace: la carpeta de proyecto abierta (solo lectura)
 │   ├── code_structure.py    análisis del código SIN IA: clases, imports, capa MVC, infracciones
 │   ├── architecture_map.py  el mapa ARQUITECTURA.md y las descripciones del modelo (con caché)
@@ -154,6 +156,27 @@ Al abrir una carpeta sin mapa, Grasp **pregunta** si crear `ARQUITECTURA.md` den
 | `threading.Lock` en `generate_map` | El botón y la actualización automática nunca generan el mapa a la vez |
 | La página consulta `/workspace` cada 10 s | Así los archivos nuevos y el mapa recién creado aparecen sin recargar; solo se redibuja si algo cambió |
 | Mermaid (MIT) copiado en `views/static/` | El modelo escribe y lee ese formato, GitHub lo dibuja en los `.md` y funciona sin internet. Los diagramas se dibujan al terminar la respuesta, no a medias |
+
+---
+
+## Elegir el modelo (Ligero / Potente)
+
+Al primer arranque, la ventana de Grasp muestra los modelos de `model_catalog.py`, recomienda uno según la tarjeta gráfica y lo descarga con barra de progreso. Se puede cambiar luego en «Modelo: … · Cambiar».
+
+| Decisión | Por qué |
+|----------|---------|
+| Elegir dentro de la ventana, no con avisos de Windows | Se ven las opciones, sus tamaños y el progreso de una descarga de varios GB. También funciona en el navegador (Docker) |
+| Segundo controlador, `ModelController` | Una responsabilidad por controlador: `ChatController` no necesita saber nada de descargas |
+| Catálogo como lista de datos (`ModelOption`) | Cambiar o añadir modelos es editar una lista, sin tocar lógica |
+| Recomendación con `nvidia-smi` | Da la memoria de la tarjeta NVIDIA. La RTX 4070 dice 12282 MiB = 11,99 GB: por eso el umbral del 14B es 11 y no 12. Sin NVIDIA se recomienda el ligero |
+| Solo se descargan modelos de la lista | La página no puede pedir descargar cualquier cosa |
+| Progreso como JSON por línea (`application/x-ndjson`) | La página lee cada línea según llega y mueve la barra |
+| `settings.json` en vez de la base de datos | Es una preferencia suelta, legible y editable a mano |
+| `GRASP_MODEL_LIGERO` / `GRASP_MODEL_POTENTE` | Cambian qué modelo hay detrás de cada opción sin recompilar. `build_options()` sustituye solo el nombre; el tamaño queda como desconocido y no se muestra |
+| Al cambiar, borrar el anterior **después** | Se descarga el nuevo y, solo si ha ido bien, se borra el anterior (casilla marcada por defecto). Al revés, un fallo de descarga dejaría al usuario sin modelo. Solo se borran modelos de la lista de Grasp, nunca otros de Ollama |
+| `GRASP_MODEL` fija el modelo | Docker y las pruebas no necesitan la ventana de elección |
+| Arranque: solo se prepara Ollama | El modelo ya no se descarga antes de abrir la ventana, sino desde ella |
+| `[hidden] { display: none !important }` | Un `display: flex` en el CSS anulaba el atributo `hidden` y mostraba botones que debían estar ocultos |
 
 ---
 

@@ -13,7 +13,7 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 ## Uso (Windows)
 
 1. Descarga y abre `Grasp.exe`.
-2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y descarga el modelo (~5 GB).
+2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y te deja elegir el modelo de IA: **Ligero** (~5 GB) o **Potente** (~9 GB). Recomienda el que encaja con tu tarjeta gráfica y lo descarga con una barra de progreso. Se puede cambiar después desde la barra lateral.
 3. Se abre la ventana del chat. Al cerrarla, Grasp se apaga.
 
 Requisitos recomendados: 16 GB de RAM y una tarjeta gráfica con 8 GB o más. Sin tarjeta gráfica funciona, pero más despacio.
@@ -48,10 +48,13 @@ src/grasp/
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
 │   ├── code_structure.py       análisis sin IA: clases, imports, capas MVC e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
-│   ├── llm_client.py           habla con la API de Ollama
+│   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
+│   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente)
+│   ├── settings.py             preferencias guardadas (modelo elegido)
 │   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
 ├── controllers/          CONTROLADOR
-│   └── chat_controller.py
+│   ├── chat_controller.py      conversaciones, proyecto y mapa
+│   └── model_controller.py     elegir, descargar y recordar el modelo
 └── views/                VISTA: rutas web (FastAPI) y la página del chat
 ```
 
@@ -68,55 +71,67 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 
 | Variable de entorno | Por defecto | Para qué sirve |
 |---|---|---|
-| `GRASP_MODEL` | `qwen2.5-coder:7b` | Modelo de Ollama que se usa (y que se descarga si falta) |
+| `GRASP_MODEL` | *(sin definir)* | Fija un modelo concreto y Grasp no pregunta cuál usar (útil en Docker o para probar otros) |
+| `GRASP_MODEL_LIGERO` | `qwen2.5-coder:7b` | Modelo que se ofrece como opción «Ligero» |
+| `GRASP_MODEL_POTENTE` | `qwen2.5-coder:14b` | Modelo que se ofrece como opción «Potente» |
 | `GRASP_CONTEXT_TOKENS` | `8192` | Memoria de trabajo del modelo, en tokens |
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
 | `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |
-| `GRASP_DATA` | `%LOCALAPPDATA%\Grasp` | Carpeta de las conversaciones (`grasp.db`) y del registro (`grasp.log`) |
+| `GRASP_DATA` | `%LOCALAPPDATA%\Grasp` | Carpeta de las conversaciones (`grasp.db`), el modelo elegido (`settings.json`) y el registro (`grasp.log`) |
 
-### Cambiar el modelo por defecto
+### Cambiar los modelos que se ofrecen
 
-Hay que hacerlo cuando sale un modelo mejor, o cuando el actual desaparece del catálogo de Ollama. Si el modelo ya no existe, Grasp muestra el error *"No se pudo descargar el modelo"* al arrancar.
+Los modelos entre los que elige el usuario están en [`src/grasp/models/model_catalog.py`](src/grasp/models/model_catalog.py). Hay que cambiarlos cuando sale un modelo mejor, o cuando uno desaparece del catálogo de Ollama (Grasp mostraría *"No se pudo descargar el modelo"*).
 
-**1. Elige el modelo** en el catálogo de Ollama: <https://ollama.com/library>. Comprueba que:
-- sirve para chatear (los modelos `-instruct` o de chat, no los `-base`, ni los de embeddings);
-- es bueno con código y explicando (las familias `*-coder` suelen ser buena opción);
-- cabe en el hardware de tus usuarios. Como referencia, un modelo de 7–8B ocupa ~5 GB y necesita unos 8 GB de memoria de la tarjeta gráfica, y uno de 14B ocupa ~9 GB y necesita unos 12 GB;
-- su licencia te permite usarlo y distribuirlo (Apache-2.0 y MIT son las más sencillas).
+**1. Elige el modelo** en <https://ollama.com/library>. Comprueba que:
+- sirve para chatear (versiones `-instruct` o de chat; no `-base` ni de embeddings);
+- es bueno con código y explicando (las familias `*-coder` suelen serlo);
+- cabe en el hardware de tus usuarios: un 7–8B ocupa ~5 GB y va bien con 6–8 GB de tarjeta gráfica; un 14B ocupa ~9 GB y necesita ~11–12 GB;
+- su licencia permite usarlo y distribuirlo (Apache-2.0 y MIT son las más sencillas).
 
-Apunta el nombre exacto con su etiqueta de tamaño, por ejemplo `qwen2.5-coder:14b`.
-
-**2. Pruébalo antes** con Ollama y con Grasp desde el código:
+**2. Pruébalo antes** sin tocar el catálogo:
 
 ```powershell
 ollama pull qwen2.5-coder:14b
-ollama run qwen2.5-coder:14b "Explícame qué es la encapsulación en Java"
-
 $env:GRASP_MODEL = "qwen2.5-coder:14b"
 .venv\Scripts\python -m grasp
 ```
 
-Haz unas preguntas y comprueba que sigue las instrucciones del tutor: debe preguntar y guiar antes de dar código, y responder en español. Si no lo hace bien, ajusta [`tutor_prompt.py`](src/grasp/models/tutor_prompt.py) o elige otro modelo.
+Comprueba que sigue las instrucciones del tutor (pregunta antes de dar código, va al grano, responde en español). Si no, ajusta [`tutor_prompt.py`](src/grasp/models/tutor_prompt.py) o elige otro.
 
-**3. Cámbialo en `config.py`:**
+**3. Ponlo como opción.** Hay dos formas:
 
-```python
-MODEL = os.environ.get("GRASP_MODEL", "qwen2.5-coder:14b")
+*Sin recompilar* (solo en ese ordenador), con variables de entorno de usuario:
+
+```powershell
+setx GRASP_MODEL_LIGERO "qwen2.5-coder:3b"
+setx GRASP_MODEL_POTENTE "qwen2.5-coder:32b"
 ```
 
-Si el modelo admite más contexto y tus usuarios tienen hardware de sobra, puedes subir también `CONTEXT_TOKENS`. Más contexto significa que recuerda más mensajes, pero también que usa más memoria.
+Vuelve a abrir Grasp: la ventana de elección ofrecerá esos modelos (sin mostrar su tamaño, que Grasp no conoce). Se puede definir solo una de las dos. Para volver a los de serie: `reg delete HKCU\Environment /v GRASP_MODEL_POTENTE /f` (y lo mismo con `GRASP_MODEL_LIGERO`).
 
-**4. Actualiza también** el valor por defecto de `GRASP_MODEL` en [`compose.yaml`](compose.yaml) (dos sitios: el comentario de la primera vez y la sección `environment`).
+*Para todos los usuarios* (cambia el `.exe`), edita la lista en `model_catalog.py`:
 
-**5. Recompila y distribuye:**
+```python
+DEFAULT_OPTIONS = (
+    ModelOption("qwen2.5-coder:7b", "Ligero", 4.7, 6, "Rápido. Funciona bien en la mayoría de ordenadores."),
+    ModelOption("qwen2.5-coder:14b", "Potente", 9.0, 11, "Explica mejor y se equivoca menos. Más lento."),
+)
+```
+
+Campos: nombre exacto en Ollama, nombre visible, GB de descarga, GB de tarjeta gráfica a partir de los que se recomienda, descripción. Ordénalos de menor a mayor: Grasp recomienda el más grande que quepa en la tarjeta del usuario.
+
+**4. Actualiza** el valor por defecto de `GRASP_MODEL` en [`compose.yaml`](compose.yaml) (dos sitios).
+
+**5. Pasa los tests, recompila y distribuye:**
 
 ```powershell
 .venv\Scripts\python -m pytest
-.\build_exe.ps1
+.uild_exe.ps1
 ```
 
-La primera vez que cada usuario abra el nuevo `Grasp.exe`, se descargará el modelo nuevo automáticamente. El modelo antiguo se queda en su disco. Puede borrarlo con `ollama rm <modelo-antiguo>`.
+Si el modelo que tenía elegido un usuario ya no está instalado, Grasp le vuelve a mostrar la ventana de elección al abrirlo. El modelo antiguo se queda en su disco; se borra con `ollama rm <modelo>`.
 
 ### Usar otro modelo sin recompilar
 
@@ -126,7 +141,7 @@ En un ordenador concreto, define la variable de entorno de usuario y vuelve a ab
 setx GRASP_MODEL "qwen2.5-coder:14b"
 ```
 
-Para volver al modelo por defecto: `reg delete HKCU\Environment /v GRASP_MODEL /f`.
+Para volver a elegir desde Grasp: `reg delete HKCU\Environment /v GRASP_MODEL /f`.
 
 ---
 

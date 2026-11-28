@@ -11,6 +11,7 @@
   :root { --bg: #f5f6f8; --fg: #1a2230; --muted: #5a6474; --line: #dde1e8; --me: #e6ecfb; --bot: #fff; --side: #eceef2; --accent: #2c55c9; --btn: #ccd5ae; --btn-fg: #2f3a1f; color-scheme: light dark; }
   @media (prefers-color-scheme: dark) { :root { --bg: #12161d; --fg: #e6e9ee; --muted: #9aa3b1; --line: #2c3440; --me: #1c2645; --bot: #1a2029; --side: #0e1218; --accent: #85a5ff; } }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }  /* que ningún display: flex/grid de abajo lo anule */
   body { margin: 0; height: 100dvh; display: flex; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, sans-serif; }
 
   aside { width: 260px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
@@ -45,6 +46,26 @@
   .map-actions { display: flex; gap: 6px; }
   .map-actions button { flex: 1; padding: 6px 8px; font-size: 13px; }
   #mapStatus { margin: 0; font-size: 12px; color: var(--muted); }
+
+  /* elección del modelo: ventana superpuesta */
+  #modelInfo { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  button.link { background: none; padding: 0; color: var(--accent); font: 600 12px system-ui; text-decoration: underline; }
+  #setup { position: fixed; inset: 0; z-index: 20; background: #0007; display: grid; place-items: center; padding: 16px; }
+  #setup[hidden] { display: none; }
+  .setup-card { background: var(--bot); border-radius: 12px; padding: 24px; width: min(520px, 100%); display: grid; gap: 14px; box-shadow: 0 10px 40px #0005; }
+  .setup-card h2 { margin: 0; font: 600 1.5rem "Fraunces", Georgia, serif; }
+  .setup-card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .option { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .option:has(input:checked) { border-color: var(--btn-fg); background: color-mix(in srgb, var(--btn) 30%, transparent); }
+  .option input { grid-row: span 2; margin-top: 4px; }
+  .option strong { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .option small { color: var(--muted); }
+  .badge { font: 600 11px system-ui; padding: 1px 8px; border-radius: 99px; background: var(--btn); color: var(--btn-fg); }
+  #pullStatus { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  #pullStatus[hidden] { display: none; }
+  #pullBar { width: 100%; accent-color: var(--btn-fg); }
+  .setup-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .setup-actions button { padding: 8px 16px; }
   .assistant .mermaid { overflow-x: auto; text-align: center; margin: .5em 0; }
 
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -101,7 +122,10 @@
     <input id="filter" type="search" placeholder="Filtrar archivos…" aria-label="Filtrar archivos" hidden>
     <ul id="files"></ul>
   </section>
-  <div class="bottom"><button class="ghost danger" id="deleteAll">Borrar todas las conversaciones</button></div>
+  <div class="bottom">
+    <p id="modelInfo">Modelo: <span id="modelName">…</span><button class="link" id="changeModel" hidden>Cambiar</button></p>
+    <button class="ghost danger" id="deleteAll">Borrar todas las conversaciones</button>
+  </div>
 </aside>
 <main>
   <header>
@@ -116,6 +140,21 @@
     <button id="send">Enviar</button>
   </form>
 </main>
+<div id="setup" hidden>
+  <div class="setup-card" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">Elige el modelo de IA</h2>
+    <p id="setupHint"></p>
+    <div id="options" style="display:grid; gap:8px"></div>
+    <label id="removeOld" hidden style="display:flex; gap:8px; align-items:center; font-size:14px">
+      <input type="checkbox" id="removeOldBox" checked><span id="removeOldText"></span>
+    </label>
+    <div id="pullStatus" hidden><progress id="pullBar" max="100"></progress><span id="pullText"></span></div>
+    <div class="setup-actions">
+      <button class="ghost" id="setupCancel" hidden>Cancelar</button>
+      <button id="setupGo">Descargar y usar</button>
+    </div>
+  </div>
+</div>
 <script src="/static/marked.min.js"></script>
 <script src="/static/purify.min.js"></script>
 <script src="/static/mermaid.min.js"></script>
@@ -211,6 +250,83 @@
     if (!confirm("¿Borrar TODAS las conversaciones? No se puede deshacer.")) return;
     await api("DELETE", "/conversations");
     newConversation();
+  }
+
+  // --- modelo de IA: se elige la primera vez y se puede cambiar ---
+  let modelState = null;
+
+  async function loadModel() {
+    modelState = await (await api("GET", "/model")).json();
+    const current = modelState.options.find((o) => o.id === modelState.model);
+    $("modelName").textContent = current ? current.name : (modelState.model || "sin elegir");
+    $("changeModel").hidden = modelState.fixed;
+    if (!modelState.ready && !modelState.fixed) openSetup(false);  // primera vez (o modelo borrado): hay que elegir
+  }
+
+  function openSetup(cancellable) {
+    const s = modelState;
+    $("setupHint").textContent = !s.ollama ? "Ollama no responde. Ábrelo y vuelve a intentarlo."
+      : "Se descarga una sola vez y después funciona sin internet." +
+        (s.gpu_memory_gb ? " Tu tarjeta gráfica tiene " + s.gpu_memory_gb + " GB." : "");
+    const chosen = s.model && s.options.some((o) => o.id === s.model) ? s.model : s.recommended;
+    $("options").replaceChildren(...s.options.map((o) => {
+      const label = document.createElement("label"), radio = document.createElement("input");
+      const title = document.createElement("strong"), info = document.createElement("small");
+      label.className = "option";
+      radio.type = "radio"; radio.name = "model"; radio.value = o.id; radio.checked = o.id === chosen;
+      radio.onchange = () => {
+        $("setupGo").textContent = o.installed ? "Usar este modelo" : "Descargar y usar";
+        // al cambiar de modelo, ofrecer borrar el anterior (se borra después de que el nuevo esté listo)
+        const old = s.ready && s.model !== o.id && s.options.find((p) => p.id === s.model);
+        $("removeOld").hidden = !old;
+        if (old) $("removeOldText").textContent = "Borrar «" + old.name + "» al terminar" + (old.size_gb ? " (libera " + old.size_gb + " GB)" : "");
+      };
+      if (radio.checked) radio.onchange();
+      title.textContent = o.name + " ";
+      for (const [show, text] of [[o.id === s.recommended, "Recomendado para tu ordenador"], [o.installed, "Ya descargado"]]) {
+        if (show) { const b = document.createElement("span"); b.className = "badge"; b.textContent = text; title.append(b); }
+      }
+      info.textContent = [o.description, o.size_gb && o.size_gb + " GB", o.id].filter(Boolean).join(" · ");
+      label.append(radio, title, info);
+      return label;
+    }));
+    $("pullStatus").hidden = true;
+    $("setupCancel").hidden = !cancellable;
+    $("setupGo").disabled = !s.ollama;
+    $("setup").hidden = false;
+  }
+
+  async function chooseModel() {
+    const id = document.querySelector('input[name="model"]:checked')?.value;
+    if (!id) return;
+    $("setupGo").disabled = $("setupCancel").disabled = true;
+    $("pullStatus").hidden = false;
+    $("pullBar").removeAttribute("value");  // barra "en espera" hasta que haya porcentaje
+    $("pullText").textContent = "Preparando…";
+    try {
+      const removePrevious = !$("removeOld").hidden && $("removeOldBox").checked;
+      const resp = await api("POST", "/model", { id, remove_previous: removePrevious });
+      const reader = resp.body.getReader(), decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop();  // la última puede estar a medias
+        for (const line of lines.filter(Boolean)) {
+          const event = JSON.parse(line);
+          if (event.error) throw new Error(event.error);
+          if (event.percent != null) { $("pullBar").value = event.percent; $("pullText").textContent = "Descargando… " + event.percent + " %"; }
+          else if (event.status) $("pullText").textContent = event.status;
+          if (event.done) { $("setup").hidden = true; await loadModel(); }
+        }
+      }
+    } catch (err) {
+      $("pullText").textContent = err.message;
+    } finally {
+      $("setupGo").disabled = $("setupCancel").disabled = false;
+    }
   }
 
   // --- carpeta del proyecto (solo lectura) ---
@@ -370,7 +486,12 @@
   $("genMap").onclick = generateMap;
   $("viewMap").onclick = viewMap;
 
+  $("changeModel").onclick = () => openSetup(true);
+  $("setupCancel").onclick = () => { $("setup").hidden = true; };
+  $("setupGo").onclick = chooseModel;
+
   newConversation();
+  loadModel().catch(() => {});
   const refreshWorkspace = () => api("GET", "/workspace").then((r) => r.json()).then(showWorkspace).catch(() => {});
   refreshWorkspace();
   setInterval(refreshWorkspace, 10000);  // archivos nuevos o borrados, y el mapa recién creado, aparecen solos
