@@ -1,0 +1,20 @@
+# Arranque:        docker compose up -d
+# Primera vez:     docker compose exec ollama ollama pull qwen2.5-coder:7b
+# Abrir:           http://localhost:8000
+services:
+  ollama:
+    image: ollama/ollama  # fija una versión concreta antes de distribuir
+    volumes:
+      - ollama:/root/.ollama
+  grasp:
+    build: .
+    image: grasp:0.1.0
+    ports:
+      - "127.0.0.1:8000:8000"  # solo accesible desde este ordenador (no hay login)
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      GRASP_MODEL: ${GRASP_MODEL:-qwen2.5-coder:7b}
+    depends_on:
+      - ollama
+volumes:
+  ollama:

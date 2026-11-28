@@ -1,0 +1,109 @@
+# Notas de desarrollo — Grasp
+
+> Qué se construyó, por qué, y qué conceptos aparecen. Escrito para alguien que aprende mientras construye.
+
+> **Historia:** Grasp empezó como extensión de VS Code en TypeScript. Ese esqueleto se descartó (2026-11-28) y el proyecto pasó a Python con orientación a objetos y MVC, pensado para empaquetarse con Docker.
+
+---
+
+## Qué es Grasp ahora
+
+Un tutor de programación que se abre en el navegador y funciona 100 % en tu ordenador con Ollama. Está especializado en **programación orientada a objetos** y en el patrón **Modelo-Vista-Controlador**, en Java y en Python.
+
+Cómo se comporta (definido en `models/tutor_prompt.py`):
+1. Pregunta si le falta contexto.
+2. Enseña los conceptos con ejemplos cortos.
+3. Guía con preguntas para que pienses el siguiente paso.
+4. Solo da el código completo cuando se lo pides, y lo organiza en clases y capas MVC.
+
+---
+
+## Cómo se usa
+
+```powershell
+# una vez
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+
+# cada vez
+.venv\Scripts\python -m grasp        # abre http://127.0.0.1:8000
+.venv\Scripts\python -m pytest       # tests
+```
+
+Como ejecutable de doble clic (`dist\Grasp.exe`):
+```powershell
+.\build_exe.ps1        # genera dist\Grasp.exe (~15 MB, lleva Python dentro)
+```
+Al abrirlo: comprueba que Ollama está encendido, descarga el modelo si falta (solo la primera vez), arranca el servidor y abre el navegador. Si ya estaba abierto, solo abre el navegador. Cerrar la ventana negra apaga Grasp.
+
+- **PyInstaller** (GPL con excepción, gratis) empaqueta Python + Grasp en un `.exe`. Por eso `__main__.py` importa `app` directamente: dentro del `.exe` uvicorn no puede buscar el módulo por su nombre en texto.
+- **Ollama se instala solo** (`src/grasp/ollama_setup.py`): si no está, Grasp pregunta "¿Instalarlo ahora?" y usa `winget`, el instalador de programas que trae Windows 10/11. Winget descarga el instalador oficial de Ollama y comprueba que no está alterado. Si Ollama está instalado pero apagado, Grasp lo arranca en segundo plano. Se eligió winget en vez de meter el instalador de Ollama dentro del `.exe` porque así Grasp sigue pesando 15 MB y siempre instala la última versión.
+- **El modelo se descarga solo** la primera vez (~4,7 GB), con el progreso en la ventana.
+- Windows mostrará el aviso "Windows protegió su PC" porque el `.exe` no está firmado: "Más información" → "Ejecutar de todas formas". Firmarlo cuesta dinero; para un proyecto open source se puede pedir gratis a SignPath.
+
+Con Docker (cuando lo instales):
+```powershell
+docker compose up -d
+docker compose exec ollama ollama pull llama3.2:3b   # solo la primera vez
+```
+
+---
+
+## Estructura y responsabilidades
+
+```
+src/grasp/
+├── __main__.py              python -m grasp → arranca el servidor
+├── config.py                URL de Ollama, modelo, host y puerto (variables de entorno)
+├── models/                  MODELO: datos y reglas, no sabe que existe una web
+│   ├── conversation.py      Message, Conversation
+│   ├── llm_client.py        OllamaClient
+│   └── tutor_prompt.py      las instrucciones del tutor
+├── controllers/             CONTROLADOR: coordina
+│   └── chat_controller.py   ChatController
+└── views/                   VISTA: lo que ve el usuario
+    ├── web.py               rutas HTTP (FastAPI)
+    └── static/index.html    la página del chat
+tests/test_chat_controller.py
+```
+
+**La regla de oro de MVC:** las dependencias solo van hacia dentro. `views` importa `controllers`, `controllers` importa `models`, y `models` no importa a nadie. Por eso se podría cambiar la web por una app de terminal sin tocar el Modelo.
+
+---
+
+## Conceptos de POO que aparecen
+
+- **Clase y objeto.** `Conversation` es la clase (el molde); `Conversation(TUTOR_PROMPT)` crea un objeto (una conversación concreta).
+- **Encapsulación.** Nadie fuera de `Conversation` manipula la lista de mensajes a mano: se usan sus métodos `add`, `remove_last` y `reset`. Si mañana cambia cómo se guardan los mensajes, solo cambia esa clase.
+- **`@dataclass`.** `Message` solo guarda datos (`role`, `content`). El decorador genera automáticamente el constructor y la comparación, así no hay que escribirlos.
+- **Inyección de dependencias.** `ChatController` no crea su `OllamaClient`: lo **recibe** en el constructor. Por eso en los tests se le puede pasar un `FakeClient` que devuelve texto fijo, sin necesitar Ollama.
+- **Polimorfismo ("duck typing").** `FakeClient` no hereda de `OllamaClient`; solo tiene un método `stream_chat` con la misma forma. A Python le basta con eso: "si camina como un pato y hace cua, es un pato". En Java aquí se usaría una `interface`.
+
+---
+
+## Decisiones
+
+| Decisión | Por qué |
+|----------|---------|
+| Vista web en vez de ventana de escritorio | Dentro de Docker las ventanas (Tkinter, Qt) dan problemas; una web funciona igual en cualquier sistema |
+| FastAPI + Uvicorn como únicas dependencias | Rutas web y respuestas en streaming con muy poco código |
+| Sin Jinja2 | La página es un HTML fijo; el texto lo rellena JavaScript. No hace falta un motor de plantillas |
+| `urllib` para hablar con Ollama | Viene con Python; Ollama solo necesita un POST con JSON |
+| Streaming | Ollama manda la respuesta en trozos (un JSON por línea); se reenvían al navegador según llegan |
+| `textContent` para los mensajes del usuario | Nunca `innerHTML`: así un texto con etiquetas HTML no puede ejecutar código en la página |
+| Markdown con `marked` + `DOMPurify` | El modelo responde en Markdown (`**negrita**`, bloques de código...). `marked` lo convierte en HTML y `DOMPurify` borra lo peligroso (`<script>`, `onerror=`...) antes de mostrarlo. Están copiados en `views/static/` (no se cargan de internet) para que Grasp funcione sin conexión y no avise a nadie de que se está usando. Licencias: MIT y Apache-2.0 |
+| Validación en `Question` | El texto debe tener entre 1 y 20 000 caracteres; FastAPI rechaza lo demás con un error 422 |
+| Si Ollama falla, se borra la pregunta del historial | Para no dejar una pregunta sin respuesta que confunda al modelo después |
+| Docker: puerto `127.0.0.1:8000` | La app no tiene contraseña; así solo se abre desde tu propio ordenador |
+| Modelo por defecto `llama3.2:3b` | Es el que está instalado. Se cambia con la variable `GRASP_MODEL` (recomendado: `qwen2.5-coder:7b`) |
+
+---
+
+## Pendiente (marcado con `ponytail:` en el código)
+
+- Una única conversación compartida: si varias personas usan el mismo servidor, comparten historial. Solucionar con una conversación por sesión.
+- El historial crece sin límite: recortarlo cuando las conversaciones largas llenen el contexto del modelo.
+
+---
+
+*Última actualización: 2026-11-28 — paso a Python con POO y MVC*
