@@ -56,6 +56,7 @@
   .proposal h3 { margin: 0; font-size: 15px; }
   .proposal .file { font: 600 13px ui-monospace, Consolas, monospace; }
   .proposal .errors { margin: 0; padding-left: 18px; color: #9b2c1f; font-size: 13px; }
+  .proposal .warnings { margin: 0; padding-left: 18px; color: #8a5a00; font-size: 13px; }
   .diff { margin: 4px 0 0; padding: 8px 0; border-radius: 6px; background: var(--bg); overflow-x: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
   .diff span { display: block; padding: 0 10px; white-space: pre; }
   .diff .add { background: var(--add); }
@@ -134,6 +135,9 @@
       <button class="ghost" id="viewMap" hidden>Ver mapa</button>
     </div>
     <p id="mapStatus" hidden></p>
+    <label id="autoFilesRow" hidden style="display:flex; gap:6px; align-items:center; font-size:13px" title="Si no marcas archivos, Grasp elige solo los que necesita para cada pregunta">
+      <input type="checkbox" id="autoFiles" checked> Elegir archivos automáticamente
+    </label>
     <input id="filter" type="search" placeholder="Filtrar archivos…" aria-label="Filtrar archivos" hidden>
     <ul id="files"></ul>
   </section>
@@ -205,7 +209,8 @@
   }
   const $ = (id) => document.getElementById(id);
   const log = $("log"), list = $("list"), form = $("form"), text = $("text"), send = $("send");
-  const WELCOME = "Hola, soy Grasp. Te ayudo a entender la programación orientada a objetos y el patrón MVC en Java o Python. ¿Qué quieres construir?";
+  const WELCOME = "Hola, soy Grasp. Te ayudo con tus proyectos de programación y a entender tu código. " +
+    "Abre la carpeta de tu proyecto o pregúntame lo que quieras.";
   let currentId = null;  // null = conversación nueva que aún no existe en el servidor
 
   async function api(method, url, body) {
@@ -309,10 +314,11 @@
       file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : "");
       card.append(file, diffView(change.diff));
     }
-    if (proposal.errors.length) {
+    for (const [items, cls] of [[proposal.errors, "errors"], [proposal.warnings || [], "warnings"]]) {
+      if (!items.length) continue;
       const ul = document.createElement("ul");
-      ul.className = "errors";
-      for (const e of proposal.errors) { const li = document.createElement("li"); li.textContent = e; ul.append(li); }
+      ul.className = cls;  // errors: no se pudo preparar · warnings: se puede aplicar, pero revisa
+      for (const e of items) { const li = document.createElement("li"); li.textContent = e; ul.append(li); }
       card.append(ul);
     }
     const actions = document.createElement("div"), result = document.createElement("span");
@@ -441,6 +447,7 @@
     document.querySelector(".map-actions").hidden = !open;
     $("filter").hidden = !open;
     $("profileName").hidden = !open;
+    $("autoFilesRow").hidden = !open;
     $("profileName").textContent = open ? ws.profile : "";
     $("folderName").textContent = open ? ws.name : "";
     $("folderName").title = open ? ws.root : "";
@@ -550,7 +557,7 @@
         currentId = (await (await api("POST", "/conversations")).json()).id;
       }
       const mode = $("mode").value;
-      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected], mode });
+      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected], mode, auto_files: $("autoFiles").checked });
       const reader = resp.body.getReader(), decoder = new TextDecoder();
       let md = "";
       for (;;) {

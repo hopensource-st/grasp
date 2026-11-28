@@ -7,6 +7,7 @@ from grasp.models.code_edit import EDIT_INSTRUCTIONS, FileChange, apply_changes,
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
+from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -16,10 +17,11 @@ class ChatController:
     """Coordina la Vista con los modelos: conversaciones guardadas, carpeta de proyecto y cliente de Ollama."""
 
     def __init__(self, client: OllamaClient, store: ConversationStore, max_context_tokens: int,
-                 describer: FileDescriber | None = None):
+                 describer: FileDescriber | None = None, selector: FileSelector | None = None):
         self.client = client  # se reciben desde fuera: en los tests se cambian por otros
         self.store = store
         self.describer = describer
+        self.selector = selector
         # se reserva un cuarto del contexto para que quepa la respuesta del modelo
         self.history_tokens = max_context_tokens * 3 // 4
         # ponytail: una sola carpeta abierta, en memoria; guardarla por conversación si hace falta
@@ -28,7 +30,7 @@ class ChatController:
         self._map_lock = threading.Lock()
         self._map_signature: tuple | None = None  # huella del código cuando se generó el mapa
         # ponytail: propuestas y deshacer en memoria; se pierden al cerrar Grasp
-        self.proposals: dict[int, tuple[list[FileChange], list[str]]] = {}  # conversación → (cambios, errores)
+        self.proposals: dict[int, tuple[list[FileChange], list[str], list[str]]] = {}  # conversación → (cambios, errores, avisos)
         self.applied: list[tuple[Workspace, list[FileChange]]] = []         # para Deshacer, del más antiguo al último
 
     # --- conversaciones ---
@@ -132,15 +134,18 @@ class ChatController:
 
     # --- chat ---
 
-    def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False) -> Iterator[str] | None:
+    def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False,
+             auto_files: bool = False) -> Iterator[str] | None:
         """Devuelve la respuesta trozo a trozo, o None si la conversación no existe.
-        Con edit=True (modo Editar), el modelo propone cambios que quedan pendientes de aprobación."""
+        edit=True (modo Editar): el modelo propone cambios que quedan pendientes de aprobación.
+        auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta."""
         conversation = self.store.get(conversation_id)
         if conversation is None:
             return None
-        return self._stream(conversation, text, list(files), edit)
+        return self._stream(conversation, text, list(files), edit, auto_files)
 
-    def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False) -> Iterator[str]:
+    def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False,
+                auto_files: bool = False) -> Iterator[str]:
         if not self.client.model:
             yield "*Primero elige un modelo de IA.*"
             return
@@ -148,26 +153,40 @@ class ChatController:
             yield "*Para editar código, primero abre la carpeta del proyecto.*"
             return
         self.proposals.pop(conversation.id, None)  # una propuesta nueva sustituye a la anterior
-        extra = []
+
+        context = []  # todo menos los archivos: consejos del perfil, mapa e instrucciones de edición
         if self.workspace and self.profile.tutor_notes:  # p. ej. buenas prácticas de Unity
-            extra.append(Message("system", self.profile.tutor_notes))
+            context.append(Message("system", self.profile.tutor_notes))
         project_map = self.read_map()
         if project_map:  # el mapa va siempre: es el resumen de todo el proyecto
-            extra.append(Message("system", "Mapa de arquitectura del proyecto del usuario "
-                                           "(resumen de todos sus archivos y conexiones):\n\n" + project_map))
-            files = [f for f in files if f != MAP_FILE]
+            context.append(Message("system", "Mapa de arquitectura del proyecto del usuario "
+                                             "(resumen de todos sus archivos y conexiones):\n\n" + project_map))
+        files = [f for f in files if f != MAP_FILE]
+        budget = self.history_tokens * 2 // 3 - sum(estimate_tokens(m.content) for m in context)
+        edit_instructions = EDIT_INSTRUCTIONS + (self.profile.layout_rules if self.workspace else "")
+        if edit:
+            budget -= estimate_tokens(edit_instructions)
+
+        chosen_automatically = not files and auto_files and self.workspace is not None and self.selector is not None
+        if chosen_automatically:
+            files = self._fitting(self._choose_files(conversation, text, project_map), budget)
+            if files:  # se informa, pero no se guarda en el historial
+                yield "*Archivos consultados: " + ", ".join(f"`{f}`" for f in files) + "*\n\n"
+
+        extra = list(context)
         if files:
             try:
-                extra.append(self._files_message(files))
+                files_message = self._files_message(files)
             except WorkspaceError as e:
                 yield f"*{e}*"
                 return
+            if estimate_tokens(files_message.content) > budget:
+                yield ("*El mapa y los archivos elegidos son demasiado grandes para la memoria del modelo. "
+                       "Quita algún archivo o sube `GRASP_CONTEXT_TOKENS`.*")
+                return
+            extra.append(files_message)
         if edit:  # al final: los modelos pequeños obedecen más a lo último que leen
-            extra.append(Message("system", EDIT_INSTRUCTIONS))
-        if sum(estimate_tokens(m.content) for m in extra) > self.history_tokens * 2 // 3:
-            yield ("*El mapa y los archivos elegidos son demasiado grandes para la memoria del modelo. "
-                   "Quita algún archivo o sube `GRASP_CONTEXT_TOKENS`.*")
-            return
+            extra.append(Message("system", edit_instructions))
 
         conversation.add("user", text)
         reply = []
@@ -181,22 +200,48 @@ class ChatController:
         self.store.add_message(conversation.id, "user", text)
         self.store.add_message(conversation.id, "assistant", "".join(reply))
         if edit:
-            edits = parse_edits("".join(reply), files[0] if len(files) == 1 else None)
+            edits = parse_edits("".join(reply), files[0] if len(files) == 1 else None, self.profile.layer_folders)
             if edits:
-                self.proposals[conversation.id] = plan_changes(self.workspace, edits)
+                changes, errors = plan_changes(self.workspace, edits)
+                warnings = [f"Ruta deducida por Grasp (el modelo no la indicó): `{e.path}`" for e in edits if e.guessed]
+                warnings += [w for c in changes if c.old is None and (w := self.profile.misplaced(c.path))]
+                self.proposals[conversation.id] = (changes, errors, warnings)
+
+    def _choose_files(self, conversation: Conversation, text: str, project_map: str | None) -> list[str]:
+        """Pide al modelo qué archivos hacen falta. Si falla, se sigue sin archivos."""
+        valid = [f for f in self.workspace.list_files() if f.endswith(self.profile.source_suffixes)]
+        if not valid:
+            return []
+        summary = project_map or "\n".join(valid)  # sin mapa, al menos la lista de archivos de código
+        previous = [m.content for m in conversation.messages if m.role == "user"][-1:]  # para "y ahora cámbialo"
+        try:
+            return self.selector.select("\n".join(previous + [text]), summary, valid)
+        except OSError:
+            return []
+
+    def _fitting(self, files: list[str], budget: int) -> list[str]:
+        """Los archivos elegidos que caben en la memoria, en orden de importancia."""
+        kept = []
+        for f in files:
+            try:
+                if estimate_tokens(self._files_message(kept + [f]).content) <= budget:
+                    kept.append(f)
+            except WorkspaceError:
+                continue
+        return kept
 
     # --- cambios propuestos (modo Editar): nada se escribe hasta que el usuario aprueba ---
 
     def get_proposal(self, conversation_id: int) -> dict | None:
         if conversation_id not in self.proposals:
             return None
-        changes, errors = self.proposals[conversation_id]
+        changes, errors, warnings = self.proposals[conversation_id]
         return {"changes": [{"path": c.path, "new_file": c.old is None, "diff": c.diff()} for c in changes],
-                "errors": errors}
+                "errors": errors, "warnings": warnings}
 
     def apply_proposal(self, conversation_id: int) -> list[str]:
         """Aplica los cambios pendientes. Lanza WorkspaceError si no hay o si algún archivo cambió."""
-        changes, _ = self.proposals.get(conversation_id, ([], []))
+        changes = self.proposals.get(conversation_id, ([], [], []))[0]
         if not changes:
             raise WorkspaceError("No hay cambios pendientes que aplicar.")
         apply_changes(self.workspace, changes)

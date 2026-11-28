@@ -16,11 +16,20 @@ EDIT_INSTRUCTIONS = """\
 MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
 no hagas preguntas, propón los cambios ahora.
 1. Explica en 2-5 puntos qué vas a cambiar y por qué (POO, arquitectura, buenas prácticas).
-2. Escribe el contenido COMPLETO de cada archivo que cambie o se cree, así:
+2. Para CADA archivo que cambie o se cree: una línea "archivo: ruta" y debajo su contenido COMPLETO. Ejemplo:
 
-archivo: ruta/del/archivo
-```lenguaje
-contenido completo del archivo
+archivo: models/contacto.py
+```python
+class Contacto:
+    def __init__(self, nombre):
+        self.nombre = nombre
+```
+
+archivo: views/contacto_view.py
+```python
+class ContactoView:
+    def mostrar(self, contacto):
+        print(contacto.nombre)
 ```
 
 Reglas:
@@ -34,7 +43,7 @@ Reglas:
 PATH = r"[\w./-]+\.\w+"
 EDIT_BLOCK = re.compile(
     rf"^(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
-    rf"|[^\n`]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"
+    rf"|[^\n]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"  # si hay varias, la última ruta entre comillas de la línea
     r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
     re.M | re.S | re.I)
 
@@ -47,6 +56,7 @@ OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|
 class FileEdit:
     path: str
     content: str
+    guessed: bool = False  # el modelo no dijo la ruta: la dedujo Grasp
 
 
 @dataclass
@@ -60,20 +70,57 @@ class FileChange:
         return "\n".join(difflib.unified_diff(old_lines, self.new.splitlines(), self.path, self.path, lineterm="", n=2))
 
 
-CODE_BLOCK = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.M | re.S)
+CODE_BLOCK = re.compile(r"^[ \t]*```(?P<lang>[\w#+]*)[^\n]*\n(?P<code>.*?)^[ \t]*```", re.M | re.S)
+LANG_SUFFIX = {"python": ".py", "py": ".py", "java": ".java", "csharp": ".cs", "cs": ".cs", "c#": ".cs"}
 
 
-def parse_edits(reply: str, only_shared_file: str | None = None) -> list[FileEdit]:
+def parse_edits(reply: str, only_shared_file: str | None = None,
+                layer_folders: dict[str, str] | None = None) -> list[FileEdit]:
     """Los archivos completos que propone el modelo.
+
     only_shared_file: si el usuario compartió un solo archivo y la respuesta trae un solo bloque de código
-    sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código)."""
+    sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código).
+    layer_folders: palabra de capa → carpeta (p. ej. "vista" → "views"). Para bloques sin ruta cuya frase
+    anterior nombra una capa, se deduce la ruta con el nombre de la clase. Se marcan como `guessed`."""
+    named = list(EDIT_BLOCK.finditer(reply))
     edits = [FileEdit((m["path"] or m["quoted"]).strip().removeprefix("./"), textwrap.dedent(m["code"]))
-             for m in EDIT_BLOCK.finditer(reply)]
-    if not edits and only_shared_file:
-        blocks = CODE_BLOCK.findall(reply)
-        if len(blocks) == 1:
-            edits = [FileEdit(only_shared_file, textwrap.dedent(blocks[0]))]
+             for m in named]
+    unnamed = [b for b in CODE_BLOCK.finditer(reply) if not any(m.start() <= b.start() < m.end() for m in named)]
+    if not edits and only_shared_file and len(unnamed) == 1:
+        return [FileEdit(only_shared_file, textwrap.dedent(unnamed[0]["code"]))]
+    if layer_folders:
+        taken = {e.path for e in edits}
+        for block in unnamed:
+            suffix = LANG_SUFFIX.get(block["lang"].lower(), ".py")
+            path = _guess_path(reply[:block.start()], block["code"], layer_folders, suffix)
+            if path and path not in taken:
+                edits.append(FileEdit(path, textwrap.dedent(block["code"]), guessed=True))
+                taken.add(path)
     return edits
+
+
+def _guess_path(before: str, code: str, layer_folders: dict[str, str], suffix: str) -> str | None:
+    """Ruta deducida de las 2 líneas anteriores al bloque ("**Controlador (AgendaController.py)**",
+    "El controlador maneja…") y de la clase que define el código."""
+    context = " ".join([line for line in before.splitlines() if line.strip()][-2:])
+    cls = re.search(r"^\s*(?:public\s+)?class\s+(\w+)", code, re.M)
+    mentioned = re.search(rf"([\w-]+){re.escape(suffix)}\b", context)  # p. ej. "Contacto.py"
+    stem = mentioned[1] if mentioned else (cls[1] if cls else None)
+
+    # Capa: manda el nombre de la clase (AgendaController → controllers); si no, la primera palabra de capa
+    folder = next((f for word, f in layer_folders.items() if cls and cls[1].lower().endswith(word)), None)
+    if folder is None:
+        hits = [(m.start(), f) for word, f in layer_folders.items()
+                for m in [re.search(rf"\b{word}\b", context.lower())] if m]
+        folder = min(hits)[1] if hits and cls else None
+
+    if stem and suffix == ".py":  # estilo Python: ContactoView → contacto_view
+        stem = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", stem).lower()
+    if folder and stem:
+        return f"{folder}/{stem}{suffix}"
+    if not cls and (stem == "main" or re.search(r"\b(principal|main|arranca|ejecuta)", context.lower())):
+        return "main" + suffix if suffix == ".py" else None
+    return None
 
 
 def _read(workspace: Workspace, rel: str) -> str | None:

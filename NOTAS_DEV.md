@@ -213,7 +213,27 @@ Junto al cuadro de texto hay un selector **Tutor / Editar**. En modo Editar, con
 | Todo o nada al aplicar | Si algún archivo cambió desde la propuesta, no se aplica ninguno |
 | Deshacer comprueba que nadie tocó los archivos | Si los editaste después de aplicar, deshacer borraría ese trabajo: se avisa y no se hace |
 | Se respetan los saltos de línea del archivo | Windows usa CRLF; el modelo escribe LF. Se escribe con los que ya tenía el archivo |
+| Archivos nuevos en la carpeta de su capa | Al crear un MVC, el modelo ponía `doc_controlador.py` en la raíz. Ahora: (1) cada perfil añade en modo Editar dónde van los archivos nuevos (`layout_rules`); (2) un ejemplo de dos archivos en las instrucciones (los modelos pequeños copian mejor un ejemplo que una regla); (3) aviso sin IA si un archivo nuevo se llama como una capa pero no está en su carpeta (`misplaced`). El aviso no bloquea: el usuario decide |
+| Rutas deducidas | El modelo a menudo escribe «El controlador maneja…» y el código, sin ruta. En el perfil MVC, Grasp deduce la ruta: la capa por el nombre de la clase (`AgendaController` → `controllers/`) o por la palabra de capa de las 2 líneas anteriores, y el nombre por el archivo mencionado o la clase (`contacto_view.py` en Python, `ContactoView.java` en Java). Se marcan como «Ruta deducida» en la tarjeta. Medido creando una agenda MVC: de 3/6 a 5/6 propuestas con Modelo, Controlador y Vista cada uno en su carpeta; las 7 respuestas guardadas se reconocen todas |
 | El mapa se actualiza solo tras aplicar | El hilo del mapa detecta el cambio, como con cualquier edición |
+
+---
+
+## Fase 3: Grasp elige los archivos solo
+
+Si no marcas archivos (y la casilla «Elegir archivos automáticamente» está activa), antes de responder Grasp hace una consulta corta: con el mapa del proyecto y tu pregunta, ¿qué archivos hacen falta? Los lee y responde (en modo Tutor o Editar). La respuesta empieza con «Archivos consultados: …».
+
+| Decisión | Por qué |
+|----------|---------|
+| Dos pasos fijos (elegir → responder), no herramientas en bucle | Un modelo de 7B no sigue bien un bucle de "leer, decidir, leer otro". Dos pasos fijos son predecibles y fáciles de probar |
+| Solo rutas que existen | Lo que el modelo se invente se descarta (`match_paths`). Se acepta la ruta o solo el nombre si no hay dos iguales |
+| Refuerzo por palabras en común (sin IA) | Si la pregunta comparte 2+ palabras importantes (sin tildes ni palabras comunes) con la línea de un archivo en el mapa, se añade. Recupera los casos en que el modelo elige un archivo cercano pero no el bueno |
+| Criterio explícito para "ninguno" | Al principio el selector era demasiado prudente. Ahora: si la pregunta es sobre este proyecto, al menos un archivo; "ninguno" solo para teoría general |
+| Medido con 10 preguntas sobre el código de Grasp | 7/9 con la primera versión → 10/10 con criterio + varios candidatos + palabras. ~2,3 s por elección |
+| Solo entran los archivos que caben | `_fitting` va añadiendo en orden de importancia mientras quepan en la memoria |
+| Se tiene en cuenta la pregunta anterior | Para seguimientos como «y ahora cámbialo» |
+| El aviso «Archivos consultados» no se guarda en el historial | Es información para ti, no parte de la conversación |
+| Si marcas archivos, mandan los tuyos | Y la casilla permite desactivar la elección automática |
 
 ---
 

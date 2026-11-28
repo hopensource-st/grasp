@@ -19,6 +19,7 @@ from grasp.models.architecture_map import FileDescriber
 from grasp.models.settings import Settings
 from grasp.ollama_setup import gpu_memory_gb
 from grasp.models.conversation_store import ConversationStore
+from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import build_options
 from grasp.models.tutor_prompt import TUTOR_PROMPT
@@ -38,6 +39,7 @@ controller = ChatController(
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
     config.CONTEXT_TOKENS,
     FileDescriber(client, config.DATA_DIR / "grasp.db"),
+    FileSelector(client),
 )
 
 
@@ -50,6 +52,7 @@ class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
     mode: Literal["tutor", "edit"] = "tutor"           # edit: el modelo propone cambios en el código
+    auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
 
 
 class Folder(BaseModel):
@@ -166,7 +169,7 @@ def generate_map():
 
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit")
+    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files)
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

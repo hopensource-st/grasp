@@ -176,3 +176,65 @@ def test_bloque_sangrado_dentro_de_una_lista():
     reply = "2. **Contenido de `models/cuenta.py`:**\n   ```python\n   class Cuenta:\n       pass\n   ```\n"
     edits = parse_edits(reply)
     assert [e.path for e in edits] == ["models/cuenta.py"] and edits[0].content == "class Cuenta:\n    pass\n"
+
+
+@pytest.mark.parametrize("path, warns", [
+    ("doc_controlador.py", True), ("UsuarioView.java", True), ("cliente_modelo.py", True),
+    ("controllers/doc_controlador.py", False), ("src/app/views/usuario_view.py", False),
+    ("main.py", False), ("utils/fechas.py", False),
+])
+def test_aviso_si_un_archivo_nuevo_no_esta_en_la_carpeta_de_su_capa(path, warns):
+    from grasp.models.project_profile import MVC
+    assert (MVC.misplaced(path) is not None) == warns
+
+
+def test_la_propuesta_avisa_pero_se_puede_aplicar(ws, tmp_path):
+    reply = "archivo: doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n"
+    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Crea el controlador", edit=True))
+    proposal = controller.get_proposal(conv.id)
+    assert "controllers/" in proposal["warnings"][0] and proposal["errors"] == []
+    assert controller.apply_proposal(conv.id) == ["doc_controlador.py"]
+
+
+def test_las_reglas_de_carpetas_llegan_al_modelo_en_modo_editar(ws, tmp_path):
+    client = FakeClient("ok")
+    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    "".join(controller.send(controller.create().id, "Crea el MVC", edit=True))
+    assert any("controllers/" in m.content for m in client.received if m.role == "system")
+
+
+def test_frase_con_varias_palabras_entre_comillas():
+    reply = "Crea la clase `Contacto` en el archivo `models/contacto.py`:\n\n```python\nclass Contacto: ...\n```\n"
+    assert [e.path for e in parse_edits(reply)] == ["models/contacto.py"]
+
+
+FOLDERS = {"modelo": "models", "controlador": "controllers", "vista": "views",
+           "model": "models", "controller": "controllers", "view": "views"}
+
+
+def test_deduce_la_ruta_por_la_frase_y_la_clase():
+    reply = ("El modelo representa un contacto.\n\n```python\nclass Contacto:\n    pass\n```\n\n"
+             "El controlador comunica el modelo y la vista.\n\n```python\nclass AgendaController:\n    pass\n```\n\n"
+             "El archivo principal arranca la aplicación.\n\n```python\nAgendaController().ejecutar()\n```\n")
+    edits = parse_edits(reply, None, FOLDERS)
+    assert [e.path for e in edits] == ["models/contacto.py", "controllers/agenda_controller.py", "main.py"]
+    assert all(e.guessed for e in edits)
+
+
+def test_la_clase_manda_sobre_las_palabras_de_la_frase():
+    reply = "2. **Controlador (AgendaController.py)**:\n   Usa el modelo y la vista.\n\n```python\nclass AgendaController:\n    pass\n```\n"
+    assert [e.path for e in parse_edits(reply, None, FOLDERS)] == ["controllers/agenda_controller.py"]
+
+
+def test_java_conserva_el_nombre_de_la_clase():
+    reply = "La vista muestra los datos.\n\n```java\npublic class ContactoView {}\n```\n"
+    assert [e.path for e in parse_edits(reply, None, FOLDERS)] == ["views/ContactoView.java"]
+
+
+def test_sin_capa_ni_ruta_no_se_inventa_nada():
+    reply = "Un ejemplo de uso:\n\n```python\nclass Algo:\n    pass\n```\n"
+    assert parse_edits(reply, None, FOLDERS) == []

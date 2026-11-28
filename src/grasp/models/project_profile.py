@@ -22,6 +22,9 @@ class ProjectProfile:
     tutor_notes: str = ""                     # se añade a las instrucciones del tutor
     ignored_dirs: frozenset[str] = frozenset()  # además de las comunes (.git, .venv...)
     listed_suffixes: tuple[str, ...] | None = None  # qué archivos se listan (None = todos)
+    layout_rules: str = ""                    # dónde van los archivos nuevos (se añade en modo Editar)
+    misplaced: Callable[[str], str | None] = lambda path: None  # aviso si un archivo nuevo está fuera de su carpeta
+    layer_folders: dict[str, str] | None = None  # palabra de capa → carpeta, para deducir rutas que el modelo no dice
 
 
 def _words_layer(path: str, words: dict[str, tuple[str, ...]], default: str) -> str:
@@ -45,6 +48,19 @@ MVC_WORDS = {
     VIEW: ("view", "views", "vista", "vistas", "ui", "gui"),
 }
 
+
+def _mvc_misplaced(path: str) -> str | None:
+    """Si el nombre dice una capa (p. ej. doc_controlador.py) pero la carpeta no, devuelve un aviso."""
+    p = PurePosixPath(path.lower())
+    by_name = next((layer for layer, names in MVC_WORDS.items()
+                    if any(p.stem.endswith(n) for n in names if len(n) > 3)), None)
+    if by_name is None:
+        return None
+    folders_ok = any(part in MVC_WORDS[by_name] for part in p.parts[:-1])
+    folder = {MODEL: "models/", CONTROLLER: "controllers/", VIEW: "views/"}[by_name]
+    return None if folders_ok else f"`{path}` parece del {by_name} pero no está en su carpeta (por ejemplo `{folder}`)."
+
+
 MVC = ProjectProfile(
     id="mvc", name="Aplicación MVC (Python/Java)",
     source_suffixes=(".py", ".java"),
@@ -56,6 +72,12 @@ MVC = ProjectProfile(
         (CONTROLLER, VIEW): "el Controlador no debería depender de la Vista",
     },
     map_intro="Las dependencias deben ir en un solo sentido: **Vista → Controlador → Modelo**.",
+    layout_rules=("Archivos nuevos: cada uno en la carpeta de su capa: Modelo en models/, Controlador en controllers/, "
+                  "Vista en views/ (o en las carpetas equivalentes que ya use el proyecto según el mapa). "
+                  "Un archivo por clase principal; nunca mezcles capas en un mismo archivo."),
+    misplaced=_mvc_misplaced,
+    layer_folders={"modelo": "models", "model": "models", "controlador": "controllers",
+                   "controller": "controllers", "vista": "views", "view": "views"},
 )
 
 
@@ -102,6 +124,8 @@ UNITY = ProjectProfile(
     ignored_dirs=frozenset({"Library", "Temp", "Obj", "obj", "Logs", "UserSettings", "Build", "Builds",
                             "MemoryCaptures", "Recordings"}),
     listed_suffixes=(".cs", ".asmdef", ".json", ".shader", ".hlsl", ".uxml", ".uss", ".txt", ".md"),
+    layout_rules=("Archivos nuevos dentro de Assets/Scripts/: datos (ScriptableObject) en Data/, interfaz en UI/; "
+                  "herramientas de editor en Assets/Editor/. Un archivo .cs por clase, con el mismo nombre que la clase."),
 )
 
 PROFILES = (MVC, UNITY)
