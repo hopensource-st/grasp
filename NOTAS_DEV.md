@@ -293,6 +293,12 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 
 ---
 
+## Copiar lo que escribe la IA
+
+Se selecciona con el ratón y se copia con **Ctrl+C**. `pywebview` bloquea por defecto la selección de texto en la ventana (`text_select=False`); se activa con `text_select=True` en `__main__.py`. En el navegador (Docker) siempre funcionó. Se probaron también botones «Copiar» en cada bloque y bajo cada respuesta, pero con poder seleccionar bastaba y se quitaron.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
