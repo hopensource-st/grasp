@@ -157,6 +157,27 @@ Para volver a elegir desde Grasp: `reg delete HKCU\Environment /v GRASP_MODEL /f
 
 ---
 
+## Publicar una versión
+
+No hace falta compilar en tu ordenador: lo hace GitHub ([`.github/workflows/publicar.yml`](.github/workflows/publicar.yml)).
+
+1. Fusiona los cambios en `main`.
+2. Crea una etiqueta con el número de versión y súbela:
+   ```powershell
+   git checkout main
+   git pull
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.2.0 → Publish release**.)
+3. GitHub pasa los tests en un Windows suyo, compila `Grasp.exe` y crea la Release con el `.exe` y su huella SHA-256. Si un test falla, no se publica nada. Se sigue en la pestaña **Actions**.
+
+El enlace de descarga del README (`releases/latest/download/Grasp.exe`) pasa a dar la versión nueva sin tocar nada.
+
+Para probar la compilación sin publicar: **Actions → Publicar versión → Run workflow**. El `.exe` queda en el resultado de esa ejecución, en «Artifacts».
+
+---
+
 ## Docker
 
 ```powershell

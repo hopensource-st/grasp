@@ -273,6 +273,26 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 
 ---
 
+## Publicar versiones y proteger `main`
+
+**Descarga directa:** cada versión es una *Release* de GitHub con `Grasp.exe` adjunto. El README enlaza a `releases/latest/download/Grasp.exe`, que siempre da la última sin tocar el README.
+
+**GitHub Actions (`.github/workflows/publicar.yml`):** al subir una etiqueta `vX.Y.Z`, GitHub arranca un Windows (gratis en repositorios públicos), instala Grasp, pasa los tests, ejecuta el mismo `build_exe.ps1` y crea la Release con el `.exe` y su huella SHA-256.
+
+| Decisión | Por qué |
+|----------|---------|
+| Se dispara con etiquetas `v*` | Publicar es un acto explícito: no cada vez que se fusiona algo |
+| Tests antes de compilar | Si algo falla, no se publica un `.exe` roto |
+| Mismo `build_exe.ps1` que en local | Una sola forma de compilar: lo que funciona en tu PC funciona en GitHub |
+| "Run workflow" sin etiqueta solo compila | Para probar la compilación sin publicar; el `.exe` queda como *artifact* |
+| Huella SHA-256 en la Release | Quien descarga puede comprobar que el archivo es el original |
+
+**Proteger `main` (regla "Proteger main" en GitHub → Settings → Rules):** el repositorio es de una cuenta personal y no tiene colaboradores, así que ya solo la dueña podía subir a `main`; los demás solo pueden proponer cambios con una PR. La regla añade:
+- nadie puede borrar `main` ni reescribir su historia (`push --force`);
+- nadie puede actualizar `main` directamente salvo la administradora del repositorio (excepción "Repository admin"). Si algún día se añaden colaboradores, tendrán que pasar por PR.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
