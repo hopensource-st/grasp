@@ -93,7 +93,10 @@ def test_solo_entran_los_que_caben_en_la_memoria(project, tmp_path):
     client = ScriptedClient("models/cliente.py\nmodels/cuenta.py", "ok")
     controller = make(project, tmp_path, client, context_tokens=2000)
     out = "".join(controller.send(controller.create().id, "¿Qué hay?", auto_files=True))
-    assert "`models/cuenta.py`" in out and "cliente.py" not in out
+    consulted, warning = out.split("\n\n")[:2]
+    assert "`models/cuenta.py`" in consulted and "cliente.py" not in consulted
+    assert "No caben" in warning and "`models/cliente.py`" in warning  # se avisa, no se descarta en silencio
+    assert not any("x = 1" in m.content for m in client.calls[1])     # y no se envía al modelo
 
 
 def test_la_eleccion_tiene_en_cuenta_la_pregunta_anterior(project, tmp_path):
@@ -129,3 +132,37 @@ def test_el_refuerzo_por_palabras_se_suma_a_lo_que_elige_el_modelo():
 def test_si_el_modelo_dice_ninguno_no_se_fuerza_nada():
     client = ScriptedClient("ninguno")
     assert FileSelector(client).select("¿Qué es validar el saldo y las retiradas?", SUMMARY, PATHS) == []
+
+
+def test_reparto_de_memoria():
+    from grasp.models.conversation import MemoryPlan
+    tutor = MemoryPlan(16384, fixed_tokens=1500)
+    assert tutor.reply_tokens(4000) == 4096                  # un cuarto para responder
+    edit = MemoryPlan(16384, fixed_tokens=1500, edit=True)
+    assert edit.reply_tokens(4000) == 4512                   # reescribe el archivo: al menos lo mismo
+    assert tutor.fits(4000) and edit.fits(4000)              # Fabula: archivo de ~3800 + mapa caben con 16k
+    assert not MemoryPlan(8192, fixed_tokens=1500, edit=True).fits(4000)  # con 8k no cabía
+    limit = edit.max_files_tokens()
+    assert edit.fits(limit) and not edit.fits(limit + 1)
+
+
+def test_en_modo_editar_ninguno_no_impide_buscar_por_palabras():
+    client = ScriptedClient("ninguno", "ninguno")
+    sel = FileSelector(client)
+    assert sel.select("Valida las retiradas del saldo", SUMMARY, PATHS) == []
+    assert sel.select("Valida las retiradas del saldo", SUMMARY, PATHS, about_project=True) == ["models/cuenta.py"]
+
+
+def test_camelcase_coincide_con_guion_bajo():
+    from grasp.models.file_selector import keyword_match
+    summary = "- `src/fabula/controllers/chat_controller.py`: Coordina la vista con los modelos.\n- `src/fabula/models/story.py`: Guarda historias."
+    paths = ["src/fabula/controllers/chat_controller.py", "src/fabula/models/story.py"]
+    assert keyword_match("Añade type hints a los métodos de ChatController", summary, paths) == paths[0]
+
+
+def test_sin_mapa_el_selector_ve_clases_y_metodos(project, tmp_path):
+    client = ScriptedClient("models/cuenta.py", "ok")
+    controller = make(project, tmp_path, client)
+    "".join(controller.send(controller.create().id, "¿Qué guarda Cuenta?", auto_files=True))
+    selection_prompt = client.calls[0][1].content
+    assert "- `models/cuenta.py`: Cuenta" in selection_prompt and "- `models/cliente.py`: Cliente" in selection_prompt

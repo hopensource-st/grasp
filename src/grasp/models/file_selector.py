@@ -32,13 +32,15 @@ class FileSelector:
         self.client = client
         self.max_files = max_files
 
-    def select(self, request: str, project_summary: str, valid_paths: list[str]) -> list[str]:
-        """Rutas elegidas, la más importante primero. Lanza OSError si Ollama falla."""
+    def select(self, request: str, project_summary: str, valid_paths: list[str], about_project: bool = False) -> list[str]:
+        """Rutas elegidas, la más importante primero. Lanza OSError si Ollama falla.
+        about_project=True (modo Editar): la petición seguro que trata del proyecto, así que aunque el modelo
+        diga "ninguno" se usa la coincidencia por palabras."""
         messages = [Message("system", SELECT_PROMPT.format(max_files=self.max_files)),
                     Message("user", f"Resumen del proyecto:\n{project_summary}\n\nPetición: {request}")]
         reply = "".join(self.client.stream_chat(messages))
         chosen = match_paths(reply, valid_paths)
-        if chosen:  # si el modelo ve código relacionado, se añade lo que coincida por palabras
+        if chosen or about_project:  # si hay código relacionado, se añade lo que coincida por palabras
             extra = keyword_match(request, project_summary, valid_paths)
             if extra and extra not in chosen:
                 chosen.append(extra)
@@ -60,7 +62,9 @@ def match_paths(reply: str, valid_paths: list[str]) -> list[str]:
 
 
 def _words(text: str) -> set[str]:
-    """Palabras de 4+ letras, en minúsculas y sin tildes, quitando las demasiado comunes."""
+    """Palabras de 4+ letras, en minúsculas y sin tildes, quitando las demasiado comunes.
+    ChatController y chat_controller dan las mismas palabras: "chat" y "controller"."""
+    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " ")
     plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
     return {w for w in re.findall(r"[a-z]{4,}", plain) if w not in STOPWORDS}
 

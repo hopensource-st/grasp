@@ -237,6 +237,28 @@ Si no marcas archivos (y la casilla «Elegir archivos automáticamente» está a
 
 ---
 
+## Archivos grandes, memoria y revisar mejor los cambios
+
+Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía" y no corregía bien.
+
+| Causa | Arreglo |
+|-------|---------|
+| Memoria fija de 8192 tokens: el mapa (~1100) + un archivo de ~3800 no cabían, y el archivo se descartaba **en silencio** | Memoria por modelo (`context_tokens` en `model_catalog.py`): 16384 el Ligero, 12288 el Potente (en una tarjeta de 12 GB el Potente usa ~10 % de CPU a ese tamaño). `GRASP_CONTEXT_TOKENS` manda si se define. Si un archivo no cabe, se avisa |
+| En modo Editar no quedaba sitio para reescribir el archivo: la respuesta se cortaba | `MemoryPlan` reparte la memoria entre lo fijo, los archivos, el historial y la respuesta. En Editar la respuesta reserva al menos lo que ocupan los archivos |
+| Con archivos grandes el modelo escribe solo lo que cambia (y así gasta menos tokens) | `python_merge.py`: con `ast`, cada función, método, atributo o docstring del fragmento sustituye al del mismo nombre; lo que no aparece se conserva. Huecos (`...`, `pass`) se ignoran. Un "..." dentro de una función que se sustituye se rechaza. Se le pide expresamente al modelo (Python): menos tokens y menos ocasiones de tocar lo que no debe |
+| Fragmento o archivo completo con algo quitado | Fragmento = le falta algo **y** mide menos del 60 % del original. Si no, es el archivo completo (y se avisa si elimina funciones enteras) |
+| Reescribiendo el archivo entero, el modelo cambiaba líneas que no se pidieron | Aviso "revisa que no haya cambiado líneas que no pediste" en archivos de más de 80 líneas, y el resumen por función (abajo) lo deja a la vista |
+| El modelo inventaba cambios en archivos que no había leído | `plan_changes(seen=...)`: un archivo existente que el modelo no vio no se toca. Tampoco se crean "nuevos" que ya existen en otra carpeta |
+| El selector no encontraba el archivo ("ChatController" vs `chat_controller.py`; sin mapa solo veía rutas) | Palabras: se separan CamelCase y guiones bajos. Sin mapa, el selector ve cada archivo con sus clases y métodos (`ast`). En Editar, si el modelo dice "ninguno", se usa la coincidencia por palabras |
+| La ruta quedaba lejos del código con las explicaciones nuevas | Se busca en las 6 líneas anteriores una ruta que exista en el proyecto (con o sin comillas) |
+
+**Revisar con conocimiento de causa:**
+- El modelo explica cada cambio en tres puntos: **Qué** (archivo y función), **Por qué** (problema y concepto) y **Qué revisar** (cambios de comportamiento, líneas que se quitan).
+- La tarjeta añade un **resumen calculado por Grasp** por archivo: `+líneas −líneas · Nuevo / Modificado / Eliminado: Clase.método`. No depende de lo que diga el modelo: si toca métodos que no pediste, se ve.
+- Medido con un proyecto de ejemplo y el modelo Potente: 4/4 propuestas; 3 centradas y 1 desviada que el resumen deja en evidencia.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.

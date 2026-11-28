@@ -10,13 +10,19 @@ import re
 import textwrap
 from dataclasses import dataclass
 
+from grasp.models import python_merge
 from grasp.models.workspace import Workspace, WorkspaceError
 
 EDIT_INSTRUCTIONS = """\
 MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
 no hagas preguntas, propón los cambios ahora.
-1. Explica en 2-5 puntos qué vas a cambiar y por qué (POO, arquitectura, buenas prácticas).
-2. Para CADA archivo que cambie o se cree: una línea "archivo: ruta" y debajo su contenido COMPLETO. Ejemplo:
+1. Explica cada cambio para que la persona pueda revisarlo con conocimiento de causa (aquí puedes extenderte \
+lo necesario, siempre en puntos). Por cada cambio:
+   - Qué: archivo y función o clase que cambia.
+   - Por qué: el problema que resuelve y el concepto de POO, arquitectura o buena práctica que aplica.
+   - Qué revisar: si cambia el comportamiento, si se quita alguna línea o algo deja de hacerse.
+2. Después de las explicaciones, para CADA archivo: una línea "archivo: ruta" JUSTO encima de su bloque de código \
+(ver reglas). Ejemplo:
 
 archivo: models/contacto.py
 ```python
@@ -33,7 +39,9 @@ class ContactoView:
 ```
 
 Reglas:
-- Nunca abrevies con "...", "resto igual" o similares: escribe el archivo entero.
+- Python: escribe solo las clases y funciones COMPLETAS que cambian o se añaden (Grasp las encaja en el archivo); \
+para una clase, basta con la línea "class Nombre:" y los métodos que cambian. No toques nada más.
+- Otros lenguajes: el archivo entero, sin abreviar con "...".
 - Solo archivos del proyecto que te han compartido o que aparecen en el mapa, con su ruta exacta.
 - Cambia solo lo necesario; el resto del archivo queda igual.
 """
@@ -64,18 +72,37 @@ class FileChange:
     path: str
     old: str | None   # None = el archivo no existía
     new: str
+    merged: bool = False  # el modelo escribió solo una parte y Grasp la encajó en el archivo
 
     def diff(self) -> str:
         old_lines = (self.old or "").splitlines()
         return "\n".join(difflib.unified_diff(old_lines, self.new.splitlines(), self.path, self.path, lineterm="", n=2))
+
+    def line_counts(self) -> tuple[int, int]:
+        """(líneas añadidas, líneas quitadas)."""
+        lines = self.diff().splitlines()[2:]
+        return (sum(l.startswith("+") for l in lines), sum(l.startswith("-") for l in lines))
+
+    def summary(self) -> list[str]:
+        """Qué funciones/clases/métodos se añaden, cambian o eliminan (calculado, no lo dice el modelo)."""
+        return python_merge.describe_changes(self.old, self.new) if self.path.endswith(".py") else []
 
 
 CODE_BLOCK = re.compile(r"^[ \t]*```(?P<lang>[\w#+]*)[^\n]*\n(?P<code>.*?)^[ \t]*```", re.M | re.S)
 LANG_SUFFIX = {"python": ".py", "py": ".py", "java": ".java", "csharp": ".cs", "cs": ".cs", "c#": ".cs"}
 
 
+def _path_nearby(before: str, known_paths: list[str]) -> str | None:
+    """Ruta de un archivo del proyecto mencionada en las 6 líneas anteriores al bloque
+    (p. ej. "- Qué: `models/x.py`" o "1. **archivo: models/x.py**"). Gana la más cercana al código.
+    Solo se aceptan rutas que existen, así que no hace falta que vayan entre comillas."""
+    lines = [line for line in before.splitlines() if line.strip()][-6:]
+    candidates = [p for line in reversed(lines) for p in reversed(re.findall(PATH, line))]
+    return next((p for p in candidates if p in known_paths), None)
+
+
 def parse_edits(reply: str, only_shared_file: str | None = None,
-                layer_folders: dict[str, str] | None = None) -> list[FileEdit]:
+                layer_folders: dict[str, str] | None = None, known_paths: list[str] = ()) -> list[FileEdit]:
     """Los archivos completos que propone el modelo.
 
     only_shared_file: si el usuario compartió un solo archivo y la respuesta trae un solo bloque de código
@@ -88,8 +115,14 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
     unnamed = [b for b in CODE_BLOCK.finditer(reply) if not any(m.start() <= b.start() < m.end() for m in named)]
     if not edits and only_shared_file and len(unnamed) == 1:
         return [FileEdit(only_shared_file, textwrap.dedent(unnamed[0]["code"]))]
-    if layer_folders:
-        taken = {e.path for e in edits}
+    taken = {e.path for e in edits}
+    for block in list(unnamed):  # ruta de un archivo existente mencionada poco antes del bloque
+        path = _path_nearby(reply[:block.start()], list(known_paths))
+        if path and path not in taken:
+            edits.append(FileEdit(path, textwrap.dedent(block["code"])))
+            taken.add(path)
+            unnamed.remove(block)
+    if layer_folders:  # archivos nuevos: deducir la ruta por la capa y la clase
         for block in unnamed:
             suffix = LANG_SUFFIX.get(block["lang"].lower(), ".py")
             path = _guess_path(reply[:block.start()], block["code"], layer_folders, suffix)
@@ -128,26 +161,48 @@ def _read(workspace: Workspace, rel: str) -> str | None:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else None
 
 
-def plan_changes(workspace: Workspace, edits: list[FileEdit]) -> tuple[list[FileChange], list[str]]:
-    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores)."""
+def plan_changes(workspace: Workspace, edits: list[FileEdit],
+                 seen: list[str] | None = None) -> tuple[list[FileChange], list[str]]:
+    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores).
+    seen: archivos cuyo contenido tenía el modelo delante. Un archivo existente que no vio no se toca:
+    sus cambios serían inventados. None = no comprobarlo."""
     planned: dict[str, FileChange] = {}
     errors = []
     for edit in edits:
         try:
             old = _read(workspace, edit.path)
+            if old is None and (same := [f for f in workspace.list_files() if f.endswith("/" + edit.path)]):
+                errors.append(f"`{edit.path}` no existe, pero sí `{same[0]}`. Seguramente el modelo quería cambiar ese: "
+                              "márcalo en la lista de archivos y pídelo de nuevo.")
+                continue
+            if old is not None and seen is not None and edit.path not in seen:
+                errors.append(f"El modelo propone cambiar `{edit.path}` sin haberlo leído. "
+                              "Márcalo en la lista de archivos y pídelo de nuevo.")
+                continue
         except (WorkspaceError, UnicodeDecodeError) as e:
             errors.append(str(e) if isinstance(e, WorkspaceError) else f"`{edit.path}` no es un archivo de texto.")
             continue
-        if OMISSION.search(edit.content):
+        new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
+        merged = False
+        if old is not None and edit.path.endswith(".py") and python_merge.is_partial(old, new):
+            try:  # solo vienen las clases/funciones que cambian: se encajan
+                new = python_merge.merge(old, new, OMISSION)
+            except python_merge.MergeError as e:
+                errors.append(f"En `{edit.path}`: {e} Pide los cambios de nuevo.")
+                continue
+            if new is None:
+                errors.append(f"No he podido encajar el fragmento propuesto en `{edit.path}`. Pide los cambios de nuevo.")
+                continue
+            merged = True
+        elif OMISSION.search(new):  # archivo completo abreviado: aplicarlo borraría lo que falta
             errors.append(f"La propuesta para `{edit.path}` omite partes del archivo (\"...\"). Pide los cambios de nuevo.")
             continue
-        new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
         old_lines = old.count("\n") if old else 0
         if old_lines > 10 and new.count("\n") < old_lines // 2:  # un fragmento de ejemplo no es el archivo entero
             errors.append(f"La propuesta borraría más de la mitad de `{edit.path}`. Si de verdad quieres eso, pídelo explícitamente.")
             continue
         if new != old:
-            planned[edit.path] = FileChange(edit.path, old, new)  # si un archivo sale dos veces, vale el último
+            planned[edit.path] = FileChange(edit.path, old, new, merged)  # si un archivo sale dos veces, vale el último
     return list(planned.values()), errors
 
 

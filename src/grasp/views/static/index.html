@@ -55,6 +55,9 @@
   .proposal { border: 1px solid var(--line); border-radius: 10px; background: var(--bot); padding: 12px 14px; display: grid; gap: 10px; }
   .proposal h3 { margin: 0; font-size: 15px; }
   .proposal .file { font: 600 13px ui-monospace, Consolas, monospace; }
+  .proposal .counts .plus { color: #2e7d32; } .proposal .counts .minus { color: #c0392b; }
+  .proposal .summary { font-size: 13px; color: var(--muted); }
+  .proposal .summary p { margin: 0; }
   .proposal .errors { margin: 0; padding-left: 18px; color: #9b2c1f; font-size: 13px; }
   .proposal .warnings { margin: 0; padding-left: 18px; color: #8a5a00; font-size: 13px; }
   .diff { margin: 4px 0 0; padding: 8px 0; border-radius: 6px; background: var(--bg); overflow-x: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; }
@@ -309,10 +312,22 @@
     title.textContent = n ? "Cambios propuestos: " + n + (n === 1 ? " archivo" : " archivos") : "No se pudo preparar ningún cambio";
     card.append(title);
     for (const change of proposal.changes) {
-      const file = document.createElement("div");
+      const file = document.createElement("div"), counts = document.createElement("span");
       file.className = "file";
-      file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : "");
-      card.append(file, diffView(change.diff));
+      file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : "") + "  ";
+      counts.className = "counts";
+      counts.innerHTML = '<span class="plus"></span> <span class="minus"></span>';
+      counts.querySelector(".plus").textContent = "+" + change.added;
+      counts.querySelector(".minus").textContent = "−" + change.removed;
+      file.append(counts);
+      card.append(file);
+      if (change.summary && change.summary.length) {  // resumen calculado por Grasp, no por el modelo
+        const summary = document.createElement("div");
+        summary.className = "summary";
+        summary.innerHTML = render(change.summary.join(" · "));
+        card.append(summary);
+      }
+      card.append(diffView(change.diff));
     }
     for (const [items, cls] of [[proposal.errors, "errors"], [proposal.warnings || [], "warnings"]]) {
       if (!items.length) continue;

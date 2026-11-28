@@ -238,3 +238,36 @@ def test_java_conserva_el_nombre_de_la_clase():
 def test_sin_capa_ni_ruta_no_se_inventa_nada():
     reply = "Un ejemplo de uso:\n\n```python\nclass Algo:\n    pass\n```\n"
     assert parse_edits(reply, None, FOLDERS) == []
+
+
+def test_no_modifica_archivos_que_el_modelo_no_ha_visto(ws):
+    edits = [FileEdit("cuenta.py", CUENTA_NUEVA), FileEdit("nuevo.py", "x = 1\n")]
+    changes, errors = plan_changes(ws, edits, seen=[])
+    assert [c.path for c in changes] == ["nuevo.py"]  # crear archivos nuevos sí
+    assert "sin haberlo leído" in errors[0]
+    changes, errors = plan_changes(ws, edits, seen=["cuenta.py"])
+    assert errors == [] and len(changes) == 2
+
+
+def test_en_modo_editar_sin_archivos_vistos_no_se_inventan_cambios(ws, tmp_path):
+    reply = "archivo: cuenta.py\n```python\nclass Cuenta:\n    def __init__(self, inventado):\n        pass\n```\n"
+    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Cambia el constructor", edit=True))  # sin archivos marcados ni selector
+    proposal = controller.get_proposal(conv.id)
+    assert proposal["changes"] == [] and "sin haberlo leído" in proposal["errors"][0]
+
+
+def test_no_crea_un_duplicado_de_un_archivo_que_existe_en_otra_carpeta(tmp_path):
+    (tmp_path / "src" / "app" / "controllers").mkdir(parents=True)
+    (tmp_path / "src" / "app" / "controllers" / "chat.py").write_text("class Chat: ...\n", encoding="utf-8")
+    changes, errors = plan_changes(Workspace(tmp_path), [FileEdit("controllers/chat.py", "class Chat:\n    pass\n")], seen=[])
+    assert changes == [] and "src/app/controllers/chat.py" in errors[0]
+
+
+def test_ruta_en_la_explicacion_que_que_revisar_encima_del_codigo():
+    reply = ("- Qué: `models/biblioteca.py`, método `prestar`.\n- Por qué: validar.\n- Qué revisar: lanza ValueError.\n\n"
+             "```python\nclass Biblioteca:\n    def prestar(self): ...\n```\n")
+    assert [e.path for e in parse_edits(reply, known_paths=["models/biblioteca.py"])] == ["models/biblioteca.py"]
+    assert parse_edits(reply) == []  # sin saber qué archivos existen, no se adivina

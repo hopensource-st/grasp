@@ -31,13 +31,14 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-client = OllamaClient(config.OLLAMA_URL, None, config.CONTEXT_TOKENS)  # el modelo lo pone ModelController
+client = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
 model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
-                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL))
+                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL),
+                                   config.CONTEXT_TOKENS)
 controller = ChatController(
     client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
-    config.CONTEXT_TOKENS,
+    8192,  # solo si el cliente no dice su memoria (tests)
     FileDescriber(client, config.DATA_DIR / "grasp.db"),
     FileSelector(client),
 )
