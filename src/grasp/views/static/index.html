@@ -27,6 +27,26 @@
   aside .bottom { padding: 12px; border-top: 1px solid var(--line); }
   #deleteAll { width: 100%; }
 
+  /* sección del proyecto: carpeta abierta y archivos que se comparten con el tutor */
+  #project { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 45%; min-height: 0; }
+  #project h2 { margin: 0; font: 600 12px system-ui; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #openFolder { padding: 8px 12px; }
+  .folder { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder button { background: none; color: var(--muted); padding: 2px 8px; font-size: 16px; }
+  #filter { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px system-ui; background: var(--bot); color: var(--fg); }
+  #files { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; font: 13px ui-monospace, Consolas, monospace; }
+  #files label { display: flex; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+  #files label:hover { background: var(--bot); }
+  #context { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; max-width: 860px; width: 100%; margin: 0 auto; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 99px; background: var(--btn); color: var(--btn-fg); font: 12px ui-monospace, Consolas, monospace; }
+  .chip button { background: none; padding: 0 6px; font-size: 14px; color: inherit; }
+  .chip.map { padding-right: 10px; }
+  .map-actions { display: flex; gap: 6px; }
+  .map-actions button { flex: 1; padding: 6px 8px; font-size: 13px; }
+  #mapStatus { margin: 0; font-size: 12px; color: var(--muted); }
+  .assistant .mermaid { overflow-x: auto; text-align: center; margin: .5em 0; }
+
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   /* cabecera en tres columnas: menú | marca centrada | vaciar */
   header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -69,6 +89,18 @@
 <aside>
   <div class="top"><button id="new">+ Nueva conversación</button></div>
   <ul id="list"></ul>
+  <section id="project">
+    <h2>Proyecto</h2>
+    <button id="openFolder">Abrir carpeta del proyecto</button>
+    <div class="folder" hidden><span id="folderName"></span><button id="closeFolder" aria-label="Cerrar carpeta" title="Cerrar carpeta">×</button></div>
+    <div class="map-actions" hidden>
+      <button class="ghost" id="genMap" title="Crea ARQUITECTURA.md: capas, qué hace cada archivo y cómo se conectan. Después se actualiza solo">Crear mapa</button>
+      <button class="ghost" id="viewMap" hidden>Ver mapa</button>
+    </div>
+    <p id="mapStatus" hidden></p>
+    <input id="filter" type="search" placeholder="Filtrar archivos…" aria-label="Filtrar archivos" hidden>
+    <ul id="files"></ul>
+  </section>
   <div class="bottom"><button class="ghost danger" id="deleteAll">Borrar todas las conversaciones</button></div>
 </aside>
 <main>
@@ -78,6 +110,7 @@
     <button class="ghost danger" id="clear" title="El tutor olvida lo hablado; la conversación sigue en la lista" hidden>Vaciar conversación</button>
   </header>
   <div id="log"></div>
+  <div id="context" hidden></div>
   <form id="form">
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
     <button id="send">Enviar</button>
@@ -85,9 +118,24 @@
 </main>
 <script src="/static/marked.min.js"></script>
 <script src="/static/purify.min.js"></script>
+<script src="/static/mermaid.min.js"></script>
 <script>
   // Markdown → HTML con marked; DOMPurify quita cualquier <script> u HTML peligroso que pudiera escribir el modelo
   const render = (md) => DOMPurify.sanitize(marked.parse(md));
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
+
+  // Los bloques ```mermaid se convierten en diagramas (solo con la respuesta completa, no a medias)
+  function drawDiagrams(container) {
+    const nodes = [...container.querySelectorAll("pre > code.language-mermaid")].map((code) => {
+      const div = document.createElement("div");
+      div.className = "mermaid";
+      div.textContent = code.textContent;
+      code.parentElement.replaceWith(div);
+      return div;
+    });
+    if (nodes.length) mermaid.run({ nodes }).catch(() => {});  // si el diagrama tiene errores, se queda como texto
+  }
   const $ = (id) => document.getElementById(id);
   const log = $("log"), list = $("list"), form = $("form"), text = $("text"), send = $("send");
   const WELCOME = "Hola, soy Grasp. Te ayudo a entender la programación orientada a objetos y el patrón MVC en Java o Python. ¿Qué quieres construir?";
@@ -102,7 +150,7 @@
   function bubble(role, content) {
     const div = document.createElement("div");
     div.className = "msg " + role;
-    if (role === "assistant") div.innerHTML = render(content);
+    if (role === "assistant") { div.innerHTML = render(content); drawDiagrams(div); }
     else div.textContent = content;  // textContent, nunca innerHTML: evita inyectar HTML
     log.append(div);
     log.scrollTop = log.scrollHeight;
@@ -165,6 +213,118 @@
     newConversation();
   }
 
+  // --- carpeta del proyecto (solo lectura) ---
+  let projectFiles = [], hasMap = false, lastWorkspace = "";
+  const selected = new Set();  // archivos marcados: se envían con cada pregunta
+  const MAP_STATUS = {
+    generated: "El mapa se actualiza solo tras cada cambio en el código.",
+    manual: "ARQUITECTURA.md escrito a mano: Grasp lo usa pero no lo modifica.",
+  };
+
+  function showWorkspace(ws) {
+    const json = JSON.stringify(ws);
+    if (json === lastWorkspace) return;  // nada nuevo: no redibujar (se perdería el scroll de la lista)
+    lastWorkspace = json;
+    const open = ws.root !== null;
+    $("openFolder").hidden = open;
+    document.querySelector(".folder").hidden = !open;
+    document.querySelector(".map-actions").hidden = !open;
+    $("filter").hidden = !open;
+    $("folderName").textContent = open ? ws.name : "";
+    $("folderName").title = open ? ws.root : "";
+    if ($("folderName").dataset.root !== ws.root) { selected.clear(); $("filter").value = ""; }  // otra carpeta: empezar de cero
+    $("folderName").dataset.root = ws.root ?? "";
+    projectFiles = open ? ws.files : [];
+    hasMap = open && ws.map !== "none";
+    $("viewMap").hidden = !hasMap;
+    $("genMap").hidden = hasMap;  // con mapa ya no hace falta: se actualiza solo
+    $("mapStatus").hidden = !hasMap;
+    $("mapStatus").textContent = MAP_STATUS[ws.map] || "";
+    for (const f of [...selected]) if (!projectFiles.includes(f)) selected.delete(f);
+    renderFiles();
+  }
+
+  async function viewMap() {
+    const { content } = await (await api("GET", "/workspace/map")).json();
+    if (content) bubble("assistant", content);
+    document.body.classList.remove("menu");
+  }
+
+  async function generateMap() {
+    $("genMap").disabled = true;
+    const out = bubble("assistant", "Analizando el proyecto…");
+    try {
+      const resp = await api("POST", "/workspace/map");
+      const reader = resp.body.getReader(), decoder = new TextDecoder();
+      let progress = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        progress += decoder.decode(value, { stream: true });
+        // los errores llegan en *cursiva*: si hay alguno se muestra todo; si no, solo la última línea de progreso
+        const failed = progress.includes("*");
+        out.innerHTML = render(failed ? progress : progress.trim().split("\n").pop());
+      }
+      if (progress.includes("*")) return;  // hubo un error: se queda visible
+      out.remove();
+      showWorkspace(await (await api("GET", "/workspace")).json());
+      await viewMap();
+    } catch (err) {
+      out.textContent = "No se pudo generar el mapa (" + err.message + ").";
+    } finally {
+      $("genMap").disabled = false;
+    }
+  }
+
+  function renderFiles() {
+    const q = $("filter").value.toLowerCase();
+    $("files").replaceChildren(...projectFiles.filter((f) => f.toLowerCase().includes(q)).slice(0, 300).map((f) => {
+      const li = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input");
+      box.type = "checkbox"; box.checked = selected.has(f);
+      box.onchange = () => { box.checked ? selected.add(f) : selected.delete(f); renderContext(); };
+      label.append(box, f);
+      li.append(label);
+      return li;
+    }));
+    renderContext();
+  }
+
+  function renderContext() {
+    const ctx = $("context");
+    ctx.hidden = !selected.size && !hasMap;
+    const mapChip = document.createElement("span");
+    mapChip.className = "chip map"; mapChip.textContent = "Mapa del proyecto";
+    mapChip.title = "ARQUITECTURA.md se envía siempre al tutor como resumen del proyecto";
+    ctx.replaceChildren(...(hasMap ? [mapChip] : []), ...[...selected].map((f) => {
+      const chip = document.createElement("span"), x = document.createElement("button");
+      chip.className = "chip"; chip.textContent = f.split("/").pop(); chip.title = f;
+      x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Quitar " + f);
+      x.onclick = () => { selected.delete(f); renderFiles(); };
+      chip.append(x);
+      return chip;
+    }));
+  }
+
+  async function openFolder() {
+    // en la app de escritorio, diálogo nativo de Windows; en el navegador (Docker), escribir la ruta
+    const path = window.pywebview?.api ? await window.pywebview.api.pick_folder()
+                                       : prompt("Ruta de la carpeta del proyecto:");
+    if (!path) return;
+    const resp = await fetch("/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
+    const data = await resp.json();
+    if (!resp.ok) { alert(data.detail || "No se pudo abrir la carpeta."); return; }
+    showWorkspace(data);
+    if (data.map === "none" && confirm("¿Crear ARQUITECTURA.md en «" + data.name + "»?\n\n" +
+        "Es un resumen del proyecto: capas MVC, qué hace cada archivo y cómo se conectan. " +
+        "Grasp lo guardará en la carpeta y lo mantendrá actualizado tras cada cambio en el código.")) {
+      generateMap();
+    }
+  }
+
+  async function closeFolder() {
+    showWorkspace(await (await api("DELETE", "/workspace")).json());
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const question = text.value.trim();
@@ -177,7 +337,7 @@
       if (currentId === null) {  // la conversación se crea al enviar la primera pregunta: así no quedan conversaciones vacías
         currentId = (await (await api("POST", "/conversations")).json()).id;
       }
-      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question });
+      const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected] });
       const reader = resp.body.getReader(), decoder = new TextDecoder();
       let md = "";
       for (;;) {
@@ -187,6 +347,7 @@
         out.innerHTML = render(md);  // se vuelve a convertir entero en cada trozo: simple y suficiente para un chat
         log.scrollTop = log.scrollHeight;
       }
+      drawDiagrams(out);
       refreshList();  // el título sale de la primera pregunta y la conversación sube arriba
     } catch (err) {
       out.textContent = "No se pudo contactar con el servidor (" + err.message + ").";
@@ -203,8 +364,16 @@
   $("clear").onclick = clearConversation;
   $("deleteAll").onclick = deleteAll;
   $("menu").onclick = () => document.body.classList.toggle("menu");
+  $("openFolder").onclick = openFolder;
+  $("closeFolder").onclick = closeFolder;
+  $("filter").oninput = renderFiles;
+  $("genMap").onclick = generateMap;
+  $("viewMap").onclick = viewMap;
 
   newConversation();
+  const refreshWorkspace = () => api("GET", "/workspace").then((r) => r.json()).then(showWorkspace).catch(() => {});
+  refreshWorkspace();
+  setInterval(refreshWorkspace, 10000);  // archivos nuevos o borrados, y el mapa recién creado, aparecen solos
 </script>
 </body>
 </html>

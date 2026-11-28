@@ -1,30 +1,66 @@
 """Vista web: rutas HTTP finas que solo pasan datos entre el navegador y el Controlador."""
+import logging
+import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from grasp import config
 from grasp.controllers.chat_controller import ChatController
+from grasp.models.architecture_map import FileDescriber
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 from grasp.models.tutor_prompt import TUTOR_PROMPT
+from grasp.models.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="Grasp")
+# Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+client = OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS)
 controller = ChatController(
-    OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS),
+    client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
     config.CONTEXT_TOKENS,
+    FileDescriber(client, config.DATA_DIR / "grasp.db"),
 )
 
 
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
+    files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
+
+
+class Folder(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+
+
+def workspace_info():
+    ws = controller.workspace
+    if ws is None:
+        return {"root": None}
+    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status()}
+
+
+def keep_map_updated():
+    """Hilo en segundo plano: cada pocos segundos, si el código cambió, actualiza ARQUITECTURA.md."""
+    while True:
+        time.sleep(MAP_CHECK_SECONDS)
+        try:
+            controller.refresh_map_if_changed()
+        except Exception:  # un fallo puntual (archivo bloqueado, carpeta cerrada a mitad...) no debe parar el hilo
+            logging.exception("No se pudo actualizar el mapa")
+
+
+MAP_CHECK_SECONDS = 5  # ponytail: sondeo sencillo; usar watchdog (avisos del sistema de archivos) si se queda corto
+threading.Thread(target=keep_map_updated, daemon=True).start()
 
 
 @app.get("/")
@@ -34,7 +70,7 @@ def index():
 
 @app.get("/conversations")
 def list_conversations():
-    return controller.list()
+    return controller.list_conversations()
 
 
 @app.post("/conversations")
@@ -72,9 +108,39 @@ def clear_conversation(conversation_id: int):
     return {"ok": True}
 
 
+@app.get("/workspace")
+def get_workspace():
+    return workspace_info()
+
+
+@app.post("/workspace")
+def open_workspace(folder: Folder):
+    try:
+        controller.open_workspace(folder.path)
+    except WorkspaceError as e:
+        raise HTTPException(400, str(e))
+    return workspace_info()
+
+
+@app.delete("/workspace")
+def close_workspace():
+    controller.close_workspace()
+    return {"root": None}
+
+
+@app.get("/workspace/map")
+def get_map():
+    return {"content": controller.read_map()}
+
+
+@app.post("/workspace/map")
+def generate_map():
+    return StreamingResponse(controller.generate_map(), media_type="text/plain; charset=utf-8")
+
+
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text)
+    stream = controller.send(conversation_id, q.text, q.files)
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

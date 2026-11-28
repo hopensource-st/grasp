@@ -62,6 +62,9 @@ src/grasp/
 ├── models/                  MODELO: datos y reglas, no sabe que existe una web
 │   ├── conversation.py      Message, Conversation (y el recorte de contexto)
 │   ├── conversation_store.py  ConversationStore: guarda en SQLite
+│   ├── workspace.py         Workspace: la carpeta de proyecto abierta (solo lectura)
+│   ├── code_structure.py    análisis del código SIN IA: clases, imports, capa MVC, infracciones
+│   ├── architecture_map.py  el mapa ARQUITECTURA.md y las descripciones del modelo (con caché)
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
 ├── controllers/             CONTROLADOR: coordina
@@ -98,6 +101,7 @@ tests/test_chat_controller.py
 | `textContent` para los mensajes del usuario | Nunca `innerHTML`: así un texto con etiquetas HTML no puede ejecutar código en la página |
 | Markdown con `marked` + `DOMPurify` | El modelo responde en Markdown (`**negrita**`, bloques de código...). `marked` lo convierte en HTML y `DOMPurify` borra lo peligroso (`<script>`, `onerror=`...) antes de mostrarlo. Están copiados en `views/static/` (no se cargan de internet) para que Grasp funcione sin conexión y no avise a nadie de que se está usando. Licencias: MIT y Apache-2.0 |
 | Validación en `Question` | El texto debe tener entre 1 y 20 000 caracteres; FastAPI rechaza lo demás con un error 422 |
+| Tutor conciso (`tutor_prompt.py`) | Menos tokens = respuestas más rápidas y más sitio en la memoria. Las instrucciones se envían con cada pregunta, así que también se acortaron. Los modelos pequeños obedecen mejor a **límites medibles** («máximo 120 palabras», «ejemplos de 5-10 líneas», «primera línea: la respuesta») que a consejos («sé breve»). Medido con 4 preguntas: respuestas entre un 50 % y un 90 % más cortas |
 | Si Ollama falla, no se guarda la pregunta | Para no dejar una pregunta sin respuesta que confunda al modelo después |
 | Varias conversaciones en SQLite | `sqlite3` viene con Python: un único archivo (`%LOCALAPPDATA%\Grasp\grasp.db`), sin servidor de base de datos. En Docker va en el volumen `grasp-data` |
 | Se guarda todo, se envía solo lo reciente | El modelo tiene una "memoria de trabajo" limitada (contexto, `GRASP_CONTEXT_TOKENS`, 8192 tokens). `Conversation.context_window()` envía el prompt del tutor + los mensajes más recientes que quepan en 3/4 de ese tamaño; el cuarto restante queda para la respuesta. Lo antiguo sigue guardado y visible, pero el tutor ya no lo "recuerda" |
@@ -109,10 +113,57 @@ tests/test_chat_controller.py
 
 ---
 
+## Leer el proyecto del usuario (fase 1, solo lectura)
+
+En la barra lateral, **Abrir carpeta del proyecto** abre el diálogo de Windows. Se listan sus archivos y se pueden marcar los que el tutor debe ver; aparecen como etiquetas encima del cuadro de texto.
+
+| Decisión | Por qué |
+|----------|---------|
+| Clase `Workspace` en el Modelo | Toda la lógica de "qué se puede leer" está en un sitio: listar, leer y comprobar rutas |
+| `resolve()` + `is_relative_to()` | Convierte la ruta en absoluta y comprueba que sigue dentro de la carpeta. Bloquea trucos como `../../secreto.txt` o rutas absolutas. Hay tests para ello |
+| `os.walk` saltándose carpetas | `.venv`, `node_modules`, `.git`, `build`... pueden tener miles de archivos; quitándolas de `dirnames` ni se recorren |
+| Límites (200 KB por archivo, 2000 archivos) | Un archivo mayor no cabe en el contexto del modelo de todas formas |
+| Los archivos se leen del disco **en cada pregunta** | El modelo ve siempre la versión actual (importante para la fase 2, cuando Grasp proponga cambios) |
+| No se guardan en el historial | Solo se guarda la pregunta. Así la base de datos no se llena de copias y el historial deja sitio a los archivos |
+| Los archivos ocupan como mucho 2/3 de la memoria | Si no caben, Grasp avisa en vez de enviar algo recortado; el resto queda para los mensajes recientes |
+| La selección vive en la página, no en el servidor | El servidor solo guarda qué carpeta está abierta; cada pregunta dice qué archivos lleva |
+| `js_api` de pywebview | La página llama a `window.pywebview.api.pick_folder()` y Python abre el diálogo nativo. En el navegador (Docker) se pide la ruta escrita |
+| `TrustedHostMiddleware` | Como Grasp ya lee archivos del disco, solo responde a peticiones dirigidas a `127.0.0.1`/`localhost`. Evita que una web maliciosa use un truco de DNS ("DNS rebinding") para hablar con Grasp |
+| Renombrado `list()` → `list_conversations()` | Un método llamado `list` tapa el `list` de Python dentro de la clase y rompía las anotaciones `list[str]` |
+
+---
+
+## Mapa de arquitectura (fase 1.5)
+
+Al abrir una carpeta sin mapa, Grasp **pregunta** si crear `ARQUITECTURA.md` dentro del proyecto (o se puede crear luego con **Crear mapa**). Desde ese momento **se actualiza solo tras cada cambio en el código**. Contiene las capas MVC, una frase por archivo, sus clases, un diagrama Mermaid de quién usa a quién y las infracciones de las reglas MVC. Desde entonces **el mapa se envía siempre al tutor**: así conoce todo el proyecto ocupando ~1000 tokens, y solo hace falta marcar los 1–3 archivos concretos de cada pregunta.
+
+| Decisión | Por qué |
+|----------|---------|
+| La estructura se calcula sin IA (`code_structure.py`) | Clases, imports y capas son hechos, no opiniones: el código los saca siempre bien. Python con `ast` (incluido en Python); Java con expresiones regulares |
+| Java con regex y no con tree-sitter | Para `package`, `import` y nombres de clase basta y no añade dependencias. Las clases del mismo paquete se detectan buscando su nombre en el código |
+| La capa sale de la ruta o del nombre | `models/`, `controller/`, `vista/`... o `AgendaController.java`. Lo que no encaja va a "Otros" |
+| Reglas MVC como datos (`FORBIDDEN`) | Modelo no puede usar Controlador ni Vista; Controlador no puede usar Vista. Las infracciones salen en rojo en el diagrama y listadas al final |
+| Las descripciones las escribe el modelo, una por archivo | Un archivo siempre cabe en el contexto; el proyecto entero no |
+| Caché por huella (hash SHA-256) | Se guarda la descripción junto a la huella de `instrucciones + contenido`. Si el archivo no cambia, no se vuelve a preguntar (segunda generación: 0,3 s en vez de 30 s) |
+| `render_map` es una función pura | Mismos datos → mismo Markdown. Fácil de probar sin Ollama |
+| Nunca sobrescribe un `ARQUITECTURA.md` escrito a mano | Los generados llevan una marca (`<!-- Generado por Grasp.`). Si el archivo existe sin marca, Grasp avisa. Uno escrito a mano también se usa como contexto |
+| Es la primera vez que Grasp **escribe** en el proyecto | Solo ese archivo, solo al pulsar el botón y nunca uno ajeno |
+| El permiso es el propio archivo | Si existe un `ARQUITECTURA.md` con la marca de Grasp, el usuario lo aprobó: se mantiene al día. Si lo borra, Grasp vuelve a preguntar. Sin base de datos de permisos |
+| Actualización por sondeo cada 5 s | Un hilo en segundo plano (`keep_map_updated` en `web.py`) calcula una huella barata del código (ruta, fecha y tamaño de cada `.py`/`.java`). Si cambia, regenera el mapa; gracias a la caché solo se describen los archivos nuevos o editados (unos segundos) |
+| Al abrir la carpeta se comprueba una vez | Por si el código cambió mientras Grasp estaba cerrado |
+| `threading.Lock` en `generate_map` | El botón y la actualización automática nunca generan el mapa a la vez |
+| La página consulta `/workspace` cada 10 s | Así los archivos nuevos y el mapa recién creado aparecen sin recargar; solo se redibuja si algo cambió |
+| Mermaid (MIT) copiado en `views/static/` | El modelo escribe y lee ese formato, GitHub lo dibuja en los `.md` y funciona sin internet. Los diagramas se dibujan al terminar la respuesta, no a medias |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
+- La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
+- Solo Python y Java en el mapa.
+- La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.
 - Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 
 ---

@@ -7,6 +7,8 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 - **100 % local:** usa un modelo de IA en tu ordenador a través de [Ollama](https://ollama.com). Tu código nunca sale de tu máquina.
 - **Gratis y open source:** licencia AGPL-3.0.
 - **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
+- **Lee tu proyecto:** abre una carpeta, marca archivos y pregunta sobre tu propio código (solo lectura).
+- **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
 ## Uso (Windows)
 
@@ -43,6 +45,9 @@ src/grasp/
 ├── models/               MODELO: datos, IA y almacenamiento
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
+│   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
+│   ├── code_structure.py       análisis sin IA: clases, imports, capas MVC e infracciones
+│   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
 │   ├── llm_client.py           habla con la API de Ollama
 │   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
 ├── controllers/          CONTROLADOR
@@ -67,6 +72,7 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 | `GRASP_CONTEXT_TOKENS` | `8192` | Memoria de trabajo del modelo, en tokens |
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
+| `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |
 | `GRASP_DATA` | `%LOCALAPPDATA%\Grasp` | Carpeta de las conversaciones (`grasp.db`) y del registro (`grasp.log`) |
 
 ### Cambiar el modelo por defecto
@@ -133,10 +139,12 @@ docker compose exec ollama ollama pull qwen2.5-coder:7b   # solo la primera vez
 
 Abre <http://localhost:8000>. Las conversaciones se guardan en el volumen `grasp-data`.
 
+Para que Grasp pueda leer un proyecto desde Docker, móntalo en el contenedor (por ejemplo `- C:/mis-proyectos:/proyectos:ro` en `volumes`) y al abrir la carpeta escribe la ruta de dentro del contenedor (`/proyectos/...`).
+
 ## Licencias de terceros
 
 - [Ollama](https://github.com/ollama/ollama): MIT
 - [FastAPI](https://github.com/fastapi/fastapi): MIT; [Uvicorn](https://github.com/encode/uvicorn): BSD-3; [pywebview](https://github.com/r0x0r/pywebview): BSD-3
-- [marked](https://github.com/markedjs/marked): MIT; [DOMPurify](https://github.com/cure53/DOMPurify): Apache-2.0 / MPL-2.0
+- [Mermaid](https://github.com/mermaid-js/mermaid): MIT; [marked](https://github.com/markedjs/marked): MIT; [DOMPurify](https://github.com/cure53/DOMPurify): Apache-2.0 / MPL-2.0
 - Tipografía [Fraunces](https://github.com/undercasetype/Fraunces): SIL OFL 1.1
 - Modelo por defecto [Qwen2.5-Coder 7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct): Apache-2.0
