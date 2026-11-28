@@ -4,6 +4,10 @@ Tutor de programación **local y privado** especializado en **programación orie
 
 Grasp no te da el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas. Cuando se lo pides, te da la solución completa organizada en clases y capas MVC.
 
+### ⬇️ [Descargar Grasp.exe para Windows](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe)
+
+Un solo archivo, sin instalación. Todas las versiones y novedades en [Releases](https://github.com/hopensource-st/grasp/releases).
+
 - **100 % local:** usa un modelo de IA en tu ordenador a través de [Ollama](https://ollama.com). Tu código nunca sale de tu máquina.
 - **Gratis y open source:** licencia AGPL-3.0.
 - **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
@@ -15,11 +19,12 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 
 ## Uso (Windows)
 
-1. Descarga y abre `Grasp.exe`.
+1. [Descarga `Grasp.exe`](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe) y ábrelo.
+   - Windows mostrará «Windows protegió su PC» porque el `.exe` no está firmado: pulsa **Más información → Ejecutar de todas formas**.
 2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y te deja elegir el modelo de IA: **Ligero** (~5 GB) o **Potente** (~9 GB). Recomienda el que encaja con tu tarjeta gráfica y lo descarga con una barra de progreso. Se puede cambiar después desde la barra lateral.
 3. Se abre la ventana del chat. Al cerrarla, Grasp se apaga.
 
-Requisitos recomendados: 16 GB de RAM y una tarjeta gráfica con 8 GB o más. Sin tarjeta gráfica funciona, pero más despacio.
+Requisitos: Windows 10 u 11 y conexión a internet la primera vez (para Ollama y el modelo). Recomendado: 16 GB de RAM y una tarjeta gráfica con 8 GB o más. Sin tarjeta gráfica funciona, pero más despacio.
 
 ---
 
