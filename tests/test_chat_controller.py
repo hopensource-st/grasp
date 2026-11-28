@@ -5,6 +5,8 @@ from grasp.models.conversation_store import ConversationStore
 
 class FakeClient:
     """Sustituye a OllamaClient: no necesita Ollama encendido. Guarda lo que recibió."""
+    model = "fake:7b"
+
 
     def __init__(self):
         self.received = None
@@ -15,6 +17,8 @@ class FakeClient:
 
 
 class BrokenClient:
+    model = "fake:7b"
+
     def stream_chat(self, messages):
         raise OSError("connection refused")
         yield  # convierte la función en generador
@@ -93,3 +97,12 @@ def test_context_window_recorta_lo_antiguo_y_conserva_lo_reciente():
 def test_context_window_incluye_siempre_el_ultimo_mensaje():
     conv = Conversation("sistema", messages=[Message("user", "x" * 100_000)])
     assert len(conv.context_window(max_tokens=100)) == 2
+
+
+def test_sin_modelo_elegido_avisa_y_no_guarda(tmp_path):
+    client = FakeClient()
+    client.model = None
+    controller, store = make(tmp_path, client)
+    conv = controller.create()
+    assert "elige un modelo" in "".join(controller.send(conv.id, "hola"))
+    assert client.received is None and store.get(conv.id).messages == []

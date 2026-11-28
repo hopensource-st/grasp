@@ -62,8 +62,11 @@ src/grasp/
 ├── models/                  MODELO: datos y reglas, no sabe que existe una web
 │   ├── conversation.py      Message, Conversation (y el recorte de contexto)
 │   ├── conversation_store.py  ConversationStore: guarda en SQLite
+│   ├── model_catalog.py     modelos que se ofrecen (Ligero / Potente)
+│   ├── settings.py          preferencias en settings.json
 │   ├── workspace.py         Workspace: la carpeta de proyecto abierta (solo lectura)
-│   ├── code_structure.py    análisis del código SIN IA: clases, imports, capa MVC, infracciones
+│   ├── project_profile.py   perfiles (MVC, Unity): capas, reglas, archivos, consejos
+│   ├── code_structure.py    análisis del código SIN IA (Python, Java, C#): clases, dependencias, infracciones
 │   ├── architecture_map.py  el mapa ARQUITECTURA.md y las descripciones del modelo (con caché)
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
@@ -157,12 +160,71 @@ Al abrir una carpeta sin mapa, Grasp **pregunta** si crear `ARQUITECTURA.md` den
 
 ---
 
+## Elegir el modelo (Ligero / Potente)
+
+Al primer arranque, la ventana de Grasp muestra los modelos de `model_catalog.py`, recomienda uno según la tarjeta gráfica y lo descarga con barra de progreso. Se puede cambiar luego en «Modelo: … · Cambiar».
+
+| Decisión | Por qué |
+|----------|---------|
+| Elegir dentro de la ventana, no con avisos de Windows | Se ven las opciones, sus tamaños y el progreso de una descarga de varios GB. También funciona en el navegador (Docker) |
+| Segundo controlador, `ModelController` | Una responsabilidad por controlador: `ChatController` no necesita saber nada de descargas |
+| Catálogo como lista de datos (`ModelOption`) | Cambiar o añadir modelos es editar una lista, sin tocar lógica |
+| Recomendación con `nvidia-smi` | Da la memoria de la tarjeta NVIDIA. La RTX 4070 dice 12282 MiB = 11,99 GB: por eso el umbral del 14B es 11 y no 12. Sin NVIDIA se recomienda el ligero |
+| Solo se descargan modelos de la lista | La página no puede pedir descargar cualquier cosa |
+| Progreso como JSON por línea (`application/x-ndjson`) | La página lee cada línea según llega y mueve la barra |
+| `settings.json` en vez de la base de datos | Es una preferencia suelta, legible y editable a mano |
+| `GRASP_MODEL_LIGERO` / `GRASP_MODEL_POTENTE` | Cambian qué modelo hay detrás de cada opción sin recompilar. `build_options()` sustituye solo el nombre; el tamaño queda como desconocido y no se muestra |
+| Al cambiar, borrar el anterior **después** | Se descarga el nuevo y, solo si ha ido bien, se borra el anterior (casilla marcada por defecto). Al revés, un fallo de descarga dejaría al usuario sin modelo. Solo se borran modelos de la lista de Grasp, nunca otros de Ollama |
+| `GRASP_MODEL` fija el modelo | Docker y las pruebas no necesitan la ventana de elección |
+| Arranque: solo se prepara Ollama | El modelo ya no se descarga antes de abrir la ventana, sino desde ella |
+| `[hidden] { display: none !important }` | Un `display: flex` en el CSS anulaba el atributo `hidden` y mostraba botones que debían estar ocultos |
+
+---
+
+## Perfiles de proyecto: MVC y Unity
+
+Al abrir una carpeta, Grasp detecta qué tipo de proyecto es (`detect_profile`): si tiene `Assets/` y `ProjectSettings/`, es **Unity**; si no, **aplicación MVC** (Python/Java). El perfil decide qué archivos se analizan, qué carpetas se ignoran, qué capas tiene el mapa, qué reglas se comprueban y qué consejos extra recibe el tutor.
+
+| Decisión | Por qué |
+|----------|---------|
+| Perfil como datos (`ProjectProfile`) | Añadir Unreal será crear otro perfil, sin tocar el análisis ni el mapa |
+| Capas de Unity por **clase base**, no por carpeta | `: MonoBehaviour` → Componentes, `: ScriptableObject` → Datos, C# sin base → Lógica. Las carpetas `Editor/` y `UI/` mandan sobre lo anterior |
+| Regla estrella: el juego no puede usar scripts de **Editor** | Es una regla real de Unity: el juego no compila al exportarlo. Detectarla antes ahorra un buen susto |
+| Dependencias en C# por nombre de clase | `using` apunta a un namespace, no a un archivo. Se busca en cada archivo el nombre de las clases de los demás (una sola expresión regular con todos los nombres) |
+| Unity solo lista código y textos útiles | `Assets/` está lleno de texturas, modelos y `.meta`; se listan `.cs`, `.asmdef`, `.json`, shaders... Se ignoran `Library/`, `Temp/`, `Obj/`, `Logs/`... |
+| Consejos del perfil como mensaje aparte | Las instrucciones base no crecen para todos; los consejos de Unity (ciclo de vida, `[SerializeField]`, cachear `GetComponent`) solo se envían con un proyecto Unity |
+| Caracteres invisibles en el código | Al generar texto con `\b` desde un script, se coló un carácter de "retroceso" en vez de `\b`. Las expresiones regulares fallaban sin dar error. Comprobado ahora en todos los archivos |
+
+---
+
+## Fase 2: modo Editar (proponer, aprobar, aplicar, deshacer)
+
+Junto al cuadro de texto hay un selector **Tutor / Editar**. En modo Editar, con archivos marcados, el modelo explica en pocos puntos qué va a cambiar y escribe el **archivo completo** de cada archivo afectado. Grasp calcula las diferencias, las enseña (verde/rojo) y no escribe nada hasta pulsar **Aplicar**. Después hay **Deshacer**.
+
+| Decisión | Por qué |
+|----------|---------|
+| Archivo completo, no "buscar/reemplazar" | Se probó primero buscar/reemplazar (el formato de Aider): el modelo de 7B no copiaba el texto exacto y casi nunca seguía el formato. Escribir el archivo entero es lo que hace de forma natural. Medido: de 0/3 a 5/6 propuestas válidas, y las 6 respuestas guardadas se entienden ya todas |
+| Reconocer varias formas de indicar el archivo | `archivo: ruta`, `### Archivo: ruta`, `**ruta**`, una frase con `` `ruta` ``, bloques sangrados dentro de listas... Cada fallo real se convirtió en un test |
+| Un archivo compartido + un bloque = ese archivo | Respaldo para cuando el modelo pone la ruta lejos del código. Si hay ambigüedad (dos bloques), no se adivina |
+| Rechazar "... resto igual" | Si el modelo abrevia, aplicar borraría ese código |
+| Rechazar si borraría más de la mitad del archivo | Protege de que un fragmento de ejemplo sustituya el archivo entero |
+| Instrucciones de edición al final del contexto | La regla del tutor ("no des la solución hasta que la pida") ganaba y el modelo hacía preguntas. En modo Editar ya se ha pedido: se dice explícitamente y se coloca lo último, que es a lo que más caso hacen los modelos pequeños |
+| Planificar sin escribir (`plan_changes`) | Primero se calcula todo en memoria; se ve el resultado antes de tocar el disco |
+| Todo o nada al aplicar | Si algún archivo cambió desde la propuesta, no se aplica ninguno |
+| Deshacer comprueba que nadie tocó los archivos | Si los editaste después de aplicar, deshacer borraría ese trabajo: se avisa y no se hace |
+| Se respetan los saltos de línea del archivo | Windows usa CRLF; el modelo escribe LF. Se escribe con los que ya tenía el archivo |
+| El mapa se actualiza solo tras aplicar | El hilo del mapa detecta el cambio, como con cualquier edición |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
 - La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
-- Solo Python y Java en el mapa.
+- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). Archivos grandes gastan muchos tokens al reescribirse enteros.
+- Mapa: Python, Java y C# (Unity). Unreal (C++) pendiente.
+- C#: las dependencias no ignoran comentarios ni textos entre comillas.
 - La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.
 - Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
 

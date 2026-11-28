@@ -2,7 +2,8 @@ import pytest
 
 from grasp.controllers.chat_controller import ChatController
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, render_map, write_map
-from grasp.models.code_structure import CONTROLLER, MODEL, OTHER, VIEW, analyze, detect_layer, find_violations
+from grasp.models.code_structure import analyze, find_violations
+from grasp.models.project_profile import CONTROLLER, MODEL, MVC, OTHER, VIEW
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import Workspace, WorkspaceError
 
@@ -50,11 +51,11 @@ def by_name(files):
     ("AgendaController.java", CONTROLLER), ("UsuarioView.py", VIEW), ("main.py", OTHER),
 ])
 def test_detecta_la_capa(path, layer):
-    assert detect_layer(path) == layer
+    assert MVC.classify(path, "") == layer
 
 
 def test_python_clases_e_imports(python_project):
-    files = by_name(analyze(python_project))
+    files = by_name(analyze(python_project, MVC))
     assert "__init__.py" not in files  # vacío: no aporta nada
     assert files["usuario.py"].classes == ["Usuario"]
     assert files["usuario_controller.py"].uses == {"src/app/models/usuario.py"}
@@ -63,7 +64,7 @@ def test_python_clases_e_imports(python_project):
 
 
 def test_java_imports_comodin_y_mismo_paquete(java_project):
-    files = by_name(analyze(java_project))
+    files = by_name(analyze(java_project, MVC))
     assert files["AgendaController.java"].uses == {"src/com/agenda/model/Contacto.java",
                                                    "src/com/agenda/model/Repositorio.java"}
     assert files["Repositorio.java"].uses == {"src/com/agenda/model/Contacto.java"}  # mismo paquete, sin import
@@ -71,21 +72,23 @@ def test_java_imports_comodin_y_mismo_paquete(java_project):
 
 
 def test_detecta_infracciones_mvc(python_project, java_project):
-    violations = find_violations(analyze(python_project))
+    violations = find_violations(analyze(python_project, MVC), MVC)
     assert [(v.source.path, v.target.path) for v in violations] == [("src/app/models/factura.py", "src/app/views/pantalla.py")]
     assert "no debería depender de la Vista" in str(violations[0])
-    assert find_violations(analyze(java_project)) == []
+    assert find_violations(analyze(java_project, MVC), MVC) == []
 
 
 def test_render_map(python_project):
-    files = analyze(python_project)
-    md = render_map("py", files, {f.path: "hace cosas" for f in files}, find_violations(files))
+    files = analyze(python_project, MVC)
+    md = render_map("py", MVC, files, {f.path: "hace cosas" for f in files}, find_violations(files, MVC))
     assert md.startswith("<!-- Generado por Grasp.")
     assert "## Modelo" in md and "## Vista" in md and "```mermaid" in md
     assert "no permitido" in md and "linkStyle" in md and "⚠️" in md
 
 
 class FakeClient:
+    model = "fake:7b"
+
     def __init__(self):
         self.calls = 0
 

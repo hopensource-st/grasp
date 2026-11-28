@@ -1,8 +1,10 @@
 """Vista web: rutas HTTP finas que solo pasan datos entre el navegador y el Controlador."""
+import json
 import logging
 import threading
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -12,9 +14,13 @@ from pydantic import BaseModel, Field
 
 from grasp import config
 from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.model_controller import ModelController
 from grasp.models.architecture_map import FileDescriber
+from grasp.models.settings import Settings
+from grasp.ollama_setup import gpu_memory_gb
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
+from grasp.models.model_catalog import build_options
 from grasp.models.tutor_prompt import TUTOR_PROMPT
 from grasp.models.workspace import WorkspaceError
 
@@ -24,7 +30,9 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-client = OllamaClient(config.OLLAMA_URL, config.MODEL, config.CONTEXT_TOKENS)
+client = OllamaClient(config.OLLAMA_URL, None, config.CONTEXT_TOKENS)  # el modelo lo pone ModelController
+model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
+                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL))
 controller = ChatController(
     client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
@@ -33,9 +41,15 @@ controller = ChatController(
 )
 
 
+class ModelChoice(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    remove_previous: bool = False
+
+
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
+    mode: Literal["tutor", "edit"] = "tutor"           # edit: el modelo propone cambios en el código
 
 
 class Folder(BaseModel):
@@ -46,7 +60,8 @@ def workspace_info():
     ws = controller.workspace
     if ws is None:
         return {"root": None}
-    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status()}
+    return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status(),
+            "profile": controller.profile.name}
 
 
 def keep_map_updated():
@@ -66,6 +81,17 @@ threading.Thread(target=keep_map_updated, daemon=True).start()
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/model")
+def model_status():
+    return model_controller.status()
+
+
+@app.post("/model")
+def choose_model(choice: ModelChoice):
+    lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in model_controller.choose(choice.id, choice.remove_previous))
+    return StreamingResponse(lines, media_type="application/x-ndjson")  # un JSON por línea: el progreso
 
 
 @app.get("/conversations")
@@ -140,7 +166,36 @@ def generate_map():
 
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text, q.files)
+    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit")
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
+
+
+# --- cambios propuestos (modo Editar) ---
+
+@app.get("/conversations/{conversation_id}/proposal")
+def get_proposal(conversation_id: int):
+    return {"proposal": controller.get_proposal(conversation_id)}
+
+
+@app.post("/conversations/{conversation_id}/proposal/apply")
+def apply_proposal(conversation_id: int):
+    try:
+        return {"applied": controller.apply_proposal(conversation_id)}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.delete("/conversations/{conversation_id}/proposal")
+def reject_proposal(conversation_id: int):
+    controller.reject_proposal(conversation_id)
+    return {"ok": True}
+
+
+@app.post("/changes/undo")
+def undo_changes():
+    try:
+        return {"undone": controller.undo_last()}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))

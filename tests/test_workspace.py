@@ -57,6 +57,8 @@ def test_carpeta_inexistente(tmp_path):
 
 
 class FakeClient:
+    model = "fake:7b"
+
     def __init__(self):
         self.received = None
 

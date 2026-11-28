@@ -8,7 +8,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path, PurePosixPath
 
-from grasp.models.code_structure import LAYERS, FileInfo, Violation
+from grasp.models.code_structure import FileInfo, Violation
+from grasp.models.project_profile import ProjectProfile
 from grasp.models.conversation import Message
 from grasp.models.workspace import Workspace, WorkspaceError
 
@@ -53,13 +54,14 @@ class FileDescriber:
         return text
 
 
-def render_map(name: str, files: list[FileInfo], descriptions: dict[str, str], violations: list[Violation]) -> str:
+def render_map(name: str, profile: ProjectProfile, files: list[FileInfo], descriptions: dict[str, str],
+               violations: list[Violation]) -> str:
     """Construye el Markdown del mapa. Función pura: mismos datos, mismo resultado."""
     lines = [f"{MARKER} Se actualiza solo tras cada cambio en el código; los cambios a mano se perderán. -->",
              f"# Arquitectura: {name}", "",
-             "Las dependencias deben ir en un solo sentido: **Vista → Controlador → Modelo**.", ""]
+             f"Tipo de proyecto: {profile.name}.", "", profile.map_intro, ""]
 
-    by_layer = {layer: sorted((f for f in files if f.layer == layer), key=lambda f: f.path) for layer in LAYERS}
+    by_layer = {layer: sorted((f for f in files if f.layer == layer), key=lambda f: f.path) for layer in profile.layers}
     for layer, layer_files in by_layer.items():
         if not layer_files:
             continue
@@ -100,8 +102,8 @@ def render_map(name: str, files: list[FileInfo], descriptions: dict[str, str], v
                 edge += 1
     if red_edges:
         lines.append(f"  linkStyle {','.join(map(str, red_edges))} stroke:#c0392b,stroke-width:2px")
-    lines += ["```", "", "## Reglas MVC", ""]
-    lines += [f"- ⚠️ {v}" for v in violations] or ["- ✅ Ninguna dependencia va en sentido contrario."]
+    lines += ["```", "", "## Reglas de arquitectura", ""]
+    lines += [f"- ⚠️ {v}" for v in violations] or ["- ✅ No hay dependencias prohibidas entre capas."]
     return "\n".join(lines) + "\n"
 
 

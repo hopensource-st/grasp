@@ -1,0 +1,135 @@
+"""Cambios de código propuestos por el modelo: entenderlos, comprobarlos, aplicarlos y deshacerlos.
+
+El modelo no escribe archivos: responde con el contenido COMPLETO de cada archivo que cambia.
+Grasp calcula las diferencias, las enseña y solo escribe cuando el usuario lo aprueba.
+ponytail: archivo completo y no "buscar/reemplazar" porque los modelos pequeños no copian texto exacto
+de forma fiable; volver a buscar/reemplazar si se usan modelos grandes con archivos enormes.
+"""
+import difflib
+import re
+import textwrap
+from dataclasses import dataclass
+
+from grasp.models.workspace import Workspace, WorkspaceError
+
+EDIT_INSTRUCTIONS = """\
+MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
+no hagas preguntas, propón los cambios ahora.
+1. Explica en 2-5 puntos qué vas a cambiar y por qué (POO, arquitectura, buenas prácticas).
+2. Escribe el contenido COMPLETO de cada archivo que cambie o se cree, así:
+
+archivo: ruta/del/archivo
+```lenguaje
+contenido completo del archivo
+```
+
+Reglas:
+- Nunca abrevies con "...", "resto igual" o similares: escribe el archivo entero.
+- Solo archivos del proyecto que te han compartido o que aparecen en el mapa, con su ruta exacta.
+- Cambia solo lo necesario; el resto del archivo queda igual.
+"""
+
+# La ruta va en la línea anterior al bloque de código. Se aceptan las formas que usan los modelos:
+# "archivo: ruta", "### Archivo: ruta", "**ruta**", "ruta" sola, o una frase con `ruta` entre comillas invertidas
+PATH = r"[\w./-]+\.\w+"
+EDIT_BLOCK = re.compile(
+    rf"^(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
+    rf"|[^\n`]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"
+    r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
+    re.M | re.S | re.I)
+
+# Comentarios con los que los modelos se saltan código ("# ... resto igual"): aplicarlos borraría ese código
+OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|sin cambios|igual que antes|existing code)",
+                      re.M | re.I)
+
+
+@dataclass
+class FileEdit:
+    path: str
+    content: str
+
+
+@dataclass
+class FileChange:
+    path: str
+    old: str | None   # None = el archivo no existía
+    new: str
+
+    def diff(self) -> str:
+        old_lines = (self.old or "").splitlines()
+        return "\n".join(difflib.unified_diff(old_lines, self.new.splitlines(), self.path, self.path, lineterm="", n=2))
+
+
+CODE_BLOCK = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.M | re.S)
+
+
+def parse_edits(reply: str, only_shared_file: str | None = None) -> list[FileEdit]:
+    """Los archivos completos que propone el modelo.
+    only_shared_file: si el usuario compartió un solo archivo y la respuesta trae un solo bloque de código
+    sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código)."""
+    edits = [FileEdit((m["path"] or m["quoted"]).strip().removeprefix("./"), textwrap.dedent(m["code"]))
+             for m in EDIT_BLOCK.finditer(reply)]
+    if not edits and only_shared_file:
+        blocks = CODE_BLOCK.findall(reply)
+        if len(blocks) == 1:
+            edits = [FileEdit(only_shared_file, textwrap.dedent(blocks[0]))]
+    return edits
+
+
+def _read(workspace: Workspace, rel: str) -> str | None:
+    path = workspace.resolve(rel)
+    return path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else None
+
+
+def plan_changes(workspace: Workspace, edits: list[FileEdit]) -> tuple[list[FileChange], list[str]]:
+    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores)."""
+    planned: dict[str, FileChange] = {}
+    errors = []
+    for edit in edits:
+        try:
+            old = _read(workspace, edit.path)
+        except (WorkspaceError, UnicodeDecodeError) as e:
+            errors.append(str(e) if isinstance(e, WorkspaceError) else f"`{edit.path}` no es un archivo de texto.")
+            continue
+        if OMISSION.search(edit.content):
+            errors.append(f"La propuesta para `{edit.path}` omite partes del archivo (\"...\"). Pide los cambios de nuevo.")
+            continue
+        new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
+        old_lines = old.count("\n") if old else 0
+        if old_lines > 10 and new.count("\n") < old_lines // 2:  # un fragmento de ejemplo no es el archivo entero
+            errors.append(f"La propuesta borraría más de la mitad de `{edit.path}`. Si de verdad quieres eso, pídelo explícitamente.")
+            continue
+        if new != old:
+            planned[edit.path] = FileChange(edit.path, old, new)  # si un archivo sale dos veces, vale el último
+    return list(planned.values()), errors
+
+
+def apply_changes(workspace: Workspace, changes: list[FileChange]) -> None:
+    """Escribe los cambios. Antes comprueba que ningún archivo ha cambiado desde la propuesta:
+    o se aplican todos, o ninguno."""
+    for change in changes:
+        if _read(workspace, change.path) != change.old:
+            raise WorkspaceError(f"`{change.path}` ha cambiado desde la propuesta. Pide los cambios de nuevo.")
+    for change in changes:
+        _write(workspace, change.path, change.new)
+
+
+def undo_changes(workspace: Workspace, changes: list[FileChange]) -> None:
+    """Deja los archivos como estaban antes de aplicar (borra los que se crearon).
+    Si alguno se ha editado después, no deshace nada: se perdería ese trabajo."""
+    for change in changes:
+        if _read(workspace, change.path) != change.new:
+            raise WorkspaceError(f"`{change.path}` se ha modificado después de aplicar; no se puede deshacer sin perder esos cambios.")
+    for change in changes:
+        if change.old is None:
+            workspace.resolve(change.path).unlink(missing_ok=True)
+        else:
+            _write(workspace, change.path, change.old)
+
+
+def _write(workspace: Workspace, rel: str, text: str) -> None:
+    """Escribe respetando los saltos de línea que ya usaba el archivo (Windows CRLF o Unix LF)."""
+    path = workspace.resolve(rel)
+    crlf = path.is_file() and b"\r\n" in path.read_bytes()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text.replace("\n", "\r\n") if crlf else text, encoding="utf-8", newline="")
