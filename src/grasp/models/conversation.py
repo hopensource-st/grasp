@@ -13,6 +13,33 @@ def estimate_tokens(text: str) -> int:
     return len(text) // 3 + 1
 
 
+@dataclass(frozen=True)
+class MemoryPlan:
+    """Cómo se reparte la memoria de trabajo del modelo (contexto) entre lo fijo (instrucciones, mapa),
+    los archivos del proyecto, el historial y la respuesta. Todo tiene que caber a la vez."""
+    context_tokens: int
+    fixed_tokens: int        # instrucciones del tutor, consejos del perfil, mapa, instrucciones de edición
+    edit: bool = False
+    min_history_tokens: int = 512  # sitio mínimo para la pregunta y algo de conversación
+
+    def reply_tokens(self, files_tokens: int) -> int:
+        """Sitio para la respuesta. En modo Editar el modelo reescribe los archivos enteros: al menos lo mismo."""
+        base = self.context_tokens // 4
+        return max(base, files_tokens + 512) if self.edit else base
+
+    def fits(self, files_tokens: int) -> bool:
+        used = self.fixed_tokens + files_tokens + self.reply_tokens(files_tokens) + self.min_history_tokens
+        return used <= self.context_tokens
+
+    def max_files_tokens(self) -> int:
+        """Lo máximo que pueden ocupar los archivos (para decírselo al usuario)."""
+        low, high = 0, self.context_tokens
+        while low < high:  # búsqueda binaria: fits() es cierto hasta un punto y luego falso
+            mid = (low + high + 1) // 2
+            low, high = (mid, high) if self.fits(mid) else (low, mid - 1)
+        return low if self.fits(low) else 0
+
+
 class Conversation:
     """Una conversación: su id, su título y los mensajes del usuario y del tutor.
 

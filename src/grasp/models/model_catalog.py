@@ -12,13 +12,16 @@ class ModelOption:
     size_gb: float | None   # lo que ocupa la descarga (None si no se sabe)
     min_vram_gb: int        # memoria de tarjeta gráfica a partir de la que se recomienda
     description: str
+    # Memoria de trabajo (contexto) en tokens. Más contexto = caben archivos más grandes, pero usa más
+    # memoria de la tarjeta. ponytail: valores pensados para una tarjeta de 12 GB; ajustar si hay quejas de lentitud
+    context_tokens: int = 8192
 
 
 DEFAULT_OPTIONS = (
     ModelOption("qwen2.5-coder:7b", "Ligero", 4.7, 6,
-                "Rápido. Funciona bien en la mayoría de ordenadores."),
+                "Rápido. Funciona bien en la mayoría de ordenadores.", context_tokens=16384),
     ModelOption("qwen2.5-coder:14b", "Potente", 9.0, 11,
-                "Explica mejor y se equivoca menos. Más lento y necesita más memoria."),
+                "Explica mejor y se equivoca menos. Más lento y necesita más memoria.", context_tokens=12288),
 )
 
 

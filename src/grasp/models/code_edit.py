@@ -10,21 +10,38 @@ import re
 import textwrap
 from dataclasses import dataclass
 
+from grasp.models import python_merge
 from grasp.models.workspace import Workspace, WorkspaceError
 
 EDIT_INSTRUCTIONS = """\
 MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
 no hagas preguntas, propón los cambios ahora.
-1. Explica en 2-5 puntos qué vas a cambiar y por qué (POO, arquitectura, buenas prácticas).
-2. Escribe el contenido COMPLETO de cada archivo que cambie o se cree, así:
+1. Explica cada cambio para que la persona pueda revisarlo con conocimiento de causa (aquí puedes extenderte \
+lo necesario, siempre en puntos). Por cada cambio:
+   - Qué: archivo y función o clase que cambia.
+   - Por qué: el problema que resuelve y el concepto de POO, arquitectura o buena práctica que aplica.
+   - Qué revisar: si cambia el comportamiento, si se quita alguna línea o algo deja de hacerse.
+2. Después de las explicaciones, para CADA archivo: una línea "archivo: ruta" JUSTO encima de su bloque de código \
+(ver reglas). Ejemplo:
 
-archivo: ruta/del/archivo
-```lenguaje
-contenido completo del archivo
+archivo: models/contacto.py
+```python
+class Contacto:
+    def __init__(self, nombre):
+        self.nombre = nombre
+```
+
+archivo: views/contacto_view.py
+```python
+class ContactoView:
+    def mostrar(self, contacto):
+        print(contacto.nombre)
 ```
 
 Reglas:
-- Nunca abrevies con "...", "resto igual" o similares: escribe el archivo entero.
+- Python: escribe solo las clases y funciones COMPLETAS que cambian o se añaden (Grasp las encaja en el archivo); \
+para una clase, basta con la línea "class Nombre:" y los métodos que cambian. No toques nada más.
+- Otros lenguajes: el archivo entero, sin abreviar con "...".
 - Solo archivos del proyecto que te han compartido o que aparecen en el mapa, con su ruta exacta.
 - Cambia solo lo necesario; el resto del archivo queda igual.
 """
@@ -34,7 +51,7 @@ Reglas:
 PATH = r"[\w./-]+\.\w+"
 EDIT_BLOCK = re.compile(
     rf"^(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
-    rf"|[^\n`]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"
+    rf"|[^\n]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"  # si hay varias, la última ruta entre comillas de la línea
     r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
     re.M | re.S | re.I)
 
@@ -47,6 +64,7 @@ OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|
 class FileEdit:
     path: str
     content: str
+    guessed: bool = False  # el modelo no dijo la ruta: la dedujo Grasp
 
 
 @dataclass
@@ -54,26 +72,88 @@ class FileChange:
     path: str
     old: str | None   # None = el archivo no existía
     new: str
+    merged: bool = False  # el modelo escribió solo una parte y Grasp la encajó en el archivo
 
     def diff(self) -> str:
         old_lines = (self.old or "").splitlines()
         return "\n".join(difflib.unified_diff(old_lines, self.new.splitlines(), self.path, self.path, lineterm="", n=2))
 
+    def line_counts(self) -> tuple[int, int]:
+        """(líneas añadidas, líneas quitadas)."""
+        lines = self.diff().splitlines()[2:]
+        return (sum(l.startswith("+") for l in lines), sum(l.startswith("-") for l in lines))
 
-CODE_BLOCK = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.M | re.S)
+    def summary(self) -> list[str]:
+        """Qué funciones/clases/métodos se añaden, cambian o eliminan (calculado, no lo dice el modelo)."""
+        return python_merge.describe_changes(self.old, self.new) if self.path.endswith(".py") else []
 
 
-def parse_edits(reply: str, only_shared_file: str | None = None) -> list[FileEdit]:
+CODE_BLOCK = re.compile(r"^[ \t]*```(?P<lang>[\w#+]*)[^\n]*\n(?P<code>.*?)^[ \t]*```", re.M | re.S)
+LANG_SUFFIX = {"python": ".py", "py": ".py", "java": ".java", "csharp": ".cs", "cs": ".cs", "c#": ".cs"}
+
+
+def _path_nearby(before: str, known_paths: list[str]) -> str | None:
+    """Ruta de un archivo del proyecto mencionada en las 6 líneas anteriores al bloque
+    (p. ej. "- Qué: `models/x.py`" o "1. **archivo: models/x.py**"). Gana la más cercana al código.
+    Solo se aceptan rutas que existen, así que no hace falta que vayan entre comillas."""
+    lines = [line for line in before.splitlines() if line.strip()][-6:]
+    candidates = [p for line in reversed(lines) for p in reversed(re.findall(PATH, line))]
+    return next((p for p in candidates if p in known_paths), None)
+
+
+def parse_edits(reply: str, only_shared_file: str | None = None,
+                layer_folders: dict[str, str] | None = None, known_paths: list[str] = ()) -> list[FileEdit]:
     """Los archivos completos que propone el modelo.
+
     only_shared_file: si el usuario compartió un solo archivo y la respuesta trae un solo bloque de código
-    sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código)."""
+    sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código).
+    layer_folders: palabra de capa → carpeta (p. ej. "vista" → "views"). Para bloques sin ruta cuya frase
+    anterior nombra una capa, se deduce la ruta con el nombre de la clase. Se marcan como `guessed`."""
+    named = list(EDIT_BLOCK.finditer(reply))
     edits = [FileEdit((m["path"] or m["quoted"]).strip().removeprefix("./"), textwrap.dedent(m["code"]))
-             for m in EDIT_BLOCK.finditer(reply)]
-    if not edits and only_shared_file:
-        blocks = CODE_BLOCK.findall(reply)
-        if len(blocks) == 1:
-            edits = [FileEdit(only_shared_file, textwrap.dedent(blocks[0]))]
+             for m in named]
+    unnamed = [b for b in CODE_BLOCK.finditer(reply) if not any(m.start() <= b.start() < m.end() for m in named)]
+    if not edits and only_shared_file and len(unnamed) == 1:
+        return [FileEdit(only_shared_file, textwrap.dedent(unnamed[0]["code"]))]
+    taken = {e.path for e in edits}
+    for block in list(unnamed):  # ruta de un archivo existente mencionada poco antes del bloque
+        path = _path_nearby(reply[:block.start()], list(known_paths))
+        if path and path not in taken:
+            edits.append(FileEdit(path, textwrap.dedent(block["code"])))
+            taken.add(path)
+            unnamed.remove(block)
+    if layer_folders:  # archivos nuevos: deducir la ruta por la capa y la clase
+        for block in unnamed:
+            suffix = LANG_SUFFIX.get(block["lang"].lower(), ".py")
+            path = _guess_path(reply[:block.start()], block["code"], layer_folders, suffix)
+            if path and path not in taken:
+                edits.append(FileEdit(path, textwrap.dedent(block["code"]), guessed=True))
+                taken.add(path)
     return edits
+
+
+def _guess_path(before: str, code: str, layer_folders: dict[str, str], suffix: str) -> str | None:
+    """Ruta deducida de las 2 líneas anteriores al bloque ("**Controlador (AgendaController.py)**",
+    "El controlador maneja…") y de la clase que define el código."""
+    context = " ".join([line for line in before.splitlines() if line.strip()][-2:])
+    cls = re.search(r"^\s*(?:public\s+)?class\s+(\w+)", code, re.M)
+    mentioned = re.search(rf"([\w-]+){re.escape(suffix)}\b", context)  # p. ej. "Contacto.py"
+    stem = mentioned[1] if mentioned else (cls[1] if cls else None)
+
+    # Capa: manda el nombre de la clase (AgendaController → controllers); si no, la primera palabra de capa
+    folder = next((f for word, f in layer_folders.items() if cls and cls[1].lower().endswith(word)), None)
+    if folder is None:
+        hits = [(m.start(), f) for word, f in layer_folders.items()
+                for m in [re.search(rf"\b{word}\b", context.lower())] if m]
+        folder = min(hits)[1] if hits and cls else None
+
+    if stem and suffix == ".py":  # estilo Python: ContactoView → contacto_view
+        stem = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", stem).lower()
+    if folder and stem:
+        return f"{folder}/{stem}{suffix}"
+    if not cls and (stem == "main" or re.search(r"\b(principal|main|arranca|ejecuta)", context.lower())):
+        return "main" + suffix if suffix == ".py" else None
+    return None
 
 
 def _read(workspace: Workspace, rel: str) -> str | None:
@@ -81,26 +161,48 @@ def _read(workspace: Workspace, rel: str) -> str | None:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else None
 
 
-def plan_changes(workspace: Workspace, edits: list[FileEdit]) -> tuple[list[FileChange], list[str]]:
-    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores)."""
+def plan_changes(workspace: Workspace, edits: list[FileEdit],
+                 seen: list[str] | None = None) -> tuple[list[FileChange], list[str]]:
+    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores).
+    seen: archivos cuyo contenido tenía el modelo delante. Un archivo existente que no vio no se toca:
+    sus cambios serían inventados. None = no comprobarlo."""
     planned: dict[str, FileChange] = {}
     errors = []
     for edit in edits:
         try:
             old = _read(workspace, edit.path)
+            if old is None and (same := [f for f in workspace.list_files() if f.endswith("/" + edit.path)]):
+                errors.append(f"`{edit.path}` no existe, pero sí `{same[0]}`. Seguramente el modelo quería cambiar ese: "
+                              "márcalo en la lista de archivos y pídelo de nuevo.")
+                continue
+            if old is not None and seen is not None and edit.path not in seen:
+                errors.append(f"El modelo propone cambiar `{edit.path}` sin haberlo leído. "
+                              "Márcalo en la lista de archivos y pídelo de nuevo.")
+                continue
         except (WorkspaceError, UnicodeDecodeError) as e:
             errors.append(str(e) if isinstance(e, WorkspaceError) else f"`{edit.path}` no es un archivo de texto.")
             continue
-        if OMISSION.search(edit.content):
+        new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
+        merged = False
+        if old is not None and edit.path.endswith(".py") and python_merge.is_partial(old, new):
+            try:  # solo vienen las clases/funciones que cambian: se encajan
+                new = python_merge.merge(old, new, OMISSION)
+            except python_merge.MergeError as e:
+                errors.append(f"En `{edit.path}`: {e} Pide los cambios de nuevo.")
+                continue
+            if new is None:
+                errors.append(f"No he podido encajar el fragmento propuesto en `{edit.path}`. Pide los cambios de nuevo.")
+                continue
+            merged = True
+        elif OMISSION.search(new):  # archivo completo abreviado: aplicarlo borraría lo que falta
             errors.append(f"La propuesta para `{edit.path}` omite partes del archivo (\"...\"). Pide los cambios de nuevo.")
             continue
-        new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
         old_lines = old.count("\n") if old else 0
         if old_lines > 10 and new.count("\n") < old_lines // 2:  # un fragmento de ejemplo no es el archivo entero
             errors.append(f"La propuesta borraría más de la mitad de `{edit.path}`. Si de verdad quieres eso, pídelo explícitamente.")
             continue
         if new != old:
-            planned[edit.path] = FileChange(edit.path, old, new)  # si un archivo sale dos veces, vale el último
+            planned[edit.path] = FileChange(edit.path, old, new, merged)  # si un archivo sale dos veces, vale el último
     return list(planned.values()), errors
 
 

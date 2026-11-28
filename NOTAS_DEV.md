@@ -213,7 +213,49 @@ Junto al cuadro de texto hay un selector **Tutor / Editar**. En modo Editar, con
 | Todo o nada al aplicar | Si algún archivo cambió desde la propuesta, no se aplica ninguno |
 | Deshacer comprueba que nadie tocó los archivos | Si los editaste después de aplicar, deshacer borraría ese trabajo: se avisa y no se hace |
 | Se respetan los saltos de línea del archivo | Windows usa CRLF; el modelo escribe LF. Se escribe con los que ya tenía el archivo |
+| Archivos nuevos en la carpeta de su capa | Al crear un MVC, el modelo ponía `doc_controlador.py` en la raíz. Ahora: (1) cada perfil añade en modo Editar dónde van los archivos nuevos (`layout_rules`); (2) un ejemplo de dos archivos en las instrucciones (los modelos pequeños copian mejor un ejemplo que una regla); (3) aviso sin IA si un archivo nuevo se llama como una capa pero no está en su carpeta (`misplaced`). El aviso no bloquea: el usuario decide |
+| Rutas deducidas | El modelo a menudo escribe «El controlador maneja…» y el código, sin ruta. En el perfil MVC, Grasp deduce la ruta: la capa por el nombre de la clase (`AgendaController` → `controllers/`) o por la palabra de capa de las 2 líneas anteriores, y el nombre por el archivo mencionado o la clase (`contacto_view.py` en Python, `ContactoView.java` en Java). Se marcan como «Ruta deducida» en la tarjeta. Medido creando una agenda MVC: de 3/6 a 5/6 propuestas con Modelo, Controlador y Vista cada uno en su carpeta; las 7 respuestas guardadas se reconocen todas |
 | El mapa se actualiza solo tras aplicar | El hilo del mapa detecta el cambio, como con cualquier edición |
+
+---
+
+## Fase 3: Grasp elige los archivos solo
+
+Si no marcas archivos (y la casilla «Elegir archivos automáticamente» está activa), antes de responder Grasp hace una consulta corta: con el mapa del proyecto y tu pregunta, ¿qué archivos hacen falta? Los lee y responde (en modo Tutor o Editar). La respuesta empieza con «Archivos consultados: …».
+
+| Decisión | Por qué |
+|----------|---------|
+| Dos pasos fijos (elegir → responder), no herramientas en bucle | Un modelo de 7B no sigue bien un bucle de "leer, decidir, leer otro". Dos pasos fijos son predecibles y fáciles de probar |
+| Solo rutas que existen | Lo que el modelo se invente se descarta (`match_paths`). Se acepta la ruta o solo el nombre si no hay dos iguales |
+| Refuerzo por palabras en común (sin IA) | Si la pregunta comparte 2+ palabras importantes (sin tildes ni palabras comunes) con la línea de un archivo en el mapa, se añade. Recupera los casos en que el modelo elige un archivo cercano pero no el bueno |
+| Criterio explícito para "ninguno" | Al principio el selector era demasiado prudente. Ahora: si la pregunta es sobre este proyecto, al menos un archivo; "ninguno" solo para teoría general |
+| Medido con 10 preguntas sobre el código de Grasp | 7/9 con la primera versión → 10/10 con criterio + varios candidatos + palabras. ~2,3 s por elección |
+| Solo entran los archivos que caben | `_fitting` va añadiendo en orden de importancia mientras quepan en la memoria |
+| Se tiene en cuenta la pregunta anterior | Para seguimientos como «y ahora cámbialo» |
+| El aviso «Archivos consultados» no se guarda en el historial | Es información para ti, no parte de la conversación |
+| Si marcas archivos, mandan los tuyos | Y la casilla permite desactivar la elección automática |
+
+---
+
+## Archivos grandes, memoria y revisar mejor los cambios
+
+Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía" y no corregía bien.
+
+| Causa | Arreglo |
+|-------|---------|
+| Memoria fija de 8192 tokens: el mapa (~1100) + un archivo de ~3800 no cabían, y el archivo se descartaba **en silencio** | Memoria por modelo (`context_tokens` en `model_catalog.py`): 16384 el Ligero, 12288 el Potente (en una tarjeta de 12 GB el Potente usa ~10 % de CPU a ese tamaño). `GRASP_CONTEXT_TOKENS` manda si se define. Si un archivo no cabe, se avisa |
+| En modo Editar no quedaba sitio para reescribir el archivo: la respuesta se cortaba | `MemoryPlan` reparte la memoria entre lo fijo, los archivos, el historial y la respuesta. En Editar la respuesta reserva al menos lo que ocupan los archivos |
+| Con archivos grandes el modelo escribe solo lo que cambia (y así gasta menos tokens) | `python_merge.py`: con `ast`, cada función, método, atributo o docstring del fragmento sustituye al del mismo nombre; lo que no aparece se conserva. Huecos (`...`, `pass`) se ignoran. Un "..." dentro de una función que se sustituye se rechaza. Se le pide expresamente al modelo (Python): menos tokens y menos ocasiones de tocar lo que no debe |
+| Fragmento o archivo completo con algo quitado | Fragmento = le falta algo **y** mide menos del 60 % del original. Si no, es el archivo completo (y se avisa si elimina funciones enteras) |
+| Reescribiendo el archivo entero, el modelo cambiaba líneas que no se pidieron | Aviso "revisa que no haya cambiado líneas que no pediste" en archivos de más de 80 líneas, y el resumen por función (abajo) lo deja a la vista |
+| El modelo inventaba cambios en archivos que no había leído | `plan_changes(seen=...)`: un archivo existente que el modelo no vio no se toca. Tampoco se crean "nuevos" que ya existen en otra carpeta |
+| El selector no encontraba el archivo ("ChatController" vs `chat_controller.py`; sin mapa solo veía rutas) | Palabras: se separan CamelCase y guiones bajos. Sin mapa, el selector ve cada archivo con sus clases y métodos (`ast`). En Editar, si el modelo dice "ninguno", se usa la coincidencia por palabras |
+| La ruta quedaba lejos del código con las explicaciones nuevas | Se busca en las 6 líneas anteriores una ruta que exista en el proyecto (con o sin comillas) |
+
+**Revisar con conocimiento de causa:**
+- El modelo explica cada cambio en tres puntos: **Qué** (archivo y función), **Por qué** (problema y concepto) y **Qué revisar** (cambios de comportamiento, líneas que se quitan).
+- La tarjeta añade un **resumen calculado por Grasp** por archivo: `+líneas −líneas · Nuevo / Modificado / Eliminado: Clase.método`. No depende de lo que diga el modelo: si toca métodos que no pediste, se ve.
+- Medido con un proyecto de ejemplo y el modelo Potente: 4/4 propuestas; 3 centradas y 1 desviada que el resumen deja en evidencia.
 
 ---
 

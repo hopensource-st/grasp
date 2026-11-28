@@ -13,7 +13,8 @@ HOST = os.environ.get("GRASP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GRASP_PORT", "8000"))
 # Tamaño de la "memoria de trabajo" del modelo en tokens. qwen2.5-coder admite hasta 32768;
 # más contexto = recuerda más mensajes, pero usa más memoria de la tarjeta gráfica.
-CONTEXT_TOKENS = int(os.environ.get("GRASP_CONTEXT_TOKENS", "8192"))
+# Si no se define, cada modelo usa el suyo (model_catalog.py).
+CONTEXT_TOKENS = int(os.environ["GRASP_CONTEXT_TOKENS"]) if os.environ.get("GRASP_CONTEXT_TOKENS") else None
 # Dónde se guardan las conversaciones y el registro.
 DATA_DIR = Path(os.environ.get("GRASP_DATA") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Grasp")
 # Nombres con los que se puede llamar al servidor. Solo este ordenador: Grasp puede leer archivos del disco.

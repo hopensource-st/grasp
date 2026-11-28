@@ -10,13 +10,21 @@ class ModelController:
     """Elegir, descargar y recordar el modelo de IA."""
 
     def __init__(self, client: OllamaClient, settings: Settings, gpu_memory_gb: float | None,
-                 override: str | None = None, options: tuple[ModelOption, ...] = DEFAULT_OPTIONS):
+                 override: str | None = None, options: tuple[ModelOption, ...] = DEFAULT_OPTIONS,
+                 context_override: int | None = None):
         self.client = client
         self.settings = settings
         self.gpu_memory_gb = gpu_memory_gb
         self.override = override  # GRASP_MODEL: fija el modelo y no se pregunta
         self.options = options    # Ligero y Potente (GRASP_MODEL_LIGERO / GRASP_MODEL_POTENTE)
-        client.model = override or settings.get("model")
+        self.context_override = context_override  # GRASP_CONTEXT_TOKENS: manda sobre el valor de cada modelo
+        self._use(override or settings.get("model"))
+
+    def _use(self, model_id: str | None) -> None:
+        """Deja el modelo elegido en el cliente, con la memoria de trabajo que le corresponde."""
+        option = find_option(model_id, self.options) if model_id else None
+        self.client.model = model_id
+        self.client.context_tokens = self.context_override or (option.context_tokens if option else 8192)
 
     def status(self) -> dict:
         try:
@@ -53,7 +61,7 @@ class ModelController:
         except OSError as e:
             yield {"error": f"No se pudo descargar el modelo: {e}"}
             return
-        self.client.model = model_id
+        self._use(model_id)
         self.settings.set("model", model_id)
         # solo se borran modelos de nuestra lista: otros modelos de Ollama pueden usarse fuera de Grasp
         old = find_option(previous, self.options) if remove_previous and previous != model_id else None

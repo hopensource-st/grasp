@@ -9,6 +9,7 @@ Grasp no te da el código a la primera: te pregunta, te explica los conceptos y 
 - **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
 - **Lee tu proyecto:** abre una carpeta, marca archivos y pregunta sobre tu propio código (solo lectura).
 - **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
+- **Elige los archivos solo:** si no marcas ninguno, Grasp decide qué archivos de tu proyecto necesita para cada pregunta (con el mapa) y te dice cuáles ha consultado.
 - **Modo Editar:** pide un cambio y Grasp explica qué va a hacer, enseña las diferencias en verde y rojo y solo toca tus archivos cuando pulsas *Aplicar* (con *Deshacer*).
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
@@ -50,6 +51,8 @@ src/grasp/
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity): capas, reglas y archivos
 │   ├── code_edit.py            cambios propuestos: entenderlos, comprobarlos, aplicar y deshacer
+│   ├── python_merge.py         encaja fragmentos de Python (solo lo que cambia) y resume los cambios
+│   ├── file_selector.py        elige qué archivos necesita cada pregunta
 │   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
@@ -78,7 +81,7 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 | `GRASP_MODEL` | *(sin definir)* | Fija un modelo concreto y Grasp no pregunta cuál usar (útil en Docker o para probar otros) |
 | `GRASP_MODEL_LIGERO` | `qwen2.5-coder:7b` | Modelo que se ofrece como opción «Ligero» |
 | `GRASP_MODEL_POTENTE` | `qwen2.5-coder:14b` | Modelo que se ofrece como opción «Potente» |
-| `GRASP_CONTEXT_TOKENS` | `8192` | Memoria de trabajo del modelo, en tokens |
+| `GRASP_CONTEXT_TOKENS` | *(según el modelo)* | Memoria de trabajo del modelo, en tokens (Ligero 16384, Potente 12288) |
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
 | `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |

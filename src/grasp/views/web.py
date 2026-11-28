@@ -19,6 +19,7 @@ from grasp.models.architecture_map import FileDescriber
 from grasp.models.settings import Settings
 from grasp.ollama_setup import gpu_memory_gb
 from grasp.models.conversation_store import ConversationStore
+from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import build_options
 from grasp.models.tutor_prompt import TUTOR_PROMPT
@@ -30,14 +31,16 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-client = OllamaClient(config.OLLAMA_URL, None, config.CONTEXT_TOKENS)  # el modelo lo pone ModelController
+client = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
 model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
-                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL))
+                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL),
+                                   config.CONTEXT_TOKENS)
 controller = ChatController(
     client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
-    config.CONTEXT_TOKENS,
+    8192,  # solo si el cliente no dice su memoria (tests)
     FileDescriber(client, config.DATA_DIR / "grasp.db"),
+    FileSelector(client),
 )
 
 
@@ -50,6 +53,7 @@ class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
     mode: Literal["tutor", "edit"] = "tutor"           # edit: el modelo propone cambios en el código
+    auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
 
 
 class Folder(BaseModel):
@@ -166,7 +170,7 @@ def generate_map():
 
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit")
+    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files)
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
