@@ -103,7 +103,7 @@ def render_map(name: str, profile: ProjectProfile, files: list[FileInfo], descri
     if red_edges:
         lines.append(f"  linkStyle {','.join(map(str, red_edges))} stroke:#c0392b,stroke-width:2px")
     lines += ["```", "", "## Reglas de arquitectura", ""]
-    lines += [f"- ⚠️ {v}" for v in violations] or ["- ✅ No hay dependencias prohibidas entre capas."]
+    lines += [f"- **Incumple:** {v}" for v in violations] or ["- Cumple: no hay dependencias prohibidas entre capas."]
     return "\n".join(lines) + "\n"
 
 

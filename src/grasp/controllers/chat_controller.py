@@ -15,6 +15,7 @@ from grasp.models.project_profile import ProjectProfile, detect_profile
 from grasp.models.study_plan import current_index, mark_done, parse_steps, step_note
 from grasp.models.tutor_prompt import NO_REQUIREMENTS_NOTE, REQUIREMENTS_FILE
 from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
+from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
 
 
@@ -188,13 +189,19 @@ class ChatController:
         if (edit or review) and self.workspace is None:
             yield f"*Para {'editar' if edit else 'revisar'} código, primero abre la carpeta del proyecto.*"
             return
-        attempt = ""
+        attempt, findings, notice = "", [], ""
         if review:
-            attempt = changes_since(self.baseline, snapshot(self.workspace, self.profile.source_suffixes))
+            now = snapshot(self.workspace, self.profile.source_suffixes)
+            attempt = changes_since(self.baseline, now)
             if not attempt:
                 yield ("*No veo cambios en tu código desde que empezó este paso. Escribe tu intento en el editor, "
                        "guarda los archivos y pide la revisión otra vez.*")
                 return
+            findings = [f for path, code in now.items() if code != self.baseline.get(path)
+                        for f in check_change(path, self.baseline.get(path), code)]
+            if findings:  # se enseñan antes que la respuesta del modelo, y se guardan con ella
+                notice = "**Avisos automáticos (sin IA):**\n\n" + "\n".join(f"- {f.text()}" for f in findings) + "\n\n---\n\n"
+                yield notice
         self.proposals.pop(conversation.id, None)  # una propuesta nueva sustituye a la anterior
 
         context = []  # todo menos los archivos: consejos del perfil, mapa e instrucciones de edición
@@ -217,7 +224,7 @@ class ChatController:
             if requirements is None:
                 mode_instructions += "\n" + NO_REQUIREMENTS_NOTE
         elif review:
-            mode_instructions = REVIEW_INSTRUCTIONS
+            mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
         fixed = [Message("system", conversation.system_prompt), *context,
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
@@ -259,7 +266,7 @@ class ChatController:
             extra.append(Message("system", mode_instructions))
 
         conversation.add("user", text)
-        reply = []
+        reply = [notice]
         try:
             window = conversation.context_window(self.context_tokens - memory.reply_tokens(files_tokens), extra)
             for chunk in self.client.stream_chat(window):
@@ -279,6 +286,7 @@ class ChatController:
                 warnings += [w for c in changes if c.old is None and (w := self.profile.misplaced(c.path))]
                 warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]
                 warnings += [f"Se borra `{c.path}`: comprueba que nada lo usa." for c in changes if c.new is None]
+                warnings += [f.text() for c in changes if c.new for f in check_change(c.path, c.old, c.new)]
                 warnings += [f"El modelo escribió solo una parte de `{c.path}`; Grasp la ha encajado en el archivo. Revisa el resultado."
                              for c in changes if c.merged]
                 warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."

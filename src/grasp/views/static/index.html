@@ -507,8 +507,8 @@
     const total = plan.steps.length, done = plan.steps.filter((s) => s.done).length;
     $("stepsBar").max = total; $("stepsBar").value = done;
     const current = plan.current === null ? null : plan.steps[plan.current];
-    $("stepText").textContent = current ? "Paso " + (plan.current + 1) + " de " + total + ": " + current.text : "Plan completado 🎉";
-    $("stepText").title = plan.steps.map((s) => (s.done ? "✔ " : "○ ") + s.text).join("\n");
+    $("stepText").textContent = current ? "Paso " + (plan.current + 1) + " de " + total + ": " + current.text : "Plan completado";
+    $("stepText").title = plan.steps.map((s) => (s.done ? "[x] " : "[ ] ") + s.text).join("\n");
     $("stepDone").hidden = !current;
   }
 

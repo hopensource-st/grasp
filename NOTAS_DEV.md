@@ -365,6 +365,30 @@ paso actual ─► el tutor explica el concepto ─► tú lo escribes ─► «
 
 ---
 
+## Revisión de seguridad y limpieza sin IA
+
+`models/code_checks.py` busca fallos típicos **sin preguntar al modelo**: un modelo pequeño los pasa por alto a menudo, y una regla fija no se equivoca ni se cansa. Cada aviso dice qué pasa, por qué importa y qué hacer.
+
+| Tipo | Qué detecta | Lenguajes |
+|------|-------------|-----------|
+| Seguridad | Contraseñas o claves escritas en el código · SQL montado pegando texto (inyección SQL) · `eval`/`exec` · `pickle.load` · comandos con `shell=True` u `os.system` | Python (los dos primeros también en Java y C#) |
+| Limpieza | `except:` que lo atrapa todo o lo silencia · `catch {}` vacío · valor por defecto mutable (`def f(x=[])`) · funciones de más de 40 líneas | Python, Java, C# |
+| Diseño | `print`/`input` dentro del Modelo (eso es trabajo de la Vista) | Python |
+
+Dónde aparecen:
+- **Revisar mi intento**: los avisos salen antes de la respuesta del modelo y quedan guardados en la conversación. Además se le pasan al modelo, con la orden de que, si hay uno de seguridad, ese sea «el problema más importante» y lo explique con un ejemplo de cómo se aprovecharía.
+- **Editar**: en la tarjeta de cambios, junto a los demás avisos. El código que propone la IA también se revisa.
+
+| Decisión | Por qué |
+|----------|---------|
+| Solo las líneas nuevas (`added_lines`) | Corregir en cada paso lo que ya estaba aburre y tapa lo importante |
+| Python con `ast`, Java/C# con expresiones regulares | `ast` viene con Python y entiende el código de verdad (no confunde un comentario con una llamada). Para Java/C# no hay nada incluido; unas pocas expresiones bastan para los casos más típicos |
+| Código con errores de sintaxis: no se analiza | Está a medio escribir; de eso ya se ocupa el modelo |
+| Reglas propias en vez de `bandit` o `ruff` | Sin dependencias nuevas y con mensajes pensados para aprender. Si se queda corto, esas herramientas hacen esto a fondo |
+| Sin emojis en los avisos ni en el mapa | Texto claro («Seguridad», «Incumple:») en lugar de iconos |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.

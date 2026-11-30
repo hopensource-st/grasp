@@ -83,7 +83,7 @@ def test_render_map(python_project):
     md = render_map("py", MVC, files, {f.path: "hace cosas" for f in files}, find_violations(files, MVC))
     assert md.startswith("<!-- Generado por Grasp.")
     assert "## Modelo" in md and "## Vista" in md and "```mermaid" in md
-    assert "no permitido" in md and "linkStyle" in md and "⚠️" in md
+    assert "no permitido" in md and "linkStyle" in md and "**Incumple:**" in md
 
 
 class FakeClient:
