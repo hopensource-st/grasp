@@ -42,6 +42,13 @@ Responde en español.
 
 REQUIREMENTS_FILE = "REQUISITOS.md"
 
+# Antes de aplicar cambios: comprobar que se entienden (no que se memorizan)
+QUIZ_INSTRUCTIONS = """\
+Eres Grasp, tutor de programación. Te paso los cambios (diff) que la persona va a aplicar en su proyecto. \
+Escribe UNA sola pregunta corta, en español, que compruebe si entiende POR QUÉ se hace el cambio \
+o qué concepto aplica (no qué línea cambia ni detalles de memoria). Responde solo con la pregunta, sin la respuesta.\
+"""
+
 # Modo Editar sin plan (no hay REQUISITOS.md o no tiene pasos): el plan va antes que el código.
 # Grasp además bloquea los archivos de código nuevos hasta que haya plan (chat_controller).
 NO_PLAN_EDIT_NOTE = f"""\

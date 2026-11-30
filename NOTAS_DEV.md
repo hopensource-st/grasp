@@ -434,6 +434,27 @@ Los fallos que quedan en el 7B son del modelo, no de Grasp: a veces no justifica
 
 ---
 
+## Entender antes de aplicar: «Explícame esto» y la pregunta previa
+
+Pulsar «Aplicar» sin entender el cambio es copiar con un paso más. Dos ayudas para evitarlo:
+
+**«Explícame esto».** Seleccionas con el ratón cualquier texto del chat: una línea de una respuesta o unas líneas verdes o rojas de un cambio. Encima aparece el botón **Explícame esto**, que pregunta al tutor (siempre en modo Tutor) qué hace cada parte y qué concepto aplica, para alguien que empieza.
+- Es solo de la Vista (`index.html`): reutiliza el envío normal del chat. El código del envío se sacó a una función `ask(pregunta, modo)` para poder usarla desde el botón sin cambiar el modo que tienes elegido.
+- El botón usa `mousedown` con `preventDefault`: si no, el clic borraría la selección antes de leerla.
+
+**Pregunta antes de aplicar.** Al pulsar **Aplicar**, el modelo escribe una pregunta corta sobre *por qué* se hace el cambio (`QUIZ_INSTRUCTIONS`, ruta `POST /conversations/{id}/proposal/quiz`). La respondes con tus palabras en la tarjeta; tu respuesta va al chat y el tutor te corrige. Después pulsas Aplicar y se aplica.
+
+| Decisión | Por qué |
+|----------|---------|
+| Se puede saltar y desactivar (casilla «Preguntarme antes de aplicar») | Es una ayuda, no un examen. La casilla se recuerda en este navegador (`localStorage`); si el navegador no deja guardarla, queda activada |
+| Responder desbloquea Aplicar, acertar no | Un modelo pequeño no es un juez fiable de si la respuesta es correcta; lo que enseña es pararse a pensar y leer la corrección |
+| La pregunta trata del porqué, no de detalles | «¿Qué línea cambia?» se responde mirando; «¿por qué el saldo pasa a privado?» obliga a entender el concepto |
+| Preguntar en modo Tutor ya no descarta la propuesta | Antes, cualquier mensaje borraba la propuesta pendiente. Ahora solo la sustituye una propuesta nueva del modo Editar, así se puede preguntar por ella antes de decidir |
+
+Probado en el navegador con `qwen2.5-coder:7b`: pregunta generada («¿Por qué se ha cambiado el atributo saldo a privado y se han añadido getter y setter?»), corrección en el chat, «Explícame esto» sobre `@property` y aplicar después, sin errores en la consola.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.

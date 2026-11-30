@@ -192,6 +192,16 @@ def get_proposal(conversation_id: int):
     return {"proposal": controller.get_proposal(conversation_id)}
 
 
+@app.post("/conversations/{conversation_id}/proposal/quiz")
+def proposal_quiz(conversation_id: int):
+    try:
+        return {"question": controller.proposal_quiz(conversation_id)}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))
+    except OSError as e:
+        raise HTTPException(503, f"No puedo hablar con Ollama: {e}")
+
+
 @app.post("/conversations/{conversation_id}/proposal/apply")
 def apply_proposal(conversation_id: int):
     try:

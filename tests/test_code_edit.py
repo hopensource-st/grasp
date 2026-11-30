@@ -385,3 +385,23 @@ def test_ruta_nueva_cerca_del_bloque_gana_al_archivo_compartido(before):
     reply = before + "```python\nclass ContactoView:\n    pass\n```\n"
     edits = parse_edits(reply, "models/contacto.py", known_paths=["models/contacto.py"])
     assert [e.path for e in edits] == ["views/contacto.py"]
+
+
+def test_preguntar_en_tutor_no_descarta_la_propuesta_y_hay_pregunta_de_comprension(ws, tmp_path):
+    client = FakeClient(REPLY)
+    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    "".join(controller.send(conv.id, "Explícame esto: self._saldo"))  # «Explícame esto» va en modo Tutor
+    assert controller.get_proposal(conv.id) is not None
+
+    client.reply = "¿Por qué conviene que _saldo no se cambie desde fuera?"
+    assert controller.proposal_quiz(conv.id) == client.reply
+    assert "_saldo" in client.received[-1].content and client.received[0].role == "system"  # el modelo ve el diff
+
+
+def test_sin_propuesta_no_hay_pregunta(tmp_path):
+    controller = ChatController(FakeClient("x"), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    with pytest.raises(WorkspaceError):
+        controller.proposal_quiz(controller.create().id)

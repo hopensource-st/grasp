@@ -47,6 +47,12 @@
   .map-actions button { flex: 1; padding: 6px 8px; font-size: 13px; }
   #mapStatus, #profileName { margin: 0; font-size: 12px; color: var(--muted); }
 
+  /* botón flotante sobre el texto seleccionado */
+  #explain { position: fixed; z-index: 20; padding: 6px 12px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .proposal .quiz { display: grid; gap: 6px; font-size: 14px; }
+  .proposal .quiz textarea { min-height: 60px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+                             font: 14px system-ui; background: var(--bg); color: var(--fg); }
+
   /* plan de implementación: en qué paso estás */
   #steps { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
   #steps progress { width: 90px; flex: none; }
@@ -323,6 +329,11 @@
     return pre;
   }
 
+  // Preferencia de este navegador: preguntar antes de aplicar (activado salvo que se quite)
+  function quizPreference() {
+    try { return localStorage.getItem("grasp.quiz") !== "0"; } catch { return true; }
+  }
+
   async function showProposal(conversationId) {
     const { proposal } = await (await api("GET", "/conversations/" + conversationId + "/proposal")).json();
     if (!proposal) return;
@@ -362,7 +373,44 @@
     const apply = document.createElement("button"), reject = document.createElement("button");
     apply.textContent = "Aplicar"; apply.disabled = !n;
     reject.textContent = "Rechazar"; reject.className = "ghost";
+    const quizRow = document.createElement("label"), quizOn = document.createElement("input");
+    quizOn.type = "checkbox"; quizOn.checked = quizPreference();
+    quizOn.onchange = () => { try { localStorage.setItem("grasp.quiz", quizOn.checked ? "1" : "0"); } catch {} };
+    quizRow.append(quizOn, " Preguntarme antes de aplicar");
+    quizRow.title = "Antes de escribir nada, el tutor te hace una pregunta sobre el cambio para comprobar que lo entiendes";
+    quizRow.style.cssText = "font-size:13px; display:flex; gap:4px; align-items:center";
+    let answered = false;
+    // Pregunta de comprensión: se responde en la tarjeta y el tutor corrige en el chat. Después se aplica.
+    async function quiz() {
+      apply.disabled = true;
+      result.textContent = "Preparando una pregunta…";
+      const resp = await fetch("/conversations/" + conversationId + "/proposal/quiz", { method: "POST" });
+      const data = await resp.json();
+      apply.disabled = false;
+      if (!resp.ok) { result.textContent = data.detail + " Puedes aplicar sin pregunta."; answered = true; return; }
+      result.textContent = "";
+      const box = document.createElement("div"), q = document.createElement("p"), answer = document.createElement("textarea");
+      const reply = document.createElement("button"), skip = document.createElement("button");
+      box.className = "quiz"; q.style.margin = "0";
+      q.innerHTML = render("**Antes de aplicar:** " + data.question);
+      answer.placeholder = "Tu respuesta, con tus palabras";
+      reply.textContent = "Responder"; skip.textContent = "Saltar"; skip.className = "ghost";
+      const done = (msg) => { box.remove(); answered = true; result.textContent = msg; };
+      reply.onclick = () => {
+        if (!answer.value.trim() || send.disabled) return;
+        ask("Antes de aplicar el cambio me has preguntado: «" + data.question + "»\n\nMi respuesta: " + answer.value.trim() +
+            "\n\n¿Es correcta? Corrígeme en pocas líneas y explícame lo que me falte.", "tutor");
+        done("Lee la corrección del tutor y pulsa Aplicar cuando lo tengas claro.");
+      };
+      skip.onclick = () => done("");
+      const buttons = document.createElement("div");
+      buttons.className = "actions"; buttons.append(reply, skip);
+      box.append(q, answer, buttons);
+      actions.before(box);
+      answer.focus();
+    }
     apply.onclick = async () => {
+      if (quizOn.checked && !answered) return quiz();
       const resp = await fetch("/conversations/" + conversationId + "/proposal/apply", { method: "POST" });
       const data = await resp.json();
       if (!resp.ok) { result.textContent = data.detail; return; }
@@ -382,7 +430,7 @@
       actions.replaceChildren(result);
       result.textContent = "Rechazado: no se ha tocado ningún archivo.";
     };
-    actions.append(apply, reject, result);
+    actions.append(apply, reject, quizRow, result);
     card.append(actions);
     log.append(card);
     log.scrollTop = log.scrollHeight;
@@ -600,11 +648,17 @@
     showWorkspace(await (await api("DELETE", "/workspace")).json());
   }
 
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     const question = text.value.trim();
-    if (!question) return;
+    if (!question || send.disabled) return;
     text.value = "";
+    ask(question, $("mode").value);
+  });
+
+  // Envía una pregunta y muestra la respuesta según llega. mode: tutor | review | edit.
+  // También la usan «Explícame esto» y la pregunta antes de aplicar (siempre en modo Tutor).
+  async function ask(question, mode) {
     send.disabled = true;
     bubble("user", question);
     const out = bubble("assistant", "…");
@@ -612,7 +666,6 @@
       if (currentId === null) {  // la conversación se crea al enviar la primera pregunta: así no quedan conversaciones vacías
         currentId = (await (await api("POST", "/conversations")).json()).id;
       }
-      const mode = $("mode").value;
       const resp = await api("POST", "/conversations/" + currentId + "/chat", { text: question, files: [...selected], mode, auto_files: $("autoFiles").checked });
       const reader = resp.body.getReader(), decoder = new TextDecoder();
       let md = "";
@@ -634,7 +687,30 @@
       send.disabled = false;
       text.focus();
     }
+  }
+
+  // --- «Explícame esto»: seleccionas texto del chat (una respuesta o un cambio) y el tutor lo explica ---
+  const explain = document.createElement("button");
+  explain.id = "explain"; explain.textContent = "Explícame esto"; explain.hidden = true;
+  document.body.append(explain);
+  document.addEventListener("selectionchange", () => {
+    const sel = document.getSelection(), picked = sel.toString().trim();
+    if (!picked || sel.rangeCount === 0 || !log.contains(sel.anchorNode)) { explain.hidden = true; return; }
+    const box = sel.getRangeAt(0).getBoundingClientRect();
+    explain.style.top = Math.max(8, box.top - 40) + "px";
+    explain.style.left = Math.min(window.innerWidth - 150, Math.max(8, box.left)) + "px";
+    explain.hidden = false;
   });
+  explain.onmousedown = (e) => e.preventDefault();  // que el clic no borre la selección antes de leerla
+  explain.onclick = () => {
+    const picked = document.getSelection().toString().trim();
+    explain.hidden = true;
+    document.getSelection().removeAllRanges();
+    if (picked && !send.disabled) {
+      ask("Explícame esto paso a paso, como a alguien que empieza: qué hace cada parte y qué concepto aplica.\n\n```\n"
+          + picked.slice(0, 4000) + "\n```", "tutor");
+    }
+  };
 
   text.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }

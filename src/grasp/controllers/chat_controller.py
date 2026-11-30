@@ -13,7 +13,7 @@ from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
 from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
-from grasp.models.tutor_prompt import NO_PLAN_EDIT_NOTE, REQUIREMENTS_FILE
+from grasp.models.tutor_prompt import NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
 from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
 from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -202,7 +202,8 @@ class ChatController:
             if findings:  # se enseñan antes que la respuesta del modelo, y se guardan con ella
                 notice = "**Avisos automáticos (sin IA):**\n\n" + "\n".join(f"- {f.text()}" for f in findings) + "\n\n---\n\n"
                 yield notice
-        self.proposals.pop(conversation.id, None)  # una propuesta nueva sustituye a la anterior
+        if edit:  # una propuesta nueva sustituye a la anterior; preguntar por ella (Tutor) no la descarta
+            self.proposals.pop(conversation.id, None)
 
         context = []  # todo menos los archivos: consejos del perfil, mapa e instrucciones de edición
         if self.workspace and self.profile.tutor_notes:  # p. ej. buenas prácticas de Unity
@@ -365,6 +366,16 @@ class ChatController:
                              "added": c.line_counts()[0], "removed": c.line_counts()[1], "summary": c.summary()}
                             for c in changes],
                 "errors": errors, "warnings": warnings}
+
+    def proposal_quiz(self, conversation_id: int) -> str:
+        """Una pregunta corta para comprobar que la persona entiende los cambios antes de aplicarlos.
+        Lanza WorkspaceError si no hay propuesta y OSError si Ollama falla."""
+        changes = self.proposals.get(conversation_id, ([], [], []))[0]
+        if not changes:
+            raise WorkspaceError("No hay cambios pendientes.")
+        diff = "\n\n".join(c.diff() for c in changes)[:self.context_tokens]  # ~1/3 de la memoria (1 token ≈ 3 letras)
+        messages = [Message("system", QUIZ_INSTRUCTIONS), Message("user", f"```diff\n{diff}\n```")]
+        return "".join(self.client.stream_chat(messages)).strip()
 
     def apply_proposal(self, conversation_id: int) -> list[str]:
         """Aplica los cambios pendientes. Lanza WorkspaceError si no hay o si algún archivo cambió."""
