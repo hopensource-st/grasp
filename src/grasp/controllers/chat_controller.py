@@ -4,13 +4,15 @@ from pathlib import PurePosixPath
 
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
-from grasp.models.code_edit import EDIT_INSTRUCTIONS, FileChange, apply_changes, parse_edits, plan_changes, undo_changes
+from grasp.models.code_edit import (EDIT_INSTRUCTIONS, FileChange, apply_changes, naming_problem, parse_edits,
+                                    plan_changes, undo_changes)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
+from grasp.models.tutor_prompt import NO_REQUIREMENTS_NOTE, REQUIREMENTS_FILE
 from grasp.models.workspace import Workspace, WorkspaceError
 
 
@@ -166,8 +168,14 @@ class ChatController:
         if project_map:  # el mapa va siempre: es el resumen de todo el proyecto
             context.append(Message("system", "Mapa de arquitectura del proyecto del usuario "
                                              "(resumen de todos sus archivos y conexiones):\n\n" + project_map))
-        files = [f for f in files if f != MAP_FILE]
+        requirements = self._read_requirements()
+        if requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
+            context.append(Message("system", f"Documento de requisitos y diseño acordado ({REQUIREMENTS_FILE}):\n\n"
+                                             + requirements))
+        files = [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
         edit_instructions = EDIT_INSTRUCTIONS + (self.profile.layout_rules if self.workspace else "")
+        if self.workspace and requirements is None:
+            edit_instructions += "\n" + NO_REQUIREMENTS_NOTE
         fixed = [Message("system", conversation.system_prompt), *context, *([Message("system", edit_instructions)] if edit else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
 
@@ -216,13 +224,24 @@ class ChatController:
                 changes, errors = plan_changes(self.workspace, edits, seen=files)
                 warnings = [f"Ruta deducida por Grasp (el modelo no la indicó): `{e.path}`" for e in edits if e.guessed]
                 warnings += [w for c in changes if c.old is None and (w := self.profile.misplaced(c.path))]
+                warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]
+                warnings += [f"Se borra `{c.path}`: comprueba que nada lo usa." for c in changes if c.new is None]
                 warnings += [f"El modelo escribió solo una parte de `{c.path}`; Grasp la ha encajado en el archivo. Revisa el resultado."
                              for c in changes if c.merged]
                 warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."
                              for c in changes if c.old for s in c.summary() if s.startswith("Eliminado")]
                 warnings += [f"El modelo ha reescrito `{c.path}` entero: revisa que no haya cambiado líneas que no pediste."
-                             for c in changes if c.old and not c.merged and c.old.count("\n") > 80]
+                             for c in changes if c.old and c.new and not c.merged and c.old.count("\n") > 80]
                 self.proposals[conversation.id] = (changes, errors, warnings)
+
+    def _read_requirements(self) -> str | None:
+        """Contenido de REQUISITOS.md, o None si no hay carpeta abierta o no existe."""
+        if self.workspace is None:
+            return None
+        try:
+            return self.workspace.read(REQUIREMENTS_FILE)
+        except WorkspaceError:
+            return None
 
     def _choose_files(self, conversation: Conversation, text: str, project_map: str | None,
                       edit: bool = False) -> list[str]:
@@ -266,7 +285,7 @@ class ChatController:
         if conversation_id not in self.proposals:
             return None
         changes, errors, warnings = self.proposals[conversation_id]
-        return {"changes": [{"path": c.path, "new_file": c.old is None, "diff": c.diff(),
+        return {"changes": [{"path": c.path, "new_file": c.old is None, "deleted": c.new is None, "diff": c.diff(),
                              "added": c.line_counts()[0], "removed": c.line_counts()[1], "summary": c.summary()}
                             for c in changes],
                 "errors": errors, "warnings": warnings}

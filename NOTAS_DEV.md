@@ -11,10 +11,11 @@
 Un tutor de programación que se abre en el navegador y funciona 100 % en tu ordenador con Ollama. Está especializado en **programación orientada a objetos** y en el patrón **Modelo-Vista-Controlador**, en Java y en Python.
 
 Cómo se comporta (definido en `models/tutor_prompt.py`):
-1. Pregunta si le falta contexto.
-2. Enseña los conceptos con ejemplos cortos.
-3. Guía con preguntas para que pienses el siguiente paso.
-4. Solo da el código completo cuando se lo pides, y lo organiza en clases y capas MVC.
+1. Para algo nuevo, primero ayuda con los requisitos y el diseño (arquitectura y stack), y lo deja en `REQUISITOS.md`.
+2. Pregunta si le falta contexto.
+3. Enseña los conceptos con ejemplos cortos.
+4. Guía con preguntas para que pienses el siguiente paso.
+5. Solo da el código completo cuando se lo pides, y lo organiza en clases y capas MVC.
 
 ---
 
@@ -214,7 +215,7 @@ Junto al cuadro de texto hay un selector **Tutor / Editar**. En modo Editar, con
 | Deshacer comprueba que nadie tocó los archivos | Si los editaste después de aplicar, deshacer borraría ese trabajo: se avisa y no se hace |
 | Se respetan los saltos de línea del archivo | Windows usa CRLF; el modelo escribe LF. Se escribe con los que ya tenía el archivo |
 | Archivos nuevos en la carpeta de su capa | Al crear un MVC, el modelo ponía `doc_controlador.py` en la raíz. Ahora: (1) cada perfil añade en modo Editar dónde van los archivos nuevos (`layout_rules`); (2) un ejemplo de dos archivos en las instrucciones (los modelos pequeños copian mejor un ejemplo que una regla); (3) aviso sin IA si un archivo nuevo se llama como una capa pero no está en su carpeta (`misplaced`). El aviso no bloquea: el usuario decide |
-| Rutas deducidas | El modelo a menudo escribe «El controlador maneja…» y el código, sin ruta. En el perfil MVC, Grasp deduce la ruta: la capa por el nombre de la clase (`AgendaController` → `controllers/`) o por la palabra de capa de las 2 líneas anteriores, y el nombre por el archivo mencionado o la clase (`contacto_view.py` en Python, `ContactoView.java` en Java). Se marcan como «Ruta deducida» en la tarjeta. Medido creando una agenda MVC: de 3/6 a 5/6 propuestas con Modelo, Controlador y Vista cada uno en su carpeta; las 7 respuestas guardadas se reconocen todas |
+| Rutas deducidas | El modelo a menudo escribe «El controlador maneja…» y el código, sin ruta. En el perfil MVC, Grasp deduce la ruta: la capa por el nombre de la clase (`AgendaController` → `controllers/`) o por la palabra de capa de las 2 líneas anteriores, y el nombre por el archivo mencionado o la clase (`views/contacto.py` en Python, `views/ContactoView.java` en Java). Se marcan como «Ruta deducida» en la tarjeta. Medido creando una agenda MVC: de 3/6 a 5/6 propuestas con Modelo, Controlador y Vista cada uno en su carpeta; las 7 respuestas guardadas se reconocen todas |
 | El mapa se actualiza solo tras aplicar | El hilo del mapa detecta el cambio, como con cualquier edición |
 
 ---
@@ -296,6 +297,33 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 ## Copiar lo que escribe la IA
 
 Se selecciona con el ratón y se copia con **Ctrl+C**. `pywebview` bloquea por defecto la selección de texto en la ventana (`text_select=False`); se activa con `text_select=True` en `__main__.py`. En el navegador (Docker) siempre funcionó. Se probaron también botones «Copiar» en cada bloque y bajo cada respuesta, pero con poder seleccionar bastaba y se quitaron.
+
+---
+
+## Primero el plan, después el código; borrar archivos; nombres según el lenguaje
+
+**Primero el plan.** Antes Grasp se lanzaba a dar código. Ahora el tutor sigue un orden fijo para una aplicación o funcionalidad nueva (`models/tutor_prompt.py`):
+1. **Requisitos**: el documento típico: objetivo, usuarios, requisitos funcionales y no funcionales, casos de uso y qué queda fuera.
+2. **Diseño**: arquitectura (capas, clases, diagrama) y stack tecnológico, cada elección con su porqué.
+3. **Conceptos y código**: primero el concepto, después el código que lo aplica.
+
+El plan se guarda en **`REQUISITOS.md`**, en la raíz del proyecto:
+- Si existe, Grasp lo envía en cada pregunta, igual que el mapa. Así el código que se proponga después sigue lo que se acordó.
+- Si no existe y estás en modo Editar, se añade una nota: si pides algo nuevo, el modelo propone **solo** `REQUISITOS.md` (con sus secciones), sin código. Lo apruebas igual que cualquier cambio. Si solo pides arreglar algo concreto, la nota se ignora.
+- `REQUISITOS.md` (lo que *se quiere* construir) no es lo mismo que `ARQUITECTURA.md` (lo que *hay* construido, generado por Grasp). Comparar los dos sirve para ver si el código se aparta del plan.
+
+**Borrar archivos.** El modelo podía crear y editar, pero no quitar lo que sobra. Ahora escribe una línea `borrar: ruta` (sin bloque de código). En la tarjeta sale «(se borra)», todo el contenido en rojo y el aviso «comprueba que nada lo usa». Renombrar es borrar el viejo y crear el nuevo, en la misma propuesta. Deshacer lo vuelve a crear.
+
+| Decisión | Por qué |
+|----------|---------|
+| Borrar no exige haber leído el archivo | Los archivos que sobran suelen conocerse por el mapa, no porque estén abiertos. Es seguro porque la tarjeta enseña entero lo que se pierde y no se hace nada sin pulsar Aplicar |
+| Solo se borran archivos que existen | Si el modelo se inventa la ruta, sale un error y no se hace nada |
+
+**Nombres según el lenguaje.** El modelo copiaba el ejemplo `views/contacto_view.py` y a veces escribía `contacto-view.py`. Las convenciones:
+- **Python (PEP 8)**: módulos en `snake_case`, sin guiones (con un guion `import` no funciona) y sin repetir la capa que ya dice la carpeta: `views/contacto.py` con `class ContactoView`.
+- **Java y C#**: un archivo por clase pública, llamado exactamente igual que la clase: `ContactoView.java`.
+
+Se aplica en tres sitios: la regla en el prompt del tutor, el ejemplo del modo Editar (los modelos pequeños copian el ejemplo) y la ruta que deduce Grasp (`AgendaController` → `controllers/agenda.py`). Además, `naming_problem` avisa sin IA si un archivo nuevo no cumple la convención. Es un aviso, no un bloqueo: el proyecto puede tener ya otra convención.
 
 ---
 

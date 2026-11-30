@@ -323,7 +323,7 @@
     for (const change of proposal.changes) {
       const file = document.createElement("div"), counts = document.createElement("span");
       file.className = "file";
-      file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : "") + "  ";
+      file.textContent = change.path + (change.new_file ? "  (archivo nuevo)" : change.deleted ? "  (se borra)" : "") + "  ";
       counts.className = "counts";
       counts.innerHTML = '<span class="plus"></span> <span class="minus"></span>';
       counts.querySelector(".plus").textContent = "+" + change.added;

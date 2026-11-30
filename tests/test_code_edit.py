@@ -221,13 +221,13 @@ def test_deduce_la_ruta_por_la_frase_y_la_clase():
              "El controlador comunica el modelo y la vista.\n\n```python\nclass AgendaController:\n    pass\n```\n\n"
              "El archivo principal arranca la aplicación.\n\n```python\nAgendaController().ejecutar()\n```\n")
     edits = parse_edits(reply, None, FOLDERS)
-    assert [e.path for e in edits] == ["models/contacto.py", "controllers/agenda_controller.py", "main.py"]
+    assert [e.path for e in edits] == ["models/contacto.py", "controllers/agenda.py", "main.py"]
     assert all(e.guessed for e in edits)
 
 
 def test_la_clase_manda_sobre_las_palabras_de_la_frase():
     reply = "2. **Controlador (AgendaController.py)**:\n   Usa el modelo y la vista.\n\n```python\nclass AgendaController:\n    pass\n```\n"
-    assert [e.path for e in parse_edits(reply, None, FOLDERS)] == ["controllers/agenda_controller.py"]
+    assert [e.path for e in parse_edits(reply, None, FOLDERS)] == ["controllers/agenda.py"]
 
 
 def test_java_conserva_el_nombre_de_la_clase():
@@ -271,3 +271,48 @@ def test_ruta_en_la_explicacion_que_que_revisar_encima_del_codigo():
              "```python\nclass Biblioteca:\n    def prestar(self): ...\n```\n")
     assert [e.path for e in parse_edits(reply, known_paths=["models/biblioteca.py"])] == ["models/biblioteca.py"]
     assert parse_edits(reply) == []  # sin saber qué archivos existen, no se adivina
+
+
+def test_python_no_repite_la_capa_en_el_nombre():
+    reply = "La vista muestra los datos.\n\n```python\nclass ContactoView:\n    pass\n```\n"
+    assert [e.path for e in parse_edits(reply, None, FOLDERS)] == ["views/contacto.py"]
+
+
+@pytest.mark.parametrize("path, warns", [
+    ("views/contacto-view.py", True), ("views/ContactoView.py", True), ("views/contacto_view.py", True),
+    ("views/contacto.py", False), ("main.py", False), ("tests/test_contacto.py", False),
+    ("views/ContactoView.java", False), ("views/contacto_view.java", True), ("Assets/Scripts/Player.cs", False),
+])
+def test_nombres_segun_el_lenguaje(path, warns):
+    from grasp.models.code_edit import naming_problem
+    assert (naming_problem(path) is not None) == warns
+
+
+def test_borrar_un_archivo_que_sobra_y_deshacer(ws):
+    (ws.root / "viejo.py").write_text("x = 1\n", encoding="utf-8")
+    edits = parse_edits("- Sobra porque lo sustituye `cuenta.py`.\n\nborrar: viejo.py\n")
+    assert [(e.path, e.content) for e in edits] == [("viejo.py", None)]
+    changes, errors = plan_changes(ws, edits, seen=[])  # borrar no exige haberlo leído
+    assert errors == [] and "-x = 1" in changes[0].diff()
+    apply_changes(ws, changes)
+    assert not (ws.root / "viejo.py").exists()
+    undo_changes(ws, changes)
+    assert (ws.root / "viejo.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_no_borra_lo_que_no_existe(ws):
+    changes, errors = plan_changes(ws, [FileEdit("nada.py", None)])
+    assert changes == [] and "no existe" in errors[0]
+
+
+def test_sin_requisitos_el_modo_editar_pide_el_plan_primero(ws, tmp_path):
+    client = FakeClient("ok")
+    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
+    assert "aún no tiene REQUISITOS.md" in [m for m in client.received if m.role == "system"][-1].content
+
+    (ws.root / "REQUISITOS.md").write_text("# Agenda\nGuardar contactos.\n", encoding="utf-8")
+    "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
+    system = [m.content for m in client.received if m.role == "system"]
+    assert "aún no tiene" not in system[-1] and any("Guardar contactos." in s for s in system)

@@ -9,6 +9,7 @@ import difflib
 import re
 import textwrap
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from grasp.models import python_merge
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -31,7 +32,7 @@ class Contacto:
         self.nombre = nombre
 ```
 
-archivo: views/contacto_view.py
+archivo: views/contacto.py
 ```python
 class ContactoView:
     def mostrar(self, contacto):
@@ -44,6 +45,8 @@ para una clase, basta con la línea "class Nombre:" y los métodos que cambian. 
 - Otros lenguajes: el archivo entero, sin abreviar con "...".
 - Solo archivos del proyecto que te han compartido o que aparecen en el mapa, con su ruta exacta.
 - Cambia solo lo necesario; el resto del archivo queda igual.
+- Para BORRAR un archivo que sobra (duplicado, sustituido por otro o que ya no se usa): una línea \
+"borrar: ruta", sin bloque de código, y explica por qué. Renombrar = borrar el viejo y crear el nuevo.
 """
 
 # La ruta va en la línea anterior al bloque de código. Se aceptan las formas que usan los modelos:
@@ -54,6 +57,7 @@ EDIT_BLOCK = re.compile(
     rf"|[^\n]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"  # si hay varias, la última ruta entre comillas de la línea
     r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
     re.M | re.S | re.I)
+DELETE_LINE = re.compile(rf"^[ \t]*(?:[-*]\s*)?(?:\*\*)?(?:borrar|eliminar):\s*`?(?P<path>{PATH})`?", re.M | re.I)
 
 # Comentarios con los que los modelos se saltan código ("# ... resto igual"): aplicarlos borraría ese código
 OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|sin cambios|igual que antes|existing code)",
@@ -63,7 +67,7 @@ OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|
 @dataclass
 class FileEdit:
     path: str
-    content: str
+    content: str | None  # None = borrar el archivo
     guessed: bool = False  # el modelo no dijo la ruta: la dedujo Grasp
 
 
@@ -71,12 +75,12 @@ class FileEdit:
 class FileChange:
     path: str
     old: str | None   # None = el archivo no existía
-    new: str
+    new: str | None   # None = se borra
     merged: bool = False  # el modelo escribió solo una parte y Grasp la encajó en el archivo
 
     def diff(self) -> str:
         old_lines = (self.old or "").splitlines()
-        return "\n".join(difflib.unified_diff(old_lines, self.new.splitlines(), self.path, self.path, lineterm="", n=2))
+        return "\n".join(difflib.unified_diff(old_lines, (self.new or "").splitlines(), self.path, self.path, lineterm="", n=2))
 
     def line_counts(self) -> tuple[int, int]:
         """(líneas añadidas, líneas quitadas)."""
@@ -85,6 +89,8 @@ class FileChange:
 
     def summary(self) -> list[str]:
         """Qué funciones/clases/métodos se añaden, cambian o eliminan (calculado, no lo dice el modelo)."""
+        if self.new is None:
+            return ["Archivo borrado"]
         return python_merge.describe_changes(self.old, self.new) if self.path.endswith(".py") else []
 
 
@@ -122,6 +128,11 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
             edits.append(FileEdit(path, textwrap.dedent(block["code"])))
             taken.add(path)
             unnamed.remove(block)
+    for m in DELETE_LINE.finditer(reply):  # "borrar: ruta"
+        path = m["path"].removeprefix("./")
+        if path not in taken:
+            edits.append(FileEdit(path, None))
+            taken.add(path)
     if layer_folders:  # archivos nuevos: deducir la ruta por la capa y la clase
         for block in unnamed:
             suffix = LANG_SUFFIX.get(block["lang"].lower(), ".py")
@@ -147,12 +158,31 @@ def _guess_path(before: str, code: str, layer_folders: dict[str, str], suffix: s
                 for m in [re.search(rf"\b{word}\b", context.lower())] if m]
         folder = min(hits)[1] if hits and cls else None
 
-    if stem and suffix == ".py":  # estilo Python: ContactoView → contacto_view
-        stem = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", stem).lower()
+    if stem and suffix == ".py":  # estilo Python (PEP 8): ContactoView en views/ → views/contacto.py
+        stem = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", stem).lower().replace("-", "_")
+        if folder:  # la carpeta ya dice la capa: no se repite en el nombre
+            words = [w for w, f in layer_folders.items() if f == folder]
+            stem = next((s for w in words if (s := stem.removesuffix("_" + w)) != stem), stem)
     if folder and stem:
         return f"{folder}/{stem}{suffix}"
     if not cls and (stem == "main" or re.search(r"\b(principal|main|arranca|ejecuta)", context.lower())):
         return "main" + suffix if suffix == ".py" else None
+    return None
+
+
+def naming_problem(path: str) -> str | None:
+    """Aviso si el nombre de un archivo nuevo no sigue la convención de su lenguaje."""
+    p = PurePosixPath(path)
+    if p.suffix == ".py":
+        if not re.fullmatch(r"[a-z_][a-z0-9_]*", p.stem):
+            return (f"`{path}`: en Python los módulos van en minúsculas con guion bajo (snake_case), "
+                    "sin guiones ni mayúsculas; con un guion no se puede importar.")
+        layer = p.parent.name.lower()
+        if layer and any(p.stem.endswith("_" + w) for w in {layer, layer.removesuffix("s")}):
+            return f"`{path}`: sobra el final `_{layer.removesuffix('s')}`; la carpeta `{p.parent.name}/` ya indica la capa."
+    elif p.suffix in (".java", ".cs") and not re.fullmatch(r"[A-Z][A-Za-z0-9]*", p.stem):
+        lang = "Java" if p.suffix == ".java" else "C#"
+        return f"`{path}`: en {lang} el archivo se llama igual que su clase pública, en PascalCase."
     return None
 
 
@@ -175,12 +205,19 @@ def plan_changes(workspace: Workspace, edits: list[FileEdit],
                 errors.append(f"`{edit.path}` no existe, pero sí `{same[0]}`. Seguramente el modelo quería cambiar ese: "
                               "márcalo en la lista de archivos y pídelo de nuevo.")
                 continue
-            if old is not None and seen is not None and edit.path not in seen:
+            # borrar no exige haberlo leído: lo conoce por el mapa y la tarjeta enseña lo que se pierde
+            if old is not None and seen is not None and edit.path not in seen and edit.content is not None:
                 errors.append(f"El modelo propone cambiar `{edit.path}` sin haberlo leído. "
                               "Márcalo en la lista de archivos y pídelo de nuevo.")
                 continue
         except (WorkspaceError, UnicodeDecodeError) as e:
             errors.append(str(e) if isinstance(e, WorkspaceError) else f"`{edit.path}` no es un archivo de texto.")
+            continue
+        if edit.content is None:  # borrar: la tarjeta lo enseña entero en rojo antes de aprobar
+            if old is None:
+                errors.append(f"El modelo propone borrar `{edit.path}`, pero no existe.")
+            else:
+                planned[edit.path] = FileChange(edit.path, old, None)
             continue
         new = edit.content if edit.content.endswith("\n") else edit.content + "\n"
         merged = False
@@ -213,7 +250,10 @@ def apply_changes(workspace: Workspace, changes: list[FileChange]) -> None:
         if _read(workspace, change.path) != change.old:
             raise WorkspaceError(f"`{change.path}` ha cambiado desde la propuesta. Pide los cambios de nuevo.")
     for change in changes:
-        _write(workspace, change.path, change.new)
+        if change.new is None:
+            workspace.resolve(change.path).unlink()
+        else:
+            _write(workspace, change.path, change.new)
 
 
 def undo_changes(workspace: Workspace, changes: list[FileChange]) -> None:
