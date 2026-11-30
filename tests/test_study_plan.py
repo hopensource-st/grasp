@@ -1,6 +1,6 @@
 from grasp.controllers.chat_controller import ChatController
 from grasp.models.conversation_store import ConversationStore
-from grasp.models.study_plan import current_index, mark_done, parse_steps, step_note
+from grasp.models.study_plan import DESIGN_PHASE, REQUIREMENTS_PHASE, current_index, mark_done, parse_steps, phase_note
 
 PLAN = "# Agenda\n\n## Plan de implementación\n- [x] Clase Contacto\n- [ ] Guardar en SQLite\n* [ ] Vista de consola\n"
 
@@ -10,7 +10,7 @@ def test_lee_los_pasos_y_el_actual():
     assert [(s.text, s.done) for s in steps] == [("Clase Contacto", True), ("Guardar en SQLite", False),
                                                  ("Vista de consola", False)]
     assert current_index(steps) == 1
-    assert "PASO ACTUAL (2 de 3): Guardar en SQLite" in step_note(steps)
+    assert "PASO ACTUAL (2 de 3): Guardar en SQLite" in phase_note(PLAN)
 
 
 def test_marcar_solo_toca_esa_casilla():
@@ -18,7 +18,8 @@ def test_marcar_solo_toca_esa_casilla():
 
 
 def test_sin_plan_o_terminado():
-    assert step_note([]) is None
+    assert phase_note(None) == REQUIREMENTS_PHASE  # sin REQUISITOS.md
+    assert phase_note("# Agenda\n") == DESIGN_PHASE  # con requisitos pero sin pasos
     assert current_index(parse_steps("- [x] a\n- [X] b\n")) is None
 
 

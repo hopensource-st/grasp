@@ -42,11 +42,31 @@ Responde en español.
 
 REQUIREMENTS_FILE = "REQUISITOS.md"
 
-# Modo Editar sin REQUISITOS.md: el plan va antes que el código
-NO_REQUIREMENTS_NOTE = f"""\
-El proyecto aún no tiene {REQUIREMENTS_FILE}. Si se pide crear una aplicación o una funcionalidad nueva, \
-propón SOLO ese archivo, sin código, con estas secciones: Objetivo, Usuarios, Requisitos funcionales, \
-Requisitos no funcionales, Casos de uso, Fuera de alcance, Arquitectura (capas y clases), Stack tecnológico \
-(con el porqué de cada elección) y Plan de implementación: pasos pequeños en orden, cada uno en una línea \
-"- [ ] paso". Si solo se pide arreglar o cambiar algo concreto, ignora esta nota.
+# Modo Editar sin plan (no hay REQUISITOS.md o no tiene pasos): el plan va antes que el código.
+# Grasp además bloquea los archivos de código nuevos hasta que haya plan (chat_controller).
+NO_PLAN_EDIT_NOTE = f"""\
+IMPORTANTE: el proyecto aún no tiene plan. Si se pide crear algo nuevo, NO escribas código: \
+propón ÚNICAMENTE el archivo {REQUIREMENTS_FILE} completo (si ya existe, entero, con lo que falta añadido). \
+Grasp no creará archivos de código hasta que exista el plan. Formato exacto:
+
+archivo: {REQUIREMENTS_FILE}
+```markdown
+# Nombre de la aplicación
+## Objetivo
+## Usuarios
+## Requisitos funcionales
+## Requisitos no funcionales
+## Casos de uso
+## Fuera de alcance
+## Arquitectura
+(capas, clases y responsabilidad de cada una)
+## Stack tecnológico
+(cada elección con su porqué)
+## Plan de implementación
+- [ ] Primer paso pequeño
+- [ ] Segundo paso pequeño
+```
+
+Rellena cada sección para lo que ha pedido la persona. Si solo pide arreglar algo de un archivo que ya existe, \
+ignora esta nota.
 """

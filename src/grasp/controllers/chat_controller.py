@@ -4,16 +4,16 @@ from pathlib import PurePosixPath
 
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
-from grasp.models.code_edit import (EDIT_INSTRUCTIONS, FileChange, apply_changes, naming_problem, parse_edits,
-                                    plan_changes, undo_changes, write_file)
+from grasp.models.code_edit import (EDIT_INSTRUCTIONS, FileChange, FileEdit, apply_changes, naming_problem,
+                                    parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
-from grasp.models.study_plan import current_index, mark_done, parse_steps, step_note
-from grasp.models.tutor_prompt import NO_REQUIREMENTS_NOTE, REQUIREMENTS_FILE
+from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
+from grasp.models.tutor_prompt import NO_PLAN_EDIT_NOTE, REQUIREMENTS_FILE
 from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
 from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -215,17 +215,18 @@ class ChatController:
         if requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
             context.append(Message("system", f"Documento de requisitos y diseño acordado ({REQUIREMENTS_FILE}):\n\n"
                                              + requirements))
-            if note := step_note(parse_steps(requirements)):
-                context.append(Message("system", note))
+        has_plan = bool(parse_steps(requirements or ""))
         files = [] if review else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]  # en Revisar: el diff
         mode_instructions = None
         if edit:
             mode_instructions = EDIT_INSTRUCTIONS + self.profile.layout_rules
-            if requirements is None:
-                mode_instructions += "\n" + NO_REQUIREMENTS_NOTE
+            if not has_plan:
+                mode_instructions += "\n" + NO_PLAN_EDIT_NOTE
         elif review:
             mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
-        fixed = [Message("system", conversation.system_prompt), *context,
+        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños
+        phase = Message("system", phase_note(requirements)) if self.workspace and not (edit and not has_plan) else None
+        fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
 
@@ -262,6 +263,8 @@ class ChatController:
         if review:
             files_tokens = estimate_tokens(files_message.content)
             extra.append(files_message)
+        if phase:
+            extra.append(phase)
         if mode_instructions:  # al final: los modelos pequeños obedecen más a lo último que leen
             extra.append(Message("system", mode_instructions))
 
@@ -280,8 +283,20 @@ class ChatController:
         if edit:
             edits = parse_edits("".join(reply), files[0] if len(files) == 1 else None, self.profile.layer_folders,
                                 known_paths=self.workspace.list_files())
+            if requirements is None and all(e.path != REQUIREMENTS_FILE for e in edits) \
+                    and (doc := requirements_in_text("".join(reply))):  # el plan escrito en el chat: se propone igual
+                edits.append(FileEdit(REQUIREMENTS_FILE, doc, guessed=True))
             if edits:
-                changes, errors = plan_changes(self.workspace, edits, seen=files)
+                seen = files + ([REQUIREMENTS_FILE] if requirements is not None else [])  # va siempre en el contexto
+                changes, errors = plan_changes(self.workspace, edits, seen=seen)
+                if not has_plan:  # regla fija: sin plan no se crea código nuevo, lo diga o no el modelo
+                    blocked = [c for c in changes if c.old is None and c.path.endswith(self.profile.source_suffixes)]
+                    if blocked:
+                        changes = [c for c in changes if c not in blocked]
+                        errors.append("Antes de crear código nuevo hace falta el plan: " + REQUIREMENTS_FILE +
+                                      " con sus requisitos, el diseño y los pasos (- [ ] paso). Pide primero ese "
+                                      "documento; el código llegará paso a paso. No se ha creado: " +
+                                      ", ".join(f"`{c.path}`" for c in blocked) + ".")
                 warnings = [f"Ruta deducida por Grasp (el modelo no la indicó): `{e.path}`" for e in edits if e.guessed]
                 warnings += [w for c in changes if c.old is None and (w := self.profile.misplaced(c.path))]
                 warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]

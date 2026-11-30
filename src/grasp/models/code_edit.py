@@ -46,18 +46,25 @@ para una clase, basta con la línea "class Nombre:" y los métodos que cambian. 
 - Solo archivos del proyecto que te han compartido o que aparecen en el mapa, con su ruta exacta.
 - Cambia solo lo necesario; el resto del archivo queda igual.
 - Para BORRAR un archivo que sobra (duplicado, sustituido por otro o que ya no se usa): una línea \
-"borrar: ruta", sin bloque de código, y explica por qué. Renombrar = borrar el viejo y crear el nuevo.
+"borrar:" con la ruta, sin bloque de código, y explica por qué. Renombrar = borrar el viejo y crear el nuevo. Ejemplo:
+
+borrar: models/contacto_antiguo.py
 """
 
 # La ruta va en la línea anterior al bloque de código. Se aceptan las formas que usan los modelos:
 # "archivo: ruta", "### Archivo: ruta", "**ruta**", "ruta" sola, o una frase con `ruta` entre comillas invertidas
 PATH = r"[\w./-]+\.\w+"
 EDIT_BLOCK = re.compile(
-    rf"^(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
+    rf"^[ \t]*(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
     rf"|[^\n]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"  # si hay varias, la última ruta entre comillas de la línea
     r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
     re.M | re.S | re.I)
-DELETE_LINE = re.compile(rf"^[ \t]*(?:[-*]\s*)?(?:\*\*)?(?:borrar|eliminar):\s*`?(?P<path>{PATH})`?", re.M | re.I)
+DELETE_LINE = re.compile(  # "borrar: ruta", o "archivo: ruta" y debajo "borrar" (el modelo copió el ejemplo a medias)
+    rf"^[ \t]*(?:[-*]\s*)?(?:\*\*)?(?:(?:borrar|eliminar):\s*`?(?P<path>{PATH})`?"
+    rf"|archivo:\s*`?(?P<before>{PATH})`?[ \t]*\n[ \t]*(?:borrar|eliminar)\b)", re.M | re.I)
+# La ruta en la primera línea DENTRO del bloque, como comentario: "# archivo: views/contacto.py"
+INNER_PATH = re.compile(rf"\A[ \t]*(?:#|//|<!--)[ \t]*(?:(?:archivo|file|ruta):?[ \t]*)?`?(?P<path>{PATH})`?"
+                        r"[ \t]*(?:-->)?[ \t]*\n", re.I)
 
 # Comentarios con los que los modelos se saltan código ("# ... resto igual"): aplicarlos borraría ese código
 OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|sin cambios|igual que antes|existing code)",
@@ -99,12 +106,15 @@ LANG_SUFFIX = {"python": ".py", "py": ".py", "java": ".java", "csharp": ".cs", "
 
 
 def _path_nearby(before: str, known_paths: list[str]) -> str | None:
-    """Ruta de un archivo del proyecto mencionada en las 6 líneas anteriores al bloque
-    (p. ej. "- Qué: `models/x.py`" o "1. **archivo: models/x.py**"). Gana la más cercana al código.
-    Solo se aceptan rutas que existen, así que no hace falta que vayan entre comillas."""
+    """Ruta mencionada en las 6 líneas anteriores al bloque (p. ej. "- Qué: `models/x.py`",
+    "1. **archivo: views/x.py**" o "Lo creamos en `views/x.py`."). Gana la más cercana al código.
+    Vale una ruta que existe, o una nueva si va entre comillas invertidas o detrás de "archivo:"."""
     lines = [line for line in before.splitlines() if line.strip()][-6:]
-    candidates = [p for line in reversed(lines) for p in reversed(re.findall(PATH, line))]
-    return next((p for p in candidates if p in known_paths), None)
+    for line in reversed(lines):
+        for p in reversed(re.findall(PATH, line)):
+            if p in known_paths or f"`{p}`" in line or re.search(rf"archivo:\W*{re.escape(p)}", line, re.I):
+                return p.removeprefix("./")
+    return None
 
 
 def parse_edits(reply: str, only_shared_file: str | None = None,
@@ -116,20 +126,30 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
     layer_folders: palabra de capa → carpeta (p. ej. "vista" → "views"). Para bloques sin ruta cuya frase
     anterior nombra una capa, se deduce la ruta con el nombre de la clase. Se marcan como `guessed`."""
     named = list(EDIT_BLOCK.finditer(reply))
-    edits = [FileEdit((m["path"] or m["quoted"]).strip().removeprefix("./"), textwrap.dedent(m["code"]))
-             for m in named]
+    edits = []
+    for m in named:
+        code = textwrap.dedent(m["code"])
+        inner = INNER_PATH.match(code)  # la ruta dentro del bloque manda sobre la de fuera
+        edits.append(FileEdit(inner["path"].removeprefix("./"), code[inner.end():]) if inner else
+                     FileEdit((m["path"] or m["quoted"]).strip().removeprefix("./"), code))
     unnamed = [b for b in CODE_BLOCK.finditer(reply) if not any(m.start() <= b.start() < m.end() for m in named)]
-    if not edits and only_shared_file and len(unnamed) == 1:
-        return [FileEdit(only_shared_file, textwrap.dedent(unnamed[0]["code"]))]
+    for block in list(unnamed):  # y sobre cualquier deducción
+        code = textwrap.dedent(block["code"])
+        if inner := INNER_PATH.match(code):
+            edits.append(FileEdit(inner["path"].removeprefix("./"), code[inner.end():]))
+            unnamed.remove(block)
     taken = {e.path for e in edits}
-    for block in list(unnamed):  # ruta de un archivo existente mencionada poco antes del bloque
+    for block in list(unnamed):  # ruta mencionada poco antes del bloque
         path = _path_nearby(reply[:block.start()], list(known_paths))
         if path and path not in taken:
             edits.append(FileEdit(path, textwrap.dedent(block["code"])))
             taken.add(path)
             unnamed.remove(block)
+    # último recurso, DESPUÉS de buscar rutas: si no, una Vista nueva acababa dentro del Modelo compartido
+    if not edits and only_shared_file and len(unnamed) == 1:
+        return [FileEdit(only_shared_file, textwrap.dedent(unnamed[0]["code"]), guessed=True)]
     for m in DELETE_LINE.finditer(reply):  # "borrar: ruta"
-        path = m["path"].removeprefix("./")
+        path = (m["path"] or m["before"]).removeprefix("./")
         if path not in taken:
             edits.append(FileEdit(path, None))
             taken.add(path)
@@ -141,6 +161,19 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
                 edits.append(FileEdit(path, textwrap.dedent(block["code"]), guessed=True))
                 taken.add(path)
     return edits
+
+
+REQUIREMENT_SECTIONS = ("objetivo", "usuarios", "requisitos funcionales", "requisitos no funcionales",
+                        "casos de uso", "fuera de alcance")
+
+
+def requirements_in_text(reply: str) -> str | None:
+    """Si el modelo escribió el documento de requisitos en el chat en vez de como archivo, ese texto
+    (sin los bloques de código, salvo diagramas Mermaid). None si no parece un documento de requisitos."""
+    if sum(s in reply.lower() for s in REQUIREMENT_SECTIONS) < 3:
+        return None
+    text = CODE_BLOCK.sub(lambda b: b[0] if b["lang"].lower() == "mermaid" else "", reply).strip()
+    return (text if text.startswith("# ") else "# Requisitos\n\n" + text) + "\n"
 
 
 def _guess_path(before: str, code: str, layer_folders: dict[str, str], suffix: str) -> str | None:

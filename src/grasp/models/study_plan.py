@@ -32,11 +32,28 @@ def mark_done(document: str, index: int) -> str:
     return document[:m.start("mark")] + "x" + document[m.end("mark"):]
 
 
-def step_note(steps: list[Step]) -> str | None:
-    """Mensaje para el modelo: en qué paso estáis. None si no hay plan."""
-    i = current_index(steps)
+REQUIREMENTS_PHASE = """\
+FASE ACTUAL: REQUISITOS. El proyecto aún no tiene REQUISITOS.md. Si la persona quiere construir algo nuevo, \
+NO escribas código: ayúdale a definir los requisitos (objetivo, usuarios, funcionales, no funcionales, \
+casos de uso, fuera de alcance) preguntando lo que falte, de 1 en 1. Si pregunta por código que ya existe, \
+ayúdale con normalidad."""
+
+DESIGN_PHASE = """\
+FASE ACTUAL: DISEÑO. REQUISITOS.md tiene los requisitos, pero todavía no el plan. NO escribas código \
+(ni clases ni ejemplos largos): el código llega después, paso a paso. Toca:
+1. Arquitectura: capas, clases y la responsabilidad de cada una (puedes usar un diagrama Mermaid).
+2. Stack tecnológico: cada elección con su porqué y una alternativa.
+3. Plan de implementación: pasos pequeños en orden, cada uno en una línea "- [ ] paso"."""
+
+
+def phase_note(requirements: str | None) -> str:
+    """Mensaje para el modelo: en qué fase o paso estáis. requirements=None: no hay REQUISITOS.md."""
+    if requirements is None:
+        return REQUIREMENTS_PHASE
+    steps = parse_steps(requirements)
     if not steps:
-        return None
+        return DESIGN_PHASE
+    i = current_index(steps)
     if i is None:
         return "Todos los pasos del plan están hechos. Ayuda a revisar el conjunto o a añadir pasos nuevos al plan."
     done = [s.text for s in steps if s.done]

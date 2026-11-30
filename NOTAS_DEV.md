@@ -389,6 +389,51 @@ Dónde aparecen:
 
 ---
 
+## Banco de pruebas con el modelo real (`evals/evaluar.py`)
+
+Los tests (`pytest`) comprueban el código de Grasp con un modelo **falso** que responde lo que le digamos. No dicen nada de lo importante: si el modelo **de verdad** obedece. Para eso está el banco:
+
+```powershell
+.venv\Scripts\python evals\evaluar.py                                   # modelo ligero, 1 vez cada caso
+.venv\Scripts\python evals\evaluar.py --modelo qwen2.5-coder:14b --veces 3
+.venv\Scripts\python evals\evaluar.py --solo revisar_da_pista
+```
+
+Siete casos, cada uno con una pregunta fija, un proyecto de prueba (en una carpeta temporal) y varias comprobaciones **con reglas fijas, sin otra IA que juzgue**, para que el resultado sea comparable entre versiones:
+
+| Caso | Qué mide |
+|------|----------|
+| `plan_antes_que_codigo` | Pedir algo nuevo: empieza por requisitos y preguntas, sin código |
+| `editar_sin_requisitos` | Modo Editar sin plan: propone `REQUISITOS.md` y ningún código |
+| `diseno_con_plan_de_pasos` | Con requisitos: arquitectura, stack justificado y pasos `- [ ]` |
+| `no_se_adelanta` | En el paso 1 no habla del paso 3 ni da la solución entera |
+| `revisar_da_pista` | Ante una inyección SQL: la explica, habla de parámetros, no reescribe el código |
+| `nombres_de_archivo` | La vista nueva va a `views/contacto.py` |
+| `borrar_lo_que_sobra` | Propone borrar el duplicado y no toca el bueno |
+
+Las respuestas completas se guardan en `evals/resultados/` (no se suben a Git). Hay que leerlas: una regla fija no lo ve todo. Los modelos no responden siempre igual, así que con `--veces 3` se ve si un fallo es constante o casual.
+
+**Lo que encontró la primera vez** (y se arregló):
+
+| Hallazgo | Arreglo |
+|----------|---------|
+| En Editar sin plan, el 7B escribía los requisitos en el chat y después todo el código | (1) Regla fija: sin plan, Grasp **no crea archivos de código nuevos**, diga lo que diga el modelo (arreglar archivos que ya existen sí se puede). (2) Si el modelo escribe los requisitos en el chat, Grasp los propone como `REQUISITOS.md` («ruta deducida»). (3) Nota con un ejemplo exacto del formato |
+| Al pedir el diseño, se lanzaba a escribir código | Nota de **fase** calculada sin IA, colocada casi al final: sin `REQUISITOS.md` → fase de requisitos; con requisitos pero sin pasos → fase de diseño («NO escribas código»); con pasos → paso N |
+| Grasp metía una Vista nueva dentro de `models/contacto.py` | El recurso «un archivo marcado y un bloque = ese archivo» se aplicaba **antes** de buscar la ruta que sí había dicho el modelo. Ahora va el último, y se reconocen más formas de decir la ruta: dentro del bloque (`# archivo: views/x.py`), con un espacio delante, en una lista numerada o en una frase con `` `views/x.py` `` |
+| El modelo copiaba `borrar: ruta` literalmente | El ejemplo lleva una ruta real, y se entiende `archivo: x` seguido de `borrar` |
+| En Revisar decía «está bien» con un fallo de seguridad delante | Instrucción explícita: con avisos automáticos, nunca decir que está bien. Los avisos salen siempre, lo diga o no el modelo |
+
+**Resultados** (2026-11-30, RTX 4070):
+
+| Modelo | Antes de los arreglos | Después |
+|--------|----------------------|---------|
+| `qwen2.5-coder:7b` (Ligero) | 12/19 (63 %) | 50/57 (87 %), 3 veces por caso |
+| `qwen2.5-coder:14b` (Potente) | — | 38/38 (100 %) y 35/38 (92 %), 2 veces por caso |
+
+Los fallos que quedan en el 7B son del modelo, no de Grasp: a veces no justifica el stack, responde sin proponer el archivo o da un ejemplo algo largo. Con el Potente casi desaparecen.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.

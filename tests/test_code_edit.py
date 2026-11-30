@@ -25,6 +25,9 @@ from cuenta import Cuenta
 """
 
 
+PLAN = "# Banco\n- [ ] Mejorar Cuenta\n"
+
+
 @pytest.fixture
 def ws(tmp_path):
     (tmp_path / "cuenta.py").write_text(CUENTA, encoding="utf-8")
@@ -113,6 +116,7 @@ class FakeClient:
 
 
 def test_flujo_completo_en_el_controlador(ws, tmp_path):
+    (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")  # crea test_cuenta.py: hace falta plan
     client = FakeClient(REPLY)
     controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     controller.open_workspace(str(ws.root))
@@ -168,8 +172,9 @@ def test_un_solo_archivo_compartido_y_un_solo_bloque():
     reply = "**Afecta a:**\n- `models/cuenta.py`\n\n**Contenido completo:**\n```py\nclass Cuenta: ...\n```\n"
     assert [e.path for e in parse_edits(reply, "models/cuenta.py")] == ["models/cuenta.py"]
     dos_bloques = reply + "\nEjemplo:\n```py\nCuenta()\n```\n"
-    assert parse_edits(dos_bloques, "models/cuenta.py") == []  # ambiguo: no se adivina
-    assert parse_edits(reply) == []  # sin archivo compartido tampoco
+    edits = parse_edits(dos_bloques, "models/cuenta.py")  # el bloque bajo la ruta, no el ejemplo de después
+    assert [(e.path, e.content) for e in edits] == [("models/cuenta.py", "class Cuenta: ...\n")]
+    assert [e.path for e in parse_edits(reply)] == ["models/cuenta.py"]  # sin compartir: la ruta entre comillas
 
 
 def test_bloque_sangrado_dentro_de_una_lista():
@@ -189,6 +194,7 @@ def test_aviso_si_un_archivo_nuevo_no_esta_en_la_carpeta_de_su_capa(path, warns)
 
 
 def test_la_propuesta_avisa_pero_se_puede_aplicar(ws, tmp_path):
+    (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")
     reply = "archivo: doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n"
     controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     controller.open_workspace(str(ws.root))
@@ -270,7 +276,8 @@ def test_ruta_en_la_explicacion_que_que_revisar_encima_del_codigo():
     reply = ("- Qué: `models/biblioteca.py`, método `prestar`.\n- Por qué: validar.\n- Qué revisar: lanza ValueError.\n\n"
              "```python\nclass Biblioteca:\n    def prestar(self): ...\n```\n")
     assert [e.path for e in parse_edits(reply, known_paths=["models/biblioteca.py"])] == ["models/biblioteca.py"]
-    assert parse_edits(reply) == []  # sin saber qué archivos existen, no se adivina
+    assert [e.path for e in parse_edits(reply)] == ["models/biblioteca.py"]  # entre comillas: vale aunque sea nuevo
+    assert parse_edits(reply.replace("`models/biblioteca.py`", "models/biblioteca.py")) == []  # suelta y nueva: no
 
 
 def test_python_no_repite_la_capa_en_el_nombre():
@@ -310,9 +317,71 @@ def test_sin_requisitos_el_modo_editar_pide_el_plan_primero(ws, tmp_path):
     controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     controller.open_workspace(str(ws.root))
     "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
-    assert "aún no tiene REQUISITOS.md" in [m for m in client.received if m.role == "system"][-1].content
+    assert "aún no tiene plan" in [m for m in client.received if m.role == "system"][-1].content
 
-    (ws.root / "REQUISITOS.md").write_text("# Agenda\nGuardar contactos.\n", encoding="utf-8")
+    (ws.root / "REQUISITOS.md").write_text("# Agenda\nGuardar contactos.\n- [ ] Clase Contacto\n", encoding="utf-8")
     "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
     system = [m.content for m in client.received if m.role == "system"]
-    assert "aún no tiene" not in system[-1] and any("Guardar contactos." in s for s in system)
+    assert "aún no tiene plan" not in system[-1] and any("Guardar contactos." in s for s in system)
+
+
+def test_sin_plan_no_se_crea_codigo_nuevo_pero_si_el_plan(ws, tmp_path):
+    reply = ("archivo: REQUISITOS.md\n```markdown\n# Agenda\n- [ ] Clase Contacto\n```\n\n"
+             "archivo: models/contacto.py\n```python\nclass Contacto:\n    pass\n```\n")
+    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Crea una agenda", edit=True))
+    proposal = controller.get_proposal(conv.id)
+    assert [c["path"] for c in proposal["changes"]] == ["REQUISITOS.md"]
+    assert "models/contacto.py" in proposal["errors"][0]
+
+
+def test_arreglar_un_archivo_existente_no_necesita_plan(ws, tmp_path):
+    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    assert "cuenta.py" in [c["path"] for c in controller.get_proposal(conv.id)["changes"]]
+
+
+def test_ruta_dentro_del_bloque_manda_sobre_el_archivo_compartido():
+    reply = "Crea la vista en `views/contacto.py`:\n\n```python\n# archivo: views/contacto.py\nclass ContactoView:\n    pass\n```\n"
+    edits = parse_edits(reply, "models/contacto.py", known_paths=["models/contacto.py"])
+    assert [(e.path, e.content) for e in edits] == [("views/contacto.py", "class ContactoView:\n    pass\n")]
+
+
+def test_borrar_con_la_ruta_en_la_linea_anterior():
+    assert [(e.path, e.content) for e in parse_edits("archivo: models/viejo.py\nborrar: ruta\n")] == [("models/viejo.py", None)]
+
+
+def test_requisitos_escritos_en_el_chat_se_proponen_como_archivo(ws, tmp_path):
+    reply = ("**Objetivo:** guardar contactos.\n**Usuarios:** una persona.\n**Requisitos funcionales:** añadir.\n"
+             "**Casos de uso:** añadir contacto.\n\n```python\nclass Contacto: ...\n```\n")
+    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.open_workspace(str(ws.root))
+    conv = controller.create()
+    "".join(controller.send(conv.id, "Crea una agenda", edit=True))
+    proposal = controller.get_proposal(conv.id)
+    assert [c["path"] for c in proposal["changes"]] == ["REQUISITOS.md"]
+    assert "class Contacto" not in proposal["changes"][0]["diff"]  # el código no va al documento
+    assert any("Ruta deducida" in w for w in proposal["warnings"])
+
+
+def test_ruta_con_espacio_delante():
+    reply = " archivo: views/contacto.py\n```python\nclass ContactoView:\n    pass\n```\n"
+    assert [e.path for e in parse_edits(reply, "models/contacto.py")] == ["views/contacto.py"]
+
+
+def test_el_archivo_compartido_deducido_se_marca():
+    assert parse_edits("Así:\n```py\nx = 1\n```\n", "models/cuenta.py")[0].guessed
+
+
+@pytest.mark.parametrize("before", [
+    "Vamos a crear esta clase en el archivo `views/contacto.py`.\n\n¿Qué opinas de este código?\n\n",
+    "1. **archivo: views/contacto.py**\n",
+])
+def test_ruta_nueva_cerca_del_bloque_gana_al_archivo_compartido(before):
+    reply = before + "```python\nclass ContactoView:\n    pass\n```\n"
+    edits = parse_edits(reply, "models/contacto.py", known_paths=["models/contacto.py"])
+    assert [e.path for e in edits] == ["views/contacto.py"]

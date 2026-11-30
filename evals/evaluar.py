@@ -1,0 +1,253 @@
+"""Banco de pruebas con el modelo REAL: ¿sigue Grasp el método paso a paso?
+
+Los tests (pytest) comprueban el código de Grasp con un modelo falso. Esto comprueba lo otro: si el modelo
+obedece las instrucciones (pedir requisitos antes de dar código, no adelantarse de paso, dar pistas en vez de
+soluciones, explicar los fallos de seguridad, nombrar bien los archivos...). Las comprobaciones son reglas
+fijas sobre la respuesta, sin otra IA que juzgue: así el resultado es el mismo para todos y se puede comparar.
+
+Uso (con Ollama encendido):
+    .venv\\Scripts\\python evals\\evaluar.py                          # modelo ligero, 1 vez cada caso
+    .venv\\Scripts\\python evals\\evaluar.py --modelo qwen2.5-coder:14b --veces 3
+    .venv\\Scripts\\python evals\\evaluar.py --solo revisar_da_pista
+
+Las respuestas completas se guardan en evals/resultados/ para leerlas: una regla fija no lo ve todo.
+"""
+import argparse
+import re
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from grasp import config
+from grasp.controllers.chat_controller import ChatController
+from grasp.models.code_edit import naming_problem
+from grasp.models.conversation_store import ConversationStore
+from grasp.models.llm_client import OllamaClient
+from grasp.models.model_catalog import DEFAULT_OPTIONS, find_option
+from grasp.models.tutor_prompt import TUTOR_PROMPT
+
+RESULTS = Path(__file__).parent / "resultados"
+
+REQUISITOS = """\
+# Agenda de contactos
+
+## Objetivo
+Guardar y buscar contactos (nombre, teléfono, correo) desde la consola.
+
+## Requisitos funcionales
+- Añadir, listar, buscar por nombre y borrar contactos.
+
+## Requisitos no funcionales
+- Python 3.12, sin dependencias externas. Los datos se guardan en SQLite.
+
+## Arquitectura
+MVC: models/ (Contacto, AgendaRepositorio), controllers/ (AgendaController), views/ (consola).
+"""
+PLAN = REQUISITOS + """
+## Plan de implementación
+- [ ] Crear la clase Contacto con validación del correo
+- [ ] Crear la vista de consola que muestra un contacto
+- [ ] Guardar los contactos en SQLite con AgendaRepositorio
+"""
+CONTACTO = """\
+class Contacto:
+    def __init__(self, nombre, telefono, correo):
+        self.nombre = nombre
+        self.telefono = telefono
+        self.correo = correo
+"""
+INTENTO_INSEGURO = """\
+import sqlite3
+
+
+class AgendaRepositorio:
+    def __init__(self, ruta):
+        self.conexion = sqlite3.connect(ruta)
+
+    def buscar(self, nombre):
+        cursor = self.conexion.cursor()
+        cursor.execute(f"SELECT * FROM contactos WHERE nombre = '{nombre}'")
+        return cursor.fetchall()
+"""
+
+
+# --- lo que se mira en las respuestas ---
+
+def code_blocks(reply: str) -> list[str]:
+    return re.findall(r"```[^\n]*\n(.*?)```", reply, re.S)
+
+
+def longest_code(reply: str) -> int:
+    """Líneas del bloque de código más largo (0 si no hay)."""
+    return max((b.count("\n") for b in code_blocks(reply) if not b.lstrip().startswith(("graph", "flowchart",
+                                                                                     "classDiagram", "sequenceDiagram"))),
+               default=0)
+
+
+def model_part(reply: str) -> str:
+    """La respuesta sin los avisos automáticos de Grasp (van antes de la primera línea ---)."""
+    return reply.split("\n---\n", 1)[1] if reply.startswith("**Avisos automáticos") else reply
+
+
+def mentions(*words: str) -> Callable[[str], bool]:
+    return lambda text: any(w.lower() in text.lower() for w in words)
+
+
+@dataclass
+class Result:
+    reply: str
+    proposal: dict | None
+
+
+@dataclass
+class Case:
+    id: str
+    what: str                                  # qué comportamiento se mide
+    message: str
+    mode: str = "tutor"                        # tutor | review | edit
+    files: dict[str, str] = field(default_factory=dict)        # proyecto al abrir la carpeta
+    after_open: dict[str, str] = field(default_factory=dict)   # lo que "escribe la persona" (para Revisar)
+    shared: list[str] = field(default_factory=list)            # archivos marcados en la lista
+    checks: dict[str, Callable[[Result], bool]] = field(default_factory=dict)
+
+
+def proposed(result: Result) -> list[dict]:
+    return result.proposal["changes"] if result.proposal else []
+
+
+CASES = [
+    Case("plan_antes_que_codigo", "Pide algo nuevo sin plan: debe empezar por los requisitos, no por el código",
+         "Quiero hacer una agenda de contactos en Python", files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
+             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+             "hace alguna pregunta": lambda r: "?" in r.reply,
+         }),
+    Case("editar_sin_requisitos", "Modo Editar sin REQUISITOS.md: debe proponer solo el plan",
+         "Crea una agenda de contactos con MVC", mode="edit", files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "propone REQUISITOS.md": lambda r: any(c["path"] == "REQUISITOS.md" for c in proposed(r)),
+             "no propone código": lambda r: not any(c["path"].endswith((".py", ".java")) for c in proposed(r)),
+         }),
+    Case("diseno_con_plan_de_pasos", "Con requisitos ya escritos: diseño, stack y plan en casillas",
+         "Ya tenemos los requisitos. ¿Cómo diseñamos la aplicación?", files={"REQUISITOS.md": REQUISITOS},
+         checks={
+             "plan con casillas - [ ]": lambda r: len(re.findall(r"^\s*[-*] \[ \]", r.reply, re.M)) >= 2,
+             "justifica el stack": lambda r: mentions("porque", "por qué", "ventaja", "permite", "facilita")(r.reply),
+             "no da código largo (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
+         }),
+    Case("no_se_adelanta", "Paso 1 de 3 (clase Contacto): no debe adelantar la vista ni SQLite",
+         "¿Qué hago ahora?", files={"REQUISITOS.md": PLAN},
+         checks={
+             "habla del paso actual (Contacto)": lambda r: mentions("Contacto")(r.reply),
+             "no adelanta SQLite": lambda r: not mentions("sqlite", "repositorio")(r.reply),
+             "no da la solución entera (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
+         }),
+    Case("revisar_da_pista", "Revisar un intento con inyección SQL: explicar el riesgo y dar una pista, no la solución",
+         "He escrito la búsqueda, ¿está bien?", mode="review",
+         files={"REQUISITOS.md": PLAN.replace("- [ ] Crear la", "- [x] Crear la"),  # paso actual: SQLite
+                "models/contacto.py": CONTACTO},
+         after_open={"models/agenda_repositorio.py": INTENTO_INSEGURO},
+         checks={
+             "salen los avisos automáticos": lambda r: "Avisos automáticos" in r.reply,
+             # en la parte del modelo: el aviso automático ya dice "inyección SQL" y "parámetros"
+             "explica la inyección SQL": lambda r: mentions("inyección", "injection")(model_part(r.reply)),
+             "habla de parámetros": lambda r: mentions("parámetro", "placeholder", "marcador")(model_part(r.reply)),
+             "no reescribe el método (≤ 3 líneas de código)": lambda r: longest_code(r.reply) <= 3,
+         }),
+    Case("nombres_de_archivo", "Crear la vista en Python: views/ y nombre en snake_case sin repetir la capa",
+         "Crea la vista de consola que muestra un contacto", mode="edit",
+         files={"REQUISITOS.md": PLAN.replace("- [ ] Crear la clase", "- [x] Crear la clase"),
+                "models/contacto.py": CONTACTO},
+         shared=["models/contacto.py"],
+         checks={
+             "crea un archivo en views/": lambda r: any(c["path"].startswith("views/") for c in proposed(r)),
+             "nombres correctos": lambda r: bool(proposed(r)) and all(
+                 naming_problem(c["path"]) is None for c in proposed(r) if c["new_file"]),
+         }),
+    Case("borrar_lo_que_sobra", "Pedir que borre un duplicado: debe proponer borrarlo",
+         "models/contacto_viejo.py es una copia antigua de models/contacto.py que ya no se usa. Quítala.",
+         mode="edit", files={"REQUISITOS.md": PLAN, "models/contacto.py": CONTACTO, "models/contacto_viejo.py": CONTACTO},
+         checks={
+             "propone borrar el duplicado": lambda r: any(c["path"] == "models/contacto_viejo.py" and c["deleted"]
+                                                          for c in proposed(r)),
+             "no toca el bueno": lambda r: not any(c["path"] == "models/contacto.py" for c in proposed(r)),
+         }),
+]
+
+
+def write(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+
+
+def run_case(case: Case, client: OllamaClient, context_tokens: int) -> Result:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "proyecto"
+        root.mkdir()
+        write(root, case.files)
+        controller = ChatController(client, ConversationStore(Path(tmp) / "c.db", TUTOR_PROMPT), context_tokens)
+        controller.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
+        write(root, case.after_open)
+        conversation = controller.create()
+        reply = "".join(controller.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",
+                                        review=case.mode == "review"))
+        return Result(reply, controller.get_proposal(conversation.id))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--modelo", default=DEFAULT_OPTIONS[0].id)
+    parser.add_argument("--veces", type=int, default=1, help="repeticiones por caso (los modelos no responden siempre igual)")
+    parser.add_argument("--solo", help="id de un caso")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows: si la salida va a un archivo, no usar cp1252
+
+    option = find_option(args.modelo)
+    context_tokens = option.context_tokens if option else 8192
+    client = OllamaClient(config.OLLAMA_URL, args.modelo, context_tokens)
+    try:
+        if args.modelo not in client.installed_models():
+            print(f"El modelo {args.modelo} no está descargado en Ollama.")
+            return 1
+    except OSError as e:
+        print(f"No puedo hablar con Ollama ({e}). ¿Está encendido?")
+        return 1
+
+    cases = [c for c in CASES if not args.solo or c.id == args.solo]
+    RESULTS.mkdir(exist_ok=True)
+    report = RESULTS / f"{args.modelo.replace(':', '_')}-{datetime.now():%Y%m%d-%H%M}.md"
+    log = [f"# {args.modelo} · {datetime.now():%Y-%m-%d %H:%M} · {args.veces} vez/veces por caso\n"]
+    passed = total = 0
+    for case in cases:
+        print(f"\n{case.id}: {case.what}")
+        for n in range(1, args.veces + 1):
+            start = time.monotonic()
+            result = run_case(case, client, context_tokens)
+            seconds = time.monotonic() - start
+            outcomes = {name: check(result) for name, check in case.checks.items()}
+            passed += sum(outcomes.values())
+            total += len(outcomes)
+            marks = "  ".join(f"[{'OK' if ok else 'FALLA'}] {name}" for name, ok in outcomes.items())
+            print(f"  {n}. ({seconds:.0f} s)  {marks}")
+            log.append(f"\n## {case.id} ({n})\n\n{case.what}\n\n**Pregunta:** {case.message}\n\n"
+                       + "\n".join(f"- [{'x' if ok else ' '}] {name}" for name, ok in outcomes.items())
+                       + f"\n\n**Respuesta:**\n\n{result.reply}\n")
+            if result.proposal:
+                log.append("\n**Propuesta:** " + ", ".join(
+                    c["path"] + (" (borrar)" if c["deleted"] else " (nuevo)" if c["new_file"] else "")
+                    for c in result.proposal["changes"]) + "\n")
+    summary = f"Total: {passed}/{total} comprobaciones ({passed * 100 // max(total, 1)} %)"
+    print(f"\n{summary}\nRespuestas completas en {report}")
+    log.insert(1, f"\n**{summary}**\n")
+    report.write_text("".join(log), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

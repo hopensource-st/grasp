@@ -5,3 +5,6 @@ __pycache__/
 build/
 dist/
 *.spec
+
+# respuestas del banco de pruebas (evals/evaluar.py): se regeneran
+evals/resultados/

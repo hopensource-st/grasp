@@ -15,6 +15,7 @@ Actúa como un profesor que corrige:
 o claves en el código, SQL montado con texto), después diseño (capas, responsabilidades) y nombres. \
 Cita archivo y línea y nombra el concepto.
 3. Una pista o una pregunta que la lleve a arreglarlo. NO escribas el código corregido.
+Si Grasp ha encontrado avisos automáticos, NUNCA digas que el código está bien: empieza por ellos.
 Si no hay nada importante que corregir, dilo y dile que pulse «Paso hecho».
 """
 
