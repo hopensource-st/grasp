@@ -253,7 +253,7 @@ def apply_changes(workspace: Workspace, changes: list[FileChange]) -> None:
         if change.new is None:
             workspace.resolve(change.path).unlink()
         else:
-            _write(workspace, change.path, change.new)
+            write_file(workspace, change.path, change.new)
 
 
 def undo_changes(workspace: Workspace, changes: list[FileChange]) -> None:
@@ -266,10 +266,10 @@ def undo_changes(workspace: Workspace, changes: list[FileChange]) -> None:
         if change.old is None:
             workspace.resolve(change.path).unlink(missing_ok=True)
         else:
-            _write(workspace, change.path, change.old)
+            write_file(workspace, change.path, change.old)
 
 
-def _write(workspace: Workspace, rel: str, text: str) -> None:
+def write_file(workspace: Workspace, rel: str, text: str) -> None:
     """Escribe respetando los saltos de línea que ya usaba el archivo (Windows CRLF o Unix LF)."""
     path = workspace.resolve(rel)
     crlf = path.is_file() and b"\r\n" in path.read_bytes()

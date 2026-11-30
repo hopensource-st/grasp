@@ -47,6 +47,12 @@
   .map-actions button { flex: 1; padding: 6px 8px; font-size: 13px; }
   #mapStatus, #profileName { margin: 0; font-size: 12px; color: var(--muted); }
 
+  /* plan de implementación: en qué paso estás */
+  #steps { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #steps progress { width: 90px; flex: none; }
+  #stepText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #stepDone { padding: 4px 12px; flex: none; }
+
   /* elección del modelo: ventana superpuesta */
   #modelInfo { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
   button.link { background: none; padding: 0; color: var(--accent); font: 600 12px system-ui; text-decoration: underline; }
@@ -158,11 +164,17 @@
     <div class="brand"><img src="/static/logo.png" alt=""><h1>Grasp</h1></div>
     <button class="ghost danger" id="clear" title="El tutor olvida lo hablado; la conversación sigue en la lista" hidden>Vaciar conversación</button>
   </header>
+  <div id="steps" hidden>
+    <progress id="stepsBar"></progress>
+    <span id="stepText"></span>
+    <button class="ghost" id="stepDone" title="Marca el paso como hecho en REQUISITOS.md y empieza el siguiente">Paso hecho</button>
+  </div>
   <div id="log"></div>
   <div id="context" hidden></div>
   <form id="form">
-    <select id="mode" aria-label="Modo" title="Tutor: explica y guía. Editar: propone cambios en tu código, que tú apruebas">
+    <select id="mode" aria-label="Modo" title="Tutor: explica y guía. Revisar: corrige el código que has escrito tú desde que empezó el paso. Editar: propone cambios en tu código, que tú apruebas">
       <option value="tutor">Tutor</option>
+      <option value="review">Revisar mi intento</option>
       <option value="edit">Editar</option>
     </select>
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
@@ -485,6 +497,26 @@
     $("mapStatus").textContent = MAP_STATUS[ws.map] || "";
     for (const f of [...selected]) if (!projectFiles.includes(f)) selected.delete(f);
     renderFiles();
+    showPlan(open ? ws.plan : null);
+  }
+
+  // Barra del plan: sale de las casillas "- [ ] paso" de REQUISITOS.md
+  function showPlan(plan) {
+    $("steps").hidden = !plan;
+    if (!plan) return;
+    const total = plan.steps.length, done = plan.steps.filter((s) => s.done).length;
+    $("stepsBar").max = total; $("stepsBar").value = done;
+    const current = plan.current === null ? null : plan.steps[plan.current];
+    $("stepText").textContent = current ? "Paso " + (plan.current + 1) + " de " + total + ": " + current.text : "Plan completado 🎉";
+    $("stepText").title = plan.steps.map((s) => (s.done ? "✔ " : "○ ") + s.text).join("\n");
+    $("stepDone").hidden = !current;
+  }
+
+  async function completeStep() {
+    const resp = await fetch("/workspace/plan/step-done", { method: "POST" });
+    const data = await resp.json();
+    if (!resp.ok) { bubble("assistant", data.detail); return; }
+    await refreshWorkspace();  // el plan ha cambiado: la barra pasa al siguiente paso
   }
 
   async function viewMap() {
@@ -616,6 +648,7 @@
   $("filter").oninput = renderFiles;
   $("genMap").onclick = generateMap;
   $("viewMap").onclick = viewMap;
+  $("stepDone").onclick = completeStep;
 
   $("changeModel").onclick = () => openSetup(true);
   $("setupCancel").onclick = () => { $("setup").hidden = true; };

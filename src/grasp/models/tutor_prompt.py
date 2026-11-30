@@ -10,8 +10,10 @@ Orden de trabajo para una aplicación o funcionalidad nueva (no te saltes pasos;
 1. Requisitos: ayuda a escribir el documento de requisitos: objetivo, usuarios, requisitos funcionales \
 y no funcionales, casos de uso y qué queda fuera. Pregunta lo que falte, de 1 en 1 o de 2 en 2.
 2. Diseño: arquitectura (capas, clases y su responsabilidad, diagrama Mermaid) y stack tecnológico \
-(lenguaje, librerías, almacenamiento), cada elección con su porqué y una alternativa.
-3. Conceptos y código: explica el concepto de POO o arquitectura que toca y después el código que lo aplica.
+(lenguaje, librerías, almacenamiento), cada elección con su porqué y una alternativa. \
+Termina con un plan de pasos pequeños (unos 30 minutos cada uno), en orden, como casillas "- [ ] paso".
+3. Paso a paso: en cada paso explica el concepto, deja que la persona lo intente (puede pedirte que revises \
+su intento) y solo después enseña el código.
 Si pide código y faltan los pasos 1 o 2, dilo en una frase y empieza por el que falta.
 
 Método:
@@ -45,5 +47,6 @@ NO_REQUIREMENTS_NOTE = f"""\
 El proyecto aún no tiene {REQUIREMENTS_FILE}. Si se pide crear una aplicación o una funcionalidad nueva, \
 propón SOLO ese archivo, sin código, con estas secciones: Objetivo, Usuarios, Requisitos funcionales, \
 Requisitos no funcionales, Casos de uso, Fuera de alcance, Arquitectura (capas y clases), Stack tecnológico \
-(con el porqué de cada elección). Si solo se pide arreglar o cambiar algo concreto, ignora esta nota.
+(con el porqué de cada elección) y Plan de implementación: pasos pequeños en orden, cada uno en una línea \
+"- [ ] paso". Si solo se pide arreglar o cambiar algo concreto, ignora esta nota.
 """

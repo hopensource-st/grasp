@@ -5,14 +5,16 @@ from pathlib import PurePosixPath
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
 from grasp.models.code_edit import (EDIT_INSTRUCTIONS, FileChange, apply_changes, naming_problem, parse_edits,
-                                    plan_changes, undo_changes)
+                                    plan_changes, undo_changes, write_file)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
+from grasp.models.study_plan import current_index, mark_done, parse_steps, step_note
 from grasp.models.tutor_prompt import NO_REQUIREMENTS_NOTE, REQUIREMENTS_FILE
+from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
 from grasp.models.workspace import Workspace, WorkspaceError
 
 
@@ -34,6 +36,7 @@ class ChatController:
         # ponytail: propuestas y deshacer en memoria; se pierden al cerrar Grasp
         self.proposals: dict[int, tuple[list[FileChange], list[str], list[str]]] = {}  # conversación → (cambios, errores, avisos)
         self.applied: list[tuple[Workspace, list[FileChange]]] = []         # para Deshacer, del más antiguo al último
+        self.baseline: dict[str, str] = {}  # foto del código al empezar el paso: el modo Revisar corrige lo de después
 
     @property
     def context_tokens(self) -> int:
@@ -68,7 +71,32 @@ class ChatController:
         self.workspace = Workspace(path, profile.ignored_dirs, profile.listed_suffixes)
         self.profile = profile
         self._map_signature = None  # al abrir, comprobar si el código cambió mientras Grasp estaba cerrado
+        self._take_baseline()
         return self.workspace
+
+    def _take_baseline(self) -> None:
+        self.baseline = snapshot(self.workspace, self.profile.source_suffixes)
+
+    # --- plan de implementación (pasos de REQUISITOS.md) ---
+
+    def progress(self) -> dict | None:
+        """Pasos del plan y cuál es el actual, para la barra de progreso. None si no hay plan."""
+        steps = parse_steps(self._read_requirements() or "")
+        if not steps:
+            return None
+        return {"steps": [{"text": s.text, "done": s.done} for s in steps], "current": current_index(steps)}
+
+    def complete_step(self) -> dict | None:
+        """Marca el paso actual como hecho en REQUISITOS.md y empieza el siguiente (nueva foto del código).
+        Lanza WorkspaceError si no hay paso pendiente."""
+        document = self._read_requirements()
+        steps = parse_steps(document or "")
+        index = current_index(steps)
+        if index is None:
+            raise WorkspaceError("No hay ningún paso pendiente en el plan.")
+        write_file(self.workspace, REQUIREMENTS_FILE, mark_done(document.replace("\r\n", "\n"), index))
+        self._take_baseline()
+        return self.progress()
 
     def close_workspace(self) -> None:
         self.workspace = None
@@ -142,23 +170,31 @@ class ChatController:
     # --- chat ---
 
     def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False,
-             auto_files: bool = False) -> Iterator[str] | None:
+             auto_files: bool = False, review: bool = False) -> Iterator[str] | None:
         """Devuelve la respuesta trozo a trozo, o None si la conversación no existe.
         edit=True (modo Editar): el modelo propone cambios que quedan pendientes de aprobación.
+        review=True (modo Revisar): el modelo corrige lo que la persona ha escrito desde que empezó el paso.
         auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta."""
         conversation = self.store.get(conversation_id)
         if conversation is None:
             return None
-        return self._stream(conversation, text, list(files), edit, auto_files)
+        return self._stream(conversation, text, list(files), edit, auto_files, review)
 
     def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False,
-                auto_files: bool = False) -> Iterator[str]:
+                auto_files: bool = False, review: bool = False) -> Iterator[str]:
         if not self.client.model:
             yield "*Primero elige un modelo de IA.*"
             return
-        if edit and self.workspace is None:
-            yield "*Para editar código, primero abre la carpeta del proyecto.*"
+        if (edit or review) and self.workspace is None:
+            yield f"*Para {'editar' if edit else 'revisar'} código, primero abre la carpeta del proyecto.*"
             return
+        attempt = ""
+        if review:
+            attempt = changes_since(self.baseline, snapshot(self.workspace, self.profile.source_suffixes))
+            if not attempt:
+                yield ("*No veo cambios en tu código desde que empezó este paso. Escribe tu intento en el editor, "
+                       "guarda los archivos y pide la revisión otra vez.*")
+                return
         self.proposals.pop(conversation.id, None)  # una propuesta nueva sustituye a la anterior
 
         context = []  # todo menos los archivos: consejos del perfil, mapa e instrucciones de edición
@@ -172,14 +208,28 @@ class ChatController:
         if requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
             context.append(Message("system", f"Documento de requisitos y diseño acordado ({REQUIREMENTS_FILE}):\n\n"
                                              + requirements))
-        files = [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
-        edit_instructions = EDIT_INSTRUCTIONS + (self.profile.layout_rules if self.workspace else "")
-        if self.workspace and requirements is None:
-            edit_instructions += "\n" + NO_REQUIREMENTS_NOTE
-        fixed = [Message("system", conversation.system_prompt), *context, *([Message("system", edit_instructions)] if edit else [])]
+            if note := step_note(parse_steps(requirements)):
+                context.append(Message("system", note))
+        files = [] if review else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]  # en Revisar: el diff
+        mode_instructions = None
+        if edit:
+            mode_instructions = EDIT_INSTRUCTIONS + self.profile.layout_rules
+            if requirements is None:
+                mode_instructions += "\n" + NO_REQUIREMENTS_NOTE
+        elif review:
+            mode_instructions = REVIEW_INSTRUCTIONS
+        fixed = [Message("system", conversation.system_prompt), *context,
+                 *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
 
-        if not files and auto_files and self.workspace is not None and self.selector is not None:
+        if review:
+            files_message = Message("system", "Lo que ha escrito la persona desde que empezó el paso (diff):\n\n"
+                                              f"```diff\n{attempt}\n```")
+            if not memory.fits(estimate_tokens(files_message.content)):
+                yield ("*Has cambiado demasiado código para revisarlo de una vez. Pide la revisión más a menudo, "
+                       "con cambios más pequeños.*")
+                return
+        elif not files and auto_files and self.workspace is not None and self.selector is not None:
             chosen = self._choose_files(conversation, text, project_map, edit)
             files = self._fitting(chosen, memory)
             if files:  # se informa, pero no se guarda en el historial
@@ -202,8 +252,11 @@ class ChatController:
                        f"(~{files_tokens} tokens; caben ~{memory.max_files_tokens()}). Quita alguno o pregunta por partes concretas.*")
                 return
             extra.append(files_message)
-        if edit:  # al final: los modelos pequeños obedecen más a lo último que leen
-            extra.append(Message("system", edit_instructions))
+        if review:
+            files_tokens = estimate_tokens(files_message.content)
+            extra.append(files_message)
+        if mode_instructions:  # al final: los modelos pequeños obedecen más a lo último que leen
+            extra.append(Message("system", mode_instructions))
 
         conversation.add("user", text)
         reply = []
@@ -298,6 +351,7 @@ class ChatController:
         apply_changes(self.workspace, changes)
         del self.proposals[conversation_id]
         self.applied.append((self.workspace, changes))
+        self._take_baseline()  # lo escrito por Grasp no es un intento de la persona: no se revisa como tal
         return [c.path for c in changes]
 
     def reject_proposal(self, conversation_id: int) -> None:

@@ -327,12 +327,50 @@ Se aplica en tres sitios: la regla en el prompt del tutor, el ejemplo del modo E
 
 ---
 
+## Paso a paso: plan de implementación y «Revisar mi intento»
+
+El objetivo es que un junior **escriba** el código, no que pulse «Aplicar». Para eso, dos piezas que forman un bucle:
+
+```
+paso actual ─► el tutor explica el concepto ─► tú lo escribes ─► «Revisar mi intento» ─► ¿bien? ─► «Paso hecho» ─► siguiente paso
+                                                     ▲                                │ no
+                                                     └──────── pista (no la solución) ◄┘
+```
+
+**1. Plan de implementación** (`models/study_plan.py`). `REQUISITOS.md` termina con una lista de casillas de Markdown:
+
+```markdown
+## Plan de implementación
+- [x] Crear la clase Contacto con validación
+- [ ] Guardar los contactos en SQLite
+```
+
+- El **paso actual** es la primera casilla sin marcar. Grasp se lo dice al modelo en cada pregunta («PASO ACTUAL (2 de 5)… no te adelantes»). Sin esto, los modelos pequeños sueltan el programa entero de golpe.
+- Encima del chat hay una **barra**: «Paso 2 de 5: Guardar los contactos en SQLite». Al pasar el ratón se ven todos.
+- **«Paso hecho»** marca la casilla en el propio `REQUISITOS.md`, así que el progreso queda en el proyecto (y en Git), no escondido dentro de Grasp. También se puede marcar a mano en el editor.
+
+**2. Modo «Revisar mi intento»** (`models/attempt.py`), entre Tutor y Editar.
+- Al abrir la carpeta y en cada «Paso hecho», Grasp guarda una **foto** del código (`snapshot`). Al revisar, el modelo recibe solo **lo que ha cambiado desde la foto** (un diff): lo que has escrito tú en este paso.
+- Responde como un profesor: qué está bien, **un único** problema (errores, después seguridad, después diseño y nombres) y una **pista**, nunca el código corregido.
+- Si no has cambiado nada, Grasp lo dice sin preguntar al modelo.
+
+| Decisión | Por qué |
+|----------|---------|
+| El plan vive en casillas de `REQUISITOS.md` | Es texto normal: se lee, se edita a mano y se versiona. No hace falta base de datos ni formato propio |
+| Un problema cada vez | Una lista de diez correcciones abruma a quien empieza; arreglar una y volver a revisar enseña más |
+| Pista, no solución | Si el modelo lo corrige, la persona copia; si da una pista, piensa. Para la solución ya está Editar |
+| Diff desde el inicio del paso, no el archivo entero | Se corrige justo lo nuevo, gasta menos memoria y el modelo no se distrae con código antiguo |
+| Lo que aplica Grasp (Editar) renueva la foto | Ese código no es un intento de la persona; no tiene sentido «corregírselo» |
+| Si el diff no cabe, se pide revisar más a menudo | Es también un consejo: cambios pequeños y frecuentes |
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
 - La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
-- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). Archivos grandes gastan muchos tokens al reescribirse enteros.
+- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). La foto del modo Revisar también: al reabrir Grasp se empieza de nuevo. Archivos grandes gastan muchos tokens al reescribirse enteros.
 - Mapa: Python, Java y C# (Unity). Unreal (C++) pendiente.
 - C#: las dependencias no ignoran comentarios ni textos entre comillas.
 - La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.

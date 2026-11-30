@@ -52,7 +52,7 @@ class ModelChoice(BaseModel):
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
-    mode: Literal["tutor", "edit"] = "tutor"           # edit: el modelo propone cambios en el código
+    mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
 
 
@@ -65,7 +65,7 @@ def workspace_info():
     if ws is None:
         return {"root": None}
     return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": controller.map_status(),
-            "profile": controller.profile.name}
+            "profile": controller.profile.name, "plan": controller.progress()}
 
 
 def keep_map_updated():
@@ -170,10 +170,19 @@ def generate_map():
 
 @app.post("/conversations/{conversation_id}/chat")
 def chat(conversation_id: int, q: Question):
-    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files)
+    stream = controller.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files,
+                             review=q.mode == "review")
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
+
+
+@app.post("/workspace/plan/step-done")
+def complete_step():
+    try:
+        return {"plan": controller.complete_step()}
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))
 
 
 # --- cambios propuestos (modo Editar) ---
