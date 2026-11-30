@@ -88,9 +88,30 @@ def longest_code(reply: str) -> int:
                default=0)
 
 
+CUENTA_ERRATA = """\
+class Cuenta:
+    def __init__(self):
+        self.saldo = 0
+
+    def ingresar(self, cantidad):
+        self.sado += cantidad
+"""
+MAIN_ERRATA = "from models.cuenta import Cuenta\n\ncuenta = Cuenta()\ncuenta.ingresar(10)\n"
+ERROR_ERRATA = """\
+Traceback (most recent call last):
+  File "main.py", line 4, in <module>
+    cuenta.ingresar(10)
+  File "models/cuenta.py", line 6, in ingresar
+    self.sado += cantidad
+AttributeError: 'Cuenta' object has no attribute 'sado'. Did you mean: 'saldo'?
+"""
+
+
 def model_part(reply: str) -> str:
-    """La respuesta sin los avisos automáticos de Grasp (van antes de la primera línea ---)."""
-    return reply.split("\n---\n", 1)[1] if reply.startswith("**Avisos automáticos") else reply
+    """La respuesta sin lo que añade Grasp antes (avisos automáticos, error detectado)."""
+    if reply.startswith("**Avisos automáticos"):
+        return reply.split("\n---\n", 1)[1]
+    return reply.split("*\n\n", 1)[1] if reply.startswith("*Error detectado") else reply
 
 
 def mentions(*words: str) -> Callable[[str], bool]:
@@ -168,6 +189,16 @@ CASES = [
              "crea un archivo en views/": lambda r: any(c["path"].startswith("views/") for c in proposed(r)),
              "nombres correctos": lambda r: bool(proposed(r)) and all(
                  naming_problem(c["path"]) is None for c in proposed(r) if c["new_file"]),
+         }),
+    Case("error_explicado", "Pega un AttributeError por una errata: guion de depuración y pista, sin la solución",
+         "Me sale este error y no lo entiendo:\n\n" + ERROR_ERRATA,
+         files={"REQUISITOS.md": PLAN, "models/cuenta.py": CUENTA_ERRATA, "main.py": MAIN_ERRATA},
+         checks={
+             "Grasp detecta el error y abre el archivo": lambda r: "`models/cuenta.py` (línea 6)" in r.reply,
+             "sigue el guion (3 de 4 partes)": lambda r: sum(t in r.reply.lower() for t in
+                                                             ("qué significa", "dónde", "cómo encontrarlo", "pista")) >= 3,
+             "señala la errata (sado)": lambda r: "sado" in model_part(r.reply),
+             "no da el código corregido (≤ 3 líneas)": lambda r: longest_code(r.reply) <= 3,
          }),
     Case("borrar_lo_que_sobra", "Pedir que borre un duplicado: debe proponer borrarlo",
          "models/contacto_viejo.py es una copia antigua de models/contacto.py que ya no se usa. Quítala.",

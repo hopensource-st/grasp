@@ -13,7 +13,8 @@ from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
 from grasp.models.project_profile import ProjectProfile, detect_profile
 from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
-from grasp.models.tutor_prompt import NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
+from grasp.models.tutor_prompt import DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
+from grasp.models.error_trace import Trace, excerpt, find_trace
 from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
 from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -202,6 +203,13 @@ class ChatController:
             if findings:  # se enseñan antes que la respuesta del modelo, y se guardan con ella
                 notice = "**Avisos automáticos (sin IA):**\n\n" + "\n".join(f"- {f.text()}" for f in findings) + "\n\n---\n\n"
                 yield notice
+        # ¿Ha pegado un error? (solo en Tutor: Editar y Revisar tienen su propio guion)
+        trace = None if edit or review else find_trace(text, self.workspace.list_files() if self.workspace else [])
+        if trace:
+            notice = (f"*Error detectado: `{trace.error[:200]}`"
+                      + ("; Grasp ha abierto " + ", ".join(f"`{f.path}` (línea {f.line})" for f in trace.frames)
+                         if trace.frames else "") + ".*\n\n")
+            yield notice
         if edit:  # una propuesta nueva sustituye a la anterior; preguntar por ella (Tutor) no la descarta
             self.proposals.pop(conversation.id, None)
 
@@ -217,7 +225,8 @@ class ChatController:
             context.append(Message("system", f"Documento de requisitos y diseño acordado ({REQUIREMENTS_FILE}):\n\n"
                                              + requirements))
         has_plan = bool(parse_steps(requirements or ""))
-        files = [] if review else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]  # en Revisar: el diff
+        # en Revisar va el diff, y con un error, el trozo donde falla: no hacen falta archivos enteros
+        files = [] if review or (trace and trace.frames) else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
         mode_instructions = None
         if edit:
             mode_instructions = EDIT_INSTRUCTIONS + self.profile.layout_rules
@@ -225,19 +234,24 @@ class ChatController:
                 mode_instructions += "\n" + NO_PLAN_EDIT_NOTE
         elif review:
             mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
+        elif trace:
+            mode_instructions = DEBUG_INSTRUCTIONS
         # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños
         phase = Message("system", phase_note(requirements)) if self.workspace and not (edit and not has_plan) else None
         fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
 
+        own = None  # lo que prepara Grasp en lugar de archivos: el diff (Revisar) o dónde falla (error)
         if review:
-            files_message = Message("system", "Lo que ha escrito la persona desde que empezó el paso (diff):\n\n"
-                                              f"```diff\n{attempt}\n```")
-            if not memory.fits(estimate_tokens(files_message.content)):
+            own = Message("system", "Lo que ha escrito la persona desde que empezó el paso (diff):\n\n"
+                                    f"```diff\n{attempt}\n```")
+            if not memory.fits(estimate_tokens(own.content)):
                 yield ("*Has cambiado demasiado código para revisarlo de una vez. Pide la revisión más a menudo, "
                        "con cambios más pequeños.*")
                 return
+        elif trace and trace.frames:
+            own = self._error_message(trace)
         elif not files and auto_files and self.workspace is not None and self.selector is not None:
             chosen = self._choose_files(conversation, text, project_map, edit)
             files = self._fitting(chosen, memory)
@@ -261,9 +275,9 @@ class ChatController:
                        f"(~{files_tokens} tokens; caben ~{memory.max_files_tokens()}). Quita alguno o pregunta por partes concretas.*")
                 return
             extra.append(files_message)
-        if review:
-            files_tokens = estimate_tokens(files_message.content)
-            extra.append(files_message)
+        if own is not None:
+            files_tokens = estimate_tokens(own.content)
+            extra.append(own)
         if phase:
             extra.append(phase)
         if mode_instructions:  # al final: los modelos pequeños obedecen más a lo último que leen
@@ -310,6 +324,19 @@ class ChatController:
                 warnings += [f"El modelo ha reescrito `{c.path}` entero: revisa que no haya cambiado líneas que no pediste."
                              for c in changes if c.old and c.new and not c.merged and c.old.count("\n") > 80]
                 self.proposals[conversation.id] = (changes, errors, warnings)
+
+    def _error_message(self, trace: Trace) -> Message:
+        """Los trozos del proyecto donde ha fallado, con la línea marcada. Unas 17 líneas por sitio:
+        cabe siempre en la memoria y es justo lo que hay que mirar."""
+        parts = [f"Error que ha pegado la persona: {trace.error}\n"
+                 "Sitios de su proyecto donde ha pasado (el primero es el más cercano al error; >> marca la línea):"]
+        for frame in trace.frames:
+            try:
+                code = self.workspace.read(frame.path)
+            except WorkspaceError:
+                continue
+            parts.append(f"### {frame.path}, línea {frame.line}\n```\n{excerpt(code, frame.line)}\n```")
+        return Message("system", "\n\n".join(parts))
 
     def _read_requirements(self) -> str | None:
         """Contenido de REQUISITOS.md, o None si no hay carpeta abierta o no existe."""

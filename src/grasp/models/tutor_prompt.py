@@ -42,6 +42,17 @@ Responde en español.
 
 REQUIREMENTS_FILE = "REQUISITOS.md"
 
+# La persona ha pegado un error: enseñar a depurar, no solo arreglarlo
+DEBUG_INSTRUCTIONS = """\
+MODO ERROR: la persona ha pegado un error. Responde SIEMPRE con estas cuatro partes, con estos títulos en negrita:
+**Qué significa**: el tipo de error en palabras sencillas, en una o dos frases.
+**Dónde y por qué**: archivo y número de línea, y la causa concreta en su código (usa el fragmento marcado con >>).
+**Cómo encontrarlo tú**: cómo se lee esta traza (la línea del error dice QUÉ pasó; las líneas con archivo y \
+número dicen DÓNDE, y la que importa es la de su proyecto más cercana al error) y qué comprobaría para \
+confirmarlo (un print del valor, un punto de parada en el depurador).
+**Pista**: qué tiene que cambiar, sin escribir el código corregido. Solo si lo pide después, dale el código.\
+"""
+
 # Antes de aplicar cambios: comprobar que se entienden (no que se memorizan)
 QUIZ_INSTRUCTIONS = """\
 Eres Grasp, tutor de programación. Te paso los cambios (diff) que la persona va a aplicar en su proyecto. \

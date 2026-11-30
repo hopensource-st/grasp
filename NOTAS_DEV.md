@@ -410,6 +410,7 @@ Siete casos, cada uno con una pregunta fija, un proyecto de prueba (en una carpe
 | `revisar_da_pista` | Ante una inyección SQL: la explica, habla de parámetros, no reescribe el código |
 | `nombres_de_archivo` | La vista nueva va a `views/contacto.py` |
 | `borrar_lo_que_sobra` | Propone borrar el duplicado y no toca el bueno |
+| `error_explicado` | Ante un `AttributeError` por una errata: abre el sitio, sigue el guion de depuración, no da el código |
 
 Las respuestas completas se guardan en `evals/resultados/` (no se suben a Git). Hay que leerlas: una regla fija no lo ve todo. Los modelos no responden siempre igual, así que con `--veces 3` se ve si un fallo es constante o casual.
 
@@ -452,6 +453,27 @@ Pulsar «Aplicar» sin entender el cambio es copiar con un paso más. Dos ayudas
 | Preguntar en modo Tutor ya no descarta la propuesta | Antes, cualquier mensaje borraba la propuesta pendiente. Ahora solo la sustituye una propuesta nueva del modo Editar, así se puede preguntar por ella antes de decidir |
 
 Probado en el navegador con `qwen2.5-coder:7b`: pregunta generada («¿Por qué se ha cambiado el atributo saldo a privado y se han añadido getter y setter?»), corrección en el chat, «Explícame esto» sobre `@property` y aplicar después, sin errores en la consola.
+
+---
+
+## Los errores como ocasión para aprender a depurar
+
+Un junior pega el error y quiere que desaparezca. Lo valioso es que aprenda a **leerlo**. Cuando pegas un error en modo Tutor:
+
+1. **Grasp lo reconoce sin IA** (`models/error_trace.py`): el tipo de error y los sitios (archivo y línea). Entiende trazas de Python (`File "...", line 12`), Java (`at paquete.Clase(Archivo.java:12)`) y C# / Unity (`in Archivo.cs:line 12`, `(at Assets/x.cs:12)`).
+2. **Busca esos sitios en tu proyecto** y deja fuera los de Python o de librerías, que no son tu código. Avisa: «Error detectado: … ; Grasp ha abierto `models/cuenta.py` (línea 6)».
+3. **Le da al modelo solo el trozo que importa**: unas 17 líneas alrededor de cada sitio, numeradas y con `>>` en la que falla. Como mucho, los 3 sitios más cercanos al error.
+4. **El modelo responde con un guion fijo** (`DEBUG_INSTRUCTIONS`): **Qué significa**, **Dónde y por qué**, **Cómo encontrarlo tú** (cómo se lee la traza y qué comprobar) y una **Pista**, sin el código corregido salvo que lo pidas.
+
+| Decisión | Por qué |
+|----------|---------|
+| La traza se analiza con reglas, no con IA | El formato es fijo y conocido; una regla no se equivoca de línea. Así el modelo parte del sitio exacto |
+| Un trozo y no el archivo entero | Es lo que hay que mirar, gasta poca memoria y no distrae al modelo |
+| Coincidencia de la ruta entera | Las trazas traen rutas absolutas o solo el nombre (Java). Exigir que coincida la ruta completa del archivo del proyecto evita confundir `.../Lib/json/__init__.py` con un `__init__.py` tuyo |
+| Orden: el más cercano al error primero | Python lo pone al final de la traza; Java y C# al principio. Grasp los ordena igual para todos |
+| Solo en modo Tutor | Editar y Revisar tienen su propio guion; mezclar dos guiones confunde a los modelos pequeños |
+
+Medido con el banco (`error_explicado`, 3 veces): 12/12 con el Ligero y 12/12 con el Potente. Leyendo las respuestas: el Ligero explica bien qué y dónde, pero en «Cómo encontrarlo tú» se queda corto (no explica cómo leer la traza) y en una errata la «pista» acaba siendo la solución. El Potente lo hace mejor.
 
 ---
 
