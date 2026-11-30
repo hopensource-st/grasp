@@ -1,6 +1,6 @@
 [project]
 name = "grasp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tutor de programación local (POO y MVC en Java y Python) impulsado por Ollama"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
