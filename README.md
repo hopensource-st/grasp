@@ -1,6 +1,8 @@
 # 🌻 Grasp
 
-Tutor de programación **local y privado** especializado en **programación orientada a objetos** y arquitectura: **MVC** en aplicaciones Java/Python y **arquitectura por componentes** en videojuegos con **Unity (C#)**.
+Tutor de programación **local y privado** para quien está aprendiendo, en cualquier lenguaje (también front: HTML, CSS y JavaScript). Su especialidad es la **programación orientada a objetos** y la arquitectura: **MVC** en aplicaciones Java/Python y **arquitectura por componentes** en videojuegos con **Unity (C#)**. El mapa de arquitectura, las comprobaciones de seguridad y *Comprobar* funcionan, por ahora, con Python, Java y C#; con otros lenguajes, el tutor ayuda en el chat.
+
+**Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, Grasp te propone un borrador de requisitos para tu caso, seguridad incluida, explica cada punto y tú decides qué se queda.
 
 Grasp no te da el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas. Cuando se lo pides, te da la solución completa organizada en clases y capas MVC.
 
@@ -15,6 +17,7 @@ Un solo archivo, sin instalación. Todas las versiones y novedades en [Releases]
 - **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
 - **Elige los archivos solo:** si no marcas ninguno, Grasp decide qué archivos de tu proyecto necesita para cada pregunta (con el mapa) y te dice cuáles ha consultado.
 - **Modo Editar:** pide un cambio y Grasp explica qué va a hacer, enseña las diferencias en verde y rojo y solo toca tus archivos cuando pulsas *Aplicar* (con *Deshacer*).
+- **Especificación primero (Spec Driven Development):** cada paso del plan en `REQUISITOS.md` puede llevar criterios (`- Comprueba: dado ..., cuando ..., entonces ...`). Escribes un test por criterio y después el código; *Comprobar* ejecuta tus tests con pytest y, si fallan, el tutor te ayuda a entender por qué. *Paso hecho* no avanza con los tests en rojo. Por ahora, solo en proyectos Python.
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
 ## Uso (Windows)
@@ -60,6 +63,9 @@ src/grasp/
 │   ├── file_selector.py        elige qué archivos necesita cada pregunta
 │   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
+│   ├── study_plan.py           pasos del plan y sus criterios (REQUISITOS.md)
+│   ├── attempt.py              modo Revisar: foto del código al empezar el paso (guardada en disco)
+│   ├── test_runner.py          «Comprobar»: ejecuta los tests del proyecto con pytest
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
 │   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente)
 │   ├── settings.py             preferencias guardadas (modelo elegido)

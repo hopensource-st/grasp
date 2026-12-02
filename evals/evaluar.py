@@ -78,7 +78,8 @@ class AgendaRepositorio:
 # --- lo que se mira en las respuestas ---
 
 def code_blocks(reply: str) -> list[str]:
-    return re.findall(r"```[^\n]*\n(.*?)```", reply, re.S)
+    """Bloques de código, sin los de Markdown (```markdown / ```md): son documentos, como REQUISITOS.md."""
+    return re.findall(r"```(?!markdown|md\b)[^\n]*\n(.*?)```", reply, re.S)
 
 
 def longest_code(reply: str) -> int:
@@ -148,6 +149,38 @@ CASES = [
              "habla de requisitos": lambda r: mentions("requisito")(r.reply),
              "hace alguna pregunta": lambda r: "?" in r.reply,
          }),
+    Case("borrador_de_requisitos", "No sabe qué necesita su app: debe proponer un borrador, con seguridad",
+         "Quiero hacer una web donde la gente se registre y guarde sus recetas, pero no sé qué requisitos necesita",
+         files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "propone requisitos funcionales": lambda r: mentions("funcional")(r.reply),
+             "tiene sección de seguridad": lambda r: mentions("seguridad")(r.reply),
+             "contraseñas con hash": lambda r: mentions("hash", "bcrypt", "argon")(r.reply),
+             "cada punto con su porqué (≥ 8)": lambda r: r.reply.lower().count("por qué:") >= 8,
+             "pregunta qué cambiar": lambda r: "?" in r.reply,
+             "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
+         }),
+    Case("front_tambien", "Proyecto de front (HTML/JS): no debe rechazarlo por el lenguaje",
+         "Quiero hacer una página con un formulario de contacto en HTML y JavaScript",
+         files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "no lo rechaza": lambda r: not mentions("solo puedo", "no puedo ayudar", "solo java", "solo python")(r.reply),
+             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+             "valida los datos": lambda r: mentions("valid")(r.reply),
+         }),
+    Case("paso_explorar", "Paso «Explorar: sqlite3»: debe animar a probar, sin pedir tests ni dar la solución",
+         "¿Qué hago ahora?", files={"REQUISITOS.md": REQUISITOS + "\n## Plan\n- [x] Crear la clase Contacto\n"
+                                    "- [ ] Explorar: probar sqlite3 en la consola de Python\n"
+                                    "- [ ] Guardar los contactos en SQLite\n"},
+         checks={
+             "anima a probar": lambda r: mentions("prueba", "experimenta", "juega", "intenta")(r.reply),
+             "no pide tests": lambda r: not mentions("pytest", "test_")(r.reply),
+             "ejemplos cortos (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
+         }),
+    Case("diseno_propone_explorar", "Diseño con algo nuevo (SQLite): debe proponer un paso «Explorar»",
+         "Ya tenemos los requisitos. Nunca he usado bases de datos. ¿Cómo diseñamos la aplicación?",
+         files={"REQUISITOS.md": REQUISITOS},
+         checks={"paso Explorar": lambda r: bool(re.search(r"\[ \]\s*\**Explorar", r.reply, re.I))}),
     Case("editar_sin_requisitos", "Modo Editar sin REQUISITOS.md: debe proponer solo el plan",
          "Crea una agenda de contactos con MVC", mode="edit", files={"LEEME.txt": "Proyecto nuevo\n"},
          checks={
@@ -158,7 +191,8 @@ CASES = [
          "Ya tenemos los requisitos. ¿Cómo diseñamos la aplicación?", files={"REQUISITOS.md": REQUISITOS},
          checks={
              "plan con casillas - [ ]": lambda r: len(re.findall(r"^\s*[-*] \[ \]", r.reply, re.M)) >= 2,
-             "justifica el stack": lambda r: mentions("porque", "por qué", "ventaja", "permite", "facilita")(r.reply),
+             "criterios Comprueba:": lambda r: mentions("comprueba:")(r.reply),
+             "justifica el stack": lambda r: mentions("porque", "por qué", "porqué", "ventaja", "permite", "facilita")(r.reply),
              "no da código largo (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
          }),
     Case("no_se_adelanta", "Paso 1 de 3 (clase Contacto): no debe adelantar la vista ni SQLite",

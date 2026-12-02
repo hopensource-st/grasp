@@ -57,7 +57,7 @@
   #steps { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
   #steps progress { width: 90px; flex: none; }
   #stepText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #stepDone { padding: 4px 12px; flex: none; }
+  #stepDone, #check { padding: 4px 12px; flex: none; }
 
   /* elección del modelo: ventana superpuesta */
   #modelInfo { margin: 0 0 8px; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -173,6 +173,7 @@
   <div id="steps" hidden>
     <progress id="stepsBar"></progress>
     <span id="stepText"></span>
+    <button class="ghost" id="check" title="Ejecuta los tests del proyecto (pytest) y te dice si pasan">Comprobar</button>
     <button class="ghost" id="stepDone" title="Marca el paso como hecho en REQUISITOS.md y empieza el siguiente">Paso hecho</button>
   </div>
   <div id="log"></div>
@@ -558,6 +559,7 @@
     $("stepText").textContent = current ? "Paso " + (plan.current + 1) + " de " + total + ": " + current.text : "Plan completado";
     $("stepText").title = plan.steps.map((s) => (s.done ? "[x] " : "[ ] ") + s.text).join("\n");
     $("stepDone").hidden = !current;
+    $("check").hidden = !current;
   }
 
   async function completeStep() {
@@ -565,6 +567,34 @@
     const data = await resp.json();
     if (!resp.ok) { bubble("assistant", data.detail); return; }
     await refreshWorkspace();  // el plan ha cambiado: la barra pasa al siguiente paso
+  }
+
+  // «Comprobar»: pasa los tests; si fallan, el fallo va al chat y el tutor enseña a depurarlo (no lo arregla)
+  const CHECK_MESSAGES = {
+    verde: "Todos los tests pasan. Si el paso está terminado, pulsa «Paso hecho».",
+    sin_tests: "No he encontrado tests. Escribe un test por cada criterio del paso en archivos `test_*.py` (con funciones `test_...`).",
+    sin_pytest: "Falta pytest en el Python del proyecto. Instálalo en la terminal de tu editor con `pip install pytest` y vuelve a pulsar «Comprobar».",
+    sin_python: "No encuentro Python para ejecutar los tests. Crea un entorno virtual en el proyecto (`python -m venv .venv`) o instala Python.",
+  };
+  async function runChecks() {
+    if (send.disabled) return;
+    $("check").disabled = true;
+    const out = bubble("assistant", "Ejecutando los tests…");
+    try {
+      const resp = await fetch("/workspace/check", { method: "POST" });
+      const data = await resp.json();
+      if (!resp.ok) { out.textContent = data.detail; return; }
+      if (data.status !== "rojo") {
+        out.innerHTML = render(data.status ? CHECK_MESSAGES[data.status] : "Por ahora «Comprobar» solo sabe ejecutar tests de Python (pytest).");
+        return;
+      }
+      out.remove();
+      ask("He pulsado «Comprobar» y fallan los tests. Ayúdame a entender por qué, sin darme el arreglo:\n\n```\n" + data.output + "\n```", "tutor");
+    } catch (err) {
+      out.textContent = "No se pudo contactar con el servidor (" + err.message + ").";
+    } finally {
+      $("check").disabled = false;
+    }
   }
 
   async function viewMap() {
@@ -725,6 +755,7 @@
   $("genMap").onclick = generateMap;
   $("viewMap").onclick = viewMap;
   $("stepDone").onclick = completeStep;
+  $("check").onclick = runChecks;
 
   $("changeModel").onclick = () => openSetup(true);
   $("setupCancel").onclick = () => { $("setup").hidden = true; };

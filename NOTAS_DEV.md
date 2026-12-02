@@ -477,13 +477,71 @@ Medido con el banco (`error_explicado`, 3 veces): 12/12 con el Ligero y 12/12 co
 
 ---
 
+## Spec Driven Development: criterios, «Comprobar» y paso bloqueado
+
+Grasp ya seguía casi todo el proceso de SDD (requisitos, diseño, plan por pasos). Faltaba que cada paso dijera **cómo se sabe que está bien** y que eso lo comprobara algo que no se equivoca. Ahora:
+
+1. **Criterios bajo cada paso** de `REQUISITOS.md`, con sangría: `  - Comprueba: dado ..., cuando ..., entonces ...`. En la fase de diseño el tutor los pide (1 a 3 por paso). Un paso sin criterios funciona como antes.
+2. **El tutor conoce los criterios del paso actual** y pide que la persona escriba primero un test por criterio y después el código. No escribe los tests por ella; si se los enseña, le pregunta qué criterio comprueba cada uno.
+3. **Botón «Comprobar»** (`models/test_runner.py`): ejecuta pytest en el proyecto. En verde, lo dice. En rojo, envía la salida al chat y entra el guion de depuración: el tutor explica el fallo, no lo arregla.
+4. **«Paso hecho» bloquea**: si el paso tiene criterios, pasa los tests antes de marcar la casilla. Con alguno en rojo, o sin ningún test, no avanza.
+5. **La foto del modo Revisar se guarda en disco** (`%LOCALAPPDATA%\Grasp\fotos`, un JSON por proyecto): se puede cerrar Grasp a mitad de paso sin perder qué se ha escrito desde que empezó.
+
+| Decisión | Por qué |
+|----------|---------|
+| Quien decide es pytest, no la IA | Un modelo pequeño puede decir «está bien» cuando no lo está. Un test pasa o no pasa. La IA ayuda a pensar (revisar los tests, explicar fallos) pero no da el paso por bueno |
+| Sin agente que cierre el ciclo solo | El proceso se cierra igual (especificación, test, código, comprobación), pero el código lo escribe la persona: es un tutor |
+| Solo se ejecuta al pulsar el botón | Ejecutar código es lo único con riesgo real que hace Grasp: lo decide siempre la persona, nunca el modelo. Lista de argumentos, sin `shell=True` |
+| El Python del proyecto (`.venv`, `venv`...) y no el de Grasp | Dentro de `Grasp.exe`, `sys.executable` es el propio exe. Y los tests necesitan las librerías del proyecto |
+| `--tb=native` | Las trazas salen con el formato normal de Python, que `error_trace.py` ya lee: se reutiliza la depuración sin código nuevo |
+| `-p no:cacheprovider` y `PYTHONDONTWRITEBYTECODE` | Grasp no deja `.pytest_cache` ni `__pycache__` en el proyecto de la persona |
+| `stdin` cerrado y 60 s de límite | Un `input()` o un bucle infinito no dejan Grasp colgado |
+| Se bloquea también sin tests | Si el paso tiene criterios y no hay tests, el criterio no se ha comprobado. Sin Python o sin pytest sí se deja avanzar (con el aviso de cómo instalarlo): no es culpa del código |
+| La relación criterio-test no la comprueba Grasp | Con un modelo pequeño no sería fiable. Se deja como pregunta del tutor |
+| Solo Python por ahora | JUnit necesita Maven o Gradle y Unity su editor. En proyectos sin `.py`, «Comprobar» lo dice |
+
+### Pasos «Explorar»: probar antes de construir
+
+SDD puro pide especificar lo que aún no se entiende. Quien nunca ha usado una base de datos no puede escribir buenos criterios sobre ella. Por eso el plan admite pasos `- [ ] Explorar: ...` **sin criterios**: se prueba libremente (en un archivo aparte, rompiendo cosas a propósito), y al terminar el tutor pide resumir lo aprendido en 2 o 3 frases y propone criterios `Comprueba:` para el paso siguiente. Primero se explora y después se fija con tests lo que ya se entiende.
+
+| Decisión | Por qué |
+|----------|---------|
+| Se reconoce por el texto («Explorar» al principio) | Sin sintaxis nueva: se escribe a mano o lo propone el tutor en el diseño |
+| Si un paso «Explorar» lleva criterios, es un paso normal | La persona manda: si quiere comprobarlo con tests, se comprueba |
+| No bloquea «Paso hecho» | No tiene criterios; el bloqueo solo existe para pasos con criterios |
+| Al acabar, criterios para el paso siguiente | La exploración no se queda en el aire: lo descubierto se convierte en especificación |
+
+Medido con el Potente (4 veces): en un paso «Explorar», anima a probar y no pide tests 8/8 (1 vez dio un ejemplo de más de 10 líneas). En el diseño, con «nunca he usado bases de datos», propone pasos Explorar casi siempre, pero solo 2 de 4 veces como casillas `- [ ]` (las otras, lista numerada, y 1 vez se saltó el diseño). Si la persona pide escribir el plan en `REQUISITOS.md` (modo Editar), se puede corregir allí.
+
+### Requisitos guiados con borrador y seguridad; tutor para cualquier lenguaje
+
+Quien aprende sabe **qué** quiere hacer, pero no **qué necesita** una aplicación así, ni el vocabulario («requisito no funcional»). Preguntarle «¿qué requisitos no funcionales tiene?» le bloquea. Ahora el tutor:
+
+1. **Propone un borrador** para su caso con secciones fijas (Objetivo, Usuarios, Funcionales, No funcionales, **Seguridad**, Casos de uso, Fuera de alcance), cada punto con su porqué, y pregunta qué quitar, cambiar o añadir. Se aprende viendo ejemplos del propio caso.
+2. **La seguridad entra desde los requisitos**, no solo al revisar el código. La fase de requisitos lleva una lista corta (contraseñas con hash, consultas con parámetros, validar y escapar datos, claves fuera del código, archivos subidos, datos personales, errores) y el modelo pone solo lo que aplica.
+3. **En el diseño, los requisitos de seguridad se convierten en criterios `Comprueba:`**, así que también se comprueban con tests.
+4. **El tutor ya no es «solo Java/Python»**: enseña en cualquier lenguaje, y la POO y MVC se aplican cuando el proyecto lo pide.
+
+| Decisión | Por qué |
+|----------|---------|
+| Borrador en vez de preguntas sueltas | Elegir entre propuestas explicadas es más fácil que inventar desde cero, y enseña qué suele necesitar una aplicación |
+| La lista de seguridad va en la fase de requisitos, no en el prompt general | Solo se envía cuando hace falta (proyecto sin `REQUISITOS.md`): no gasta tokens en el resto de preguntas |
+| Formato fijo `punto. *Por qué:* ...` con un ejemplo de otra aplicación | Sin formato, el modelo se saltaba los porqués. Con el formato los pone siempre (18/18 en el banco con el Potente). El ejemplo es de otro tema (libros) porque con uno de recetas lo copiaba palabra por palabra. Se le pide que el porqué diga qué pasaría si faltara, aunque el 14b todavía da algunos genéricos («mejorar la experiencia») |
+| Lista cerrada y corta | Un modelo pequeño no se acuerda solo de todo; con la lista delante, elige. Más corta, menos tokens |
+| Relajar el lenguaje solo en el tutor | Lo que enseña (requisitos, diseño, pasos, tests, depurar) vale para cualquier lenguaje. Las herramientas sin IA (mapa, comprobaciones, «Comprobar») van por reglas de cada lenguaje: se añaden de uno en uno cuando hagan falta. El siguiente sería un perfil web (HTML, CSS y JS) |
+
+Límite a tener en cuenta: un test mal escrito (que no comprueba nada) pasa aunque el código esté mal. Por eso el tutor pregunta por los tests: es donde la IA aporta sin decidir.
+
+---
+
 ## Pendiente (marcado con `ponytail:` en el código)
 
 - Los tokens se estiman (1 token ≈ 3 caracteres). Si hiciera falta precisión, usar el recuento real que devuelve Ollama.
 - Lo que sale del contexto se olvida. Mejora posible: pedir al modelo un resumen de lo antiguo y enviarlo en su lugar.
 - La actualización es por sondeo (cada 5 s). Si se queda corto en proyectos enormes, usar `watchdog` (avisos del sistema de archivos).
-- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). La foto del modo Revisar también: al reabrir Grasp se empieza de nuevo. Archivos grandes gastan muchos tokens al reescribirse enteros.
+- Modo Editar: propuestas y Deshacer viven en memoria (se pierden al cerrar Grasp). Archivos grandes gastan muchos tokens al reescribirse enteros.
 - Mapa: Python, Java y C# (Unity). Unreal (C++) pendiente.
+- «Comprobar» solo ejecuta pytest; JUnit (Java) y el Test Runner de Unity, pendientes.
 - C#: las dependencias no ignoran comentarios ni textos entre comillas.
 - La carpeta abierta se olvida al cerrar Grasp y es la misma para todas las conversaciones.
 - Sin usuarios: quien abre Grasp ve todas las conversaciones. Hará falta para el acceso desde el móvil.
