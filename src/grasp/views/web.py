@@ -33,7 +33,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 client = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
 model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
-                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL),
+                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL, config.MODEL_DATA),
                                    config.CONTEXT_TOKENS)
 controller = ChatController(
     client,

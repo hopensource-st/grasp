@@ -57,7 +57,7 @@ PATH = r"[\w./-]+\.\w+"
 EDIT_BLOCK = re.compile(
     rf"^[ \t]*(?:(?:\#{{1,4}}\s*)?(?:\*\*)?(?:archivo:\s*)?`?(?P<path>{PATH})`?(?:\*\*)?:?"
     rf"|[^\n]*`(?P<quoted>{PATH})`[^\n]*)[ \t]*\n"  # si hay varias, la última ruta entre comillas de la línea
-    r"(?:[ \t]*\n)?[ \t]*```[^\n]*\n(?P<code>.*?)^[ \t]*```",  # el bloque puede ir sangrado (dentro de una lista)
+    r"(?:[ \t]*\n)?[ \t]*(?P<fence>```|~~~)[^\n]*\n(?P<code>.*?)^[ \t]*(?P=fence)",  # puede ir sangrado (en una lista)
     re.M | re.S | re.I)
 DELETE_LINE = re.compile(  # "borrar: ruta", o "archivo: ruta" y debajo "borrar" (el modelo copió el ejemplo a medias)
     rf"^[ \t]*(?:[-*]\s*)?(?:\*\*)?(?:(?:borrar|eliminar):\s*`?(?P<path>{PATH})`?"
@@ -101,7 +101,86 @@ class FileChange:
         return python_merge.describe_changes(self.old, self.new) if self.path.endswith(".py") else []
 
 
-CODE_BLOCK = re.compile(r"^[ \t]*```(?P<lang>[\w#+]*)[^\n]*\n(?P<code>.*?)^[ \t]*```", re.M | re.S)
+CODE_BLOCK = re.compile(r"^[ \t]*(?P<fence>```|~~~)(?P<lang>[\w#+]*)[^\n]*\n(?P<code>.*?)^[ \t]*(?P=fence)", re.M | re.S)
+
+# Un documento Markdown (```markdown) con bloques de código dentro (p. ej. el árbol de carpetas en REQUISITOS.md):
+# el primer ``` de dentro cerraría el documento y se perdería el resto. normalize_fences busca dónde acaba de
+# verdad y cambia sus marcas de fuera por ~~~ (también válidas en Markdown), que un ``` de dentro no cierra.
+# La misma regla está en index.html (normalizeFences) para que el chat lo muestre igual.
+FENCE_LINE = re.compile(r"^[ \t]*```(?P<lang>[\w#+.-]*)[^\n]*$", re.M)
+DOC_LANGS = {"markdown", "md"}
+
+
+def _pairs_ok(fences: list[re.Match]) -> bool:
+    """Se emparejan como bloques normales: abre cualquiera y cierra uno sin lenguaje."""
+    return len(fences) % 2 == 0 and all(not f["lang"] for f in fences[1::2])
+
+
+def _doc_end(rest: list[re.Match]) -> int | None:
+    """Posición (en rest) de la marca que cierra el documento: la última sin lenguaje tal que lo de dentro
+    y lo de después se emparejan bien. Si ninguna lo cumple (el modelo dejó una marca suelta de más), la última
+    con lo de dentro bien emparejado. None si no hay ninguna."""
+    bare = [j for j in range(len(rest) - 1, -1, -1) if not rest[j]["lang"] and _pairs_ok(rest[:j])]
+    return next((j for j in bare if _pairs_ok(rest[j + 1:])), bare[0] if bare else None)
+
+
+def _md_sections(doc: str) -> tuple[str, list[tuple[str, str]]]:
+    """(lo que va antes del primer "## ", [(título en minúsculas, texto de la sección)]).
+    Los "## " dentro de bloques de código no cuentan."""
+    head, sections, fence = [], [], None
+    for line in doc.splitlines(keepends=True):
+        mark = line.lstrip()[:3]
+        if mark in ("```", "~~~"):
+            fence = None if fence == mark else (fence or mark)
+        if fence is None and line.startswith("## "):
+            sections.append([line[3:].strip().lower(), line])
+        elif sections:
+            sections[-1][1] += line
+        else:
+            head.append(line)
+    return "".join(head), [(t, s) for t, s in sections]
+
+
+def merge_markdown(old: str, new: str) -> str | None:
+    """Si a la propuesta le faltan secciones "## " que tiene el archivo, se conservan: las que trae sustituyen
+    a las del mismo título y las nuevas se añaden detrás de la que las precede en la propuesta.
+    None si no falta ninguna (la propuesta es el documento entero)."""
+    old_head, old_secs = _md_sections(old)
+    new_head, new_secs = _md_sections(new)
+    new_by_title = dict(new_secs)
+    if not old_secs or all(t in new_by_title for t, _ in old_secs):
+        return None
+    result = [(t, new_by_title.get(t, s)) for t, s in old_secs]
+    after = None  # título de la sección anterior en la propuesta
+    for t, s in new_secs:
+        if t not in dict(old_secs):
+            at = next((i + 1 for i, (rt, _) in enumerate(result) if rt == after), len(result))
+            result.insert(at, (t, s if s.endswith("\n\n") else s.rstrip("\n") + "\n\n"))
+        after = t
+    head = new_head if new_head.strip() else old_head
+    return head + "".join(s if s.endswith("\n") else s + "\n" for _, s in result)
+
+
+def normalize_fences(text: str) -> str:
+    fences = list(FENCE_LINE.finditer(text))
+    swaps = []  # marcas que pasan de ``` a ~~~
+    k = 0
+    while k < len(fences):
+        if fences[k]["lang"].lower() in DOC_LANGS:
+            end = _doc_end(fences[k + 1:])
+            if end:  # 0 o None: no hay bloques dentro (o no se sabe): se deja como está
+                swaps += [fences[k], fences[k + 1 + end]]
+                after = fences[k + 2 + end:]
+                if len(after) % 2 and _pairs_ok(after[:-1]) and not after[-1]["lang"]:
+                    swaps.append(after[-1])  # la marca suelta del final: sobra y convertiría el resto en código
+                    break
+                k += end + 2
+                continue
+        k += 2  # un bloque normal: su apertura y su cierre
+    for f in sorted(swaps, key=lambda f: f.start(), reverse=True):
+        stray = f is swaps[-1] and len(swaps) % 2
+        text = text[:f.start()] + ("" if stray else f[0].replace("```", "~~~", 1)) + text[f.end():]
+    return text
 LANG_SUFFIX = {"python": ".py", "py": ".py", "java": ".java", "csharp": ".cs", "cs": ".cs", "c#": ".cs"}
 
 
@@ -125,6 +204,7 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
     sin ruta, ese bloque es ese archivo (los modelos pequeños a veces ponen la ruta lejos del código).
     layer_folders: palabra de capa → carpeta (p. ej. "vista" → "views"). Para bloques sin ruta cuya frase
     anterior nombra una capa, se deduce la ruta con el nombre de la clase. Se marcan como `guessed`."""
+    reply = normalize_fences(reply)
     named = list(EDIT_BLOCK.finditer(reply))
     edits = []
     for m in named:
@@ -264,6 +344,8 @@ def plan_changes(workspace: Workspace, edits: list[FileEdit],
                 errors.append(f"No he podido encajar el fragmento propuesto en `{edit.path}`. Pide los cambios de nuevo.")
                 continue
             merged = True
+        elif old is not None and edit.path.endswith(".md") and (md := merge_markdown(old, new)) is not None:
+            new, merged = md, True  # solo vienen algunas secciones: las demás del archivo se conservan
         elif OMISSION.search(new):  # archivo completo abreviado: aplicarlo borraría lo que falta
             errors.append(f"La propuesta para `{edit.path}` omite partes del archivo (\"...\"). Pide los cambios de nuevo.")
             continue

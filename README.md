@@ -4,6 +4,8 @@ Tutor de programación **local y privado** para quien está aprendiendo, en cual
 
 **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, Grasp te propone un borrador de requisitos para tu caso, seguridad incluida, explica cada punto y tú decides qué se queda.
 
+**También para análisis de datos:** pregunta qué técnica, algoritmo o fórmula usar y Grasp te responde con la técnica recomendada y una alternativa, sus supuestos y cómo comprobarlos, la fórmula explicada (bien dibujada), el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
+
 Grasp no te da el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas. Cuando se lo pides, te da la solución completa organizada en clases y capas MVC.
 
 ### ⬇️ [Descargar Grasp.exe para Windows](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe)
@@ -17,6 +19,7 @@ Un solo archivo, sin instalación. Todas las versiones y novedades en [Releases]
 - **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
 - **Elige los archivos solo:** si no marcas ninguno, Grasp decide qué archivos de tu proyecto necesita para cada pregunta (con el mapa) y te dice cuáles ha consultado.
 - **Modo Editar:** pide un cambio y Grasp explica qué va a hacer, enseña las diferencias en verde y rojo y solo toca tus archivos cuando pulsas *Aplicar* (con *Deshacer*).
+- **Datos y estadística:** se activa sola si la pregunta habla de datos (regresión, p-valor, pandas...) o si la carpeta es un proyecto de datos (notebooks, archivos de R o librerías como pandas). Las fórmulas se ven como en un libro.
 - **Especificación primero (Spec Driven Development):** cada paso del plan en `REQUISITOS.md` puede llevar criterios (`- Comprueba: dado ..., cuando ..., entonces ...`). Escribes un test por criterio y después el código; *Comprobar* ejecuta tus tests con pytest y, si fallan, el tutor te ayuda a entender por qué. *Paso hecho* no avanza con los tests en rojo. Por ahora, solo en proyectos Python.
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
 
@@ -24,7 +27,7 @@ Un solo archivo, sin instalación. Todas las versiones y novedades en [Releases]
 
 1. [Descarga `Grasp.exe`](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe) y ábrelo.
    - Windows mostrará «Windows protegió su PC» porque el `.exe` no está firmado: pulsa **Más información → Ejecutar de todas formas**.
-2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y te deja elegir el modelo de IA: **Ligero** (~5 GB) o **Potente** (~9 GB). Recomienda el que encaja con tu tarjeta gráfica y lo descarga con una barra de progreso. Se puede cambiar después desde la barra lateral.
+2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y te deja elegir el modelo de IA: **Ligero** (~5 GB), **Potente** (~9 GB) o **Teoría y datos** (~7 GB, razona mejor la estadística y los algoritmos, pero es más lento). Recomienda entre Ligero y Potente el que encaja con tu tarjeta gráfica y lo descarga con una barra de progreso. Se puede cambiar después desde la barra lateral.
 3. Se abre la ventana del chat. Al cerrarla, Grasp se apaga.
 
 Requisitos: Windows 10 u 11 y conexión a internet la primera vez (para Ollama y el modelo). Recomendado: 16 GB de RAM y una tarjeta gráfica con 8 GB o más. Sin tarjeta gráfica funciona, pero más despacio.
@@ -57,17 +60,18 @@ src/grasp/
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
-│   ├── project_profile.py      perfiles de proyecto (MVC, Unity): capas, reglas y archivos
+│   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos): capas, reglas y archivos
 │   ├── code_edit.py            cambios propuestos: entenderlos, comprobarlos, aplicar y deshacer
 │   ├── python_merge.py         encaja fragmentos de Python (solo lo que cambia) y resume los cambios
 │   ├── file_selector.py        elige qué archivos necesita cada pregunta
+│   ├── data_question.py        reconoce las preguntas de datos y estadística (sin IA)
 │   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
 │   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
 │   ├── study_plan.py           pasos del plan y sus criterios (REQUISITOS.md)
 │   ├── attempt.py              modo Revisar: foto del código al empezar el paso (guardada en disco)
 │   ├── test_runner.py          «Comprobar»: ejecuta los tests del proyecto con pytest
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
-│   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente)
+│   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 │   ├── settings.py             preferencias guardadas (modelo elegido)
 │   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
 ├── controllers/          CONTROLADOR
@@ -92,7 +96,8 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 | `GRASP_MODEL` | *(sin definir)* | Fija un modelo concreto y Grasp no pregunta cuál usar (útil en Docker o para probar otros) |
 | `GRASP_MODEL_LIGERO` | `qwen2.5-coder:7b` | Modelo que se ofrece como opción «Ligero» |
 | `GRASP_MODEL_POTENTE` | `qwen2.5-coder:14b` | Modelo que se ofrece como opción «Potente» |
-| `GRASP_CONTEXT_TOKENS` | *(según el modelo)* | Memoria de trabajo del modelo, en tokens (Ligero 16384, Potente 9216: lo máximo que cabe entero en una tarjeta de 12 GB) |
+| `GRASP_MODEL_DATOS` | `gemma4:12b` | Modelo que se ofrece como opción «Teoría y datos» |
+| `GRASP_CONTEXT_TOKENS` | *(según el modelo)* | Memoria de trabajo del modelo, en tokens (Ligero 16384, Potente 9216: lo máximo que cabe entero en una tarjeta de 12 GB; Teoría y datos 16384) |
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
 | `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |
@@ -199,6 +204,6 @@ Para que Grasp pueda leer un proyecto desde Docker, móntalo en el contenedor (p
 
 - [Ollama](https://github.com/ollama/ollama): MIT
 - [FastAPI](https://github.com/fastapi/fastapi): MIT; [Uvicorn](https://github.com/encode/uvicorn): BSD-3; [pywebview](https://github.com/r0x0r/pywebview): BSD-3
-- [Mermaid](https://github.com/mermaid-js/mermaid): MIT; [marked](https://github.com/markedjs/marked): MIT; [DOMPurify](https://github.com/cure53/DOMPurify): Apache-2.0 / MPL-2.0
+- [Mermaid](https://github.com/mermaid-js/mermaid): MIT; [marked](https://github.com/markedjs/marked): MIT; [DOMPurify](https://github.com/cure53/DOMPurify): Apache-2.0 / MPL-2.0; [KaTeX](https://github.com/KaTeX/KaTeX) (fórmulas, con sus tipografías): MIT
 - Tipografía [Fraunces](https://github.com/undercasetype/Fraunces): SIL OFL 1.1
 - Modelo por defecto [Qwen2.5-Coder 7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct): Apache-2.0

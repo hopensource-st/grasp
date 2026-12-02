@@ -287,6 +287,8 @@ Problema real: en un proyecto con archivos de ~200 líneas el tutor "se perdía"
 | Mismo `build_exe.ps1` que en local | Una sola forma de compilar: lo que funciona en tu PC funciona en GitHub |
 | "Run workflow" sin etiqueta solo compila | Para probar la compilación sin publicar; el `.exe` queda como *artifact* |
 | Huella SHA-256 en la Release | Quien descarga puede comprobar que el archivo es el original |
+| La versión, solo en `src/grasp/__init__.py` (`__version__`) | `pyproject.toml` la lee de ahí. Al publicar una versión nueva, se cambia ahí y la etiqueta `vX.Y.Z` debe coincidir |
+| Título de la ventana: «Grasp 0.2.0 · compilado el 02-12-2026» | Se probó un `.exe` de días antes sin darse cuenta y parecía un fallo nuevo. Con la fecha de compilación (la del propio `.exe`) se ve a simple vista qué versión está abierta |
 
 **Proteger `main` (regla "Proteger main" en GitHub → Settings → Rules):** el repositorio es de una cuenta personal y no tiene colaboradores, así que ya solo la dueña podía subir a `main`; los demás solo pueden proponer cambios con una PR. La regla añade:
 - nadie puede borrar `main` ni reescribir su historia (`push --force`);
@@ -531,6 +533,65 @@ Quien aprende sabe **qué** quiere hacer, pero no **qué necesita** una aplicaci
 | Relajar el lenguaje solo en el tutor | Lo que enseña (requisitos, diseño, pasos, tests, depurar) vale para cualquier lenguaje. Las herramientas sin IA (mapa, comprobaciones, «Comprobar») van por reglas de cada lenguaje: se añaden de uno en uno cuando hagan falta. El siguiente sería un perfil web (HTML, CSS y JS) |
 
 Límite a tener en cuenta: un test mal escrito (que no comprueba nada) pasa aunque el código esté mal. Por eso el tutor pregunta por los tests: es donde la IA aporta sin decidir.
+
+---
+
+## Datos y estadística: consejo teórico e implementación
+
+Para quien analiza datos, Grasp no necesita leer los datos: necesita decir **qué técnica usar, por qué, con qué supuestos y cómo implementarla**. La persona analiza.
+
+1. **Guion de datos** (`DATA_INSTRUCTIONS` en `tutor_prompt.py`): **Técnica** (recomendada y alternativa, con su porqué), **Supuestos** (y cómo comprobarlos), **Fórmula** (en LaTeX, con cada término explicado), **Código** (Python con pandas/scipy/statsmodels/scikit-learn, SQL o R; 5 a 15 líneas) y **Cómo leer el resultado** (qué se puede concluir y qué no). Termina con una pregunta.
+2. **Cuándo entra**: si la pregunta tiene palabras de datos (`models/data_question.py`, sin IA, como `error_trace` con los errores) o si la carpeta es un proyecto de datos (perfil «Análisis de datos»).
+3. **Perfil de datos** (`project_profile.py`): se detecta por notebooks o archivos de R en los dos primeros niveles, o por pandas, scikit-learn, statsmodels... en las dependencias. Si hay carpetas de controladores o vistas, sigue siendo MVC. En un proyecto de datos sin `REQUISITOS.md` no se empuja el proceso de requisitos.
+4. **Fórmulas con KaTeX**: `$...$` en línea y `$$...$$` aparte se dibujan como en un libro.
+
+| Decisión | Por qué |
+|----------|---------|
+| Los supuestos van siempre | Un modelo de 14B se equivoca más en estadística que en código. Con los supuestos y cómo comprobarlos, la persona puede verificar la recomendación con sus datos |
+| Palabras clave y no IA para detectar la pregunta | Es instantáneo y no gasta una llamada al modelo. Una falsa alarma solo añade unos 200 tokens. Se dejan fuera palabras que también salen al programar aplicaciones («SQL», «consulta», «datos», «muestra»): «guardar contactos en una base de datos» no es una pregunta de estadística |
+| `models/` no cuenta como MVC al detectar el perfil | En proyectos de datos (p. ej., la plantilla cookiecutter-data-science) `src/models/` guarda los modelos estadísticos. Solo `controllers/` o `views/` indican MVC |
+| El mapa de datos solo analiza `.py` | Los notebooks, `.sql` y `.R` se listan y se pueden leer en el chat, pero el análisis de dependencias es de Python. Se amplía si hace falta |
+| KaTeX copiado en `views/static/katex/` (unos 600 KB con sus tipografías) | Como Mermaid y marked: sin internet y sin avisar a nadie de que se usa Grasp |
+| Las fórmulas se apartan antes de marked | marked convierte los `_` en cursiva y se come las `\` de LaTeX. Se sustituyen por una marca, se pasa marked y se ponen las fórmulas dibujadas. DOMPurify limpia al final, con las fórmulas ya dentro |
+| `$` en línea solo sin espacios por dentro y sin número detrás | Así «de $5 a $10» no se toma como fórmula. Lo que está entre comillas invertidas (código) no se toca |
+| Preguntar antes solo si cambia la técnica | Con «pregunta si falta algo», el 14b preguntaba cosas obvias («¿las ventas son continuas o discretas?») en vez de responder |
+
+**Comparación de modelos** (banco, 3 veces por caso, 5 casos: dos grupos, test A/B, correlación y causa, SQL con ventanas, regresión en R):
+
+| Modelo | Aciertos | Tiempo por respuesta |
+|--------|----------|----------------------|
+| `qwen2.5-coder:14b` (Potente) | 37/45 al principio; tras ajustar el guion, dos grupos 20/20 | 10-16 s |
+| `gemma4:12b` | 45/45 | 26-71 s |
+
+Gemma razona mejor la teoría (siempre nombra la variable de confusión, por ejemplo) pero es unas 3 veces más lenta. Qwen acierta la técnica y el código, y a veces se deja una parte de la explicación.
+
+**Decisión: Gemma como tercera opción, «Teoría y datos», que elige la persona.** No se recomienda por la tarjeta gráfica (`recommendable=False`): la recomendación sigue siendo Ligero o Potente. Tampoco se cambia de modelo solo según la pregunta: en una tarjeta de 12 GB no caben los dos a la vez, y cada cambio obligaría a recargar el modelo (varios segundos). Contexto 16384: medido en la RTX 4070, Gemma ocupa 8,1 GB tanto con 8192 como con 16384, entero en la tarjeta (su atención por ventanas apenas crece con el contexto). Se puede sustituir con `GRASP_MODEL_DATOS`.
+
+---
+
+## Arreglos tras probar el `.exe`
+
+**Documentos Markdown con bloques dentro (`normalize_fences`).** Al pedir `REQUISITOS.md` con el árbol de carpetas, el modelo escribía el documento en un bloque ```` ```markdown ```` y, dentro, el árbol en otro bloque ```` ``` ````. En Markdown un bloque acaba en el siguiente ```` ``` ````, así que el de dentro cerraba el documento: el chat mostraba el árbol como texto revuelto y, peor, **Grasp proponía un `REQUISITOS.md` cortado** (64 de 108 líneas, sin el árbol ni el plan). Aplicarlo habría borrado el plan.
+
+La regla: en un bloque ```` ```markdown ````, el cierre de verdad es la **última** marca sin lenguaje tal que las marcas de dentro y las de después se emparejan como bloques normales (abre cualquiera, cierra una sin lenguaje). Esas dos marcas pasan a `~~~`, que Markdown también acepta y que un ```` ``` ```` de dentro no cierra. Si no hay bloques dentro, no se toca nada.
+
+| Decisión | Por qué |
+|----------|---------|
+| Se arregla al leer, no pidiéndoselo al modelo | Un modelo pequeño no siempre obedece «usa cuatro comillas»; la regla funciona con lo que escriba |
+| Solo en bloques `markdown`/`md` | Son los únicos que contienen otros bloques. En código normal, un ```` ``` ```` dentro no tiene sentido |
+| «La última que empareja bien» | Distingue el árbol de dentro (abre y cierra antes del final del documento) de un bloque de código que viene después del documento (empieza con lenguaje, ```` ```python ````, y no puede cerrar nada) |
+| La misma regla en Python (`code_edit.py`) y en JavaScript (`index.html`) | El archivo que se escribe y lo que se ve en el chat tienen que coincidir. Comprobado con las respuestas guardadas: mismo resultado en las dos |
+| Si el modelo deja una marca suelta de más, se tolera | En la segunda prueba real el modelo cerró el documento y dejó otro ```` ``` ```` al final: nada emparejaba y la primera versión de la regla no hacía nada. Ahora, si no hay lectura perfecta, vale la última marca que deja bien emparejado lo de dentro, y la marca suelta del final se quita (si no, la frase de después salía como código) |
+
+**Modo Editar en archivos Markdown: no borrar secciones (`merge_markdown`).** Al pedir «añade la arquitectura a `REQUISITOS.md`», el modelo a veces escribe solo la sección nueva, o el documento sin alguna sección. Grasp lo tomaba como el archivo entero y borraba lo demás. Ahora, como ya pasaba con Python (solo se encajan las funciones que cambian), si a la propuesta le faltan secciones `## ` del archivo, **se conservan**: las que trae sustituyen a las del mismo título y las nuevas se añaden detrás de la que las precede en la propuesta. La tarjeta avisa: «El modelo escribió solo una parte; Grasp la ha encajado».
+
+| Decisión | Por qué |
+|----------|---------|
+| Por secciones `## ` | Es como se organizan `REQUISITOS.md` y `ARQUITECTURA.md`. Más fino (párrafos) sería adivinar |
+| Una sección no se borra por omisión | Si de verdad sobra, se borra a mano en el editor: es más seguro que perder el plan sin darse cuenta |
+| Los `## ` dentro de bloques de código no cuentan | Un ejemplo de Markdown dentro del documento no son secciones suyas |
+
+**El chat no deja subir mientras escribe.** Con cada trozo de respuesta, el chat bajaba solo al final. Ahora solo sigue el texto si estabas abajo del todo (a menos de 60 píxeles).
 
 ---
 

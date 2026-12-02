@@ -16,7 +16,7 @@ class ModelController:
         self.settings = settings
         self.gpu_memory_gb = gpu_memory_gb
         self.override = override  # GRASP_MODEL: fija el modelo y no se pregunta
-        self.options = options    # Ligero y Potente (GRASP_MODEL_LIGERO / GRASP_MODEL_POTENTE)
+        self.options = options    # Ligero, Potente y Teoría y datos (GRASP_MODEL_LIGERO / _POTENTE / _DATOS)
         self.context_override = context_override  # GRASP_CONTEXT_TOKENS: manda sobre el valor de cada modelo
         self._use(override or settings.get("model"))
 

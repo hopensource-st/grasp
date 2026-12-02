@@ -108,12 +108,24 @@ def test_nunca_borra_modelos_que_no_son_de_grasp(tmp_path):
 
 def test_variables_de_entorno_cambian_las_opciones(tmp_path):
     options = build_options(light="qwen3-coder:8b", powerful=None)
-    assert [o.id for o in options] == ["qwen3-coder:8b", POWERFUL]
+    assert [o.id for o in options] == ["qwen3-coder:8b", POWERFUL, DEFAULT_OPTIONS[2].id]
     assert options[0].name == "Ligero" and options[0].size_gb is None  # tamaño desconocido: no se muestra
     client = FakeOllama()
     controller = make(tmp_path, client)
     controller.options = options
-    assert [o["id"] for o in controller.status()["options"]] == ["qwen3-coder:8b", POWERFUL]
+    assert [o["id"] for o in controller.status()["options"]] == ["qwen3-coder:8b", POWERFUL, DEFAULT_OPTIONS[2].id]
     assert "desconocido" in list(controller.choose(LIGHT))[0]["error"]  # el ligero original ya no se ofrece
     list(controller.choose("qwen3-coder:8b"))
     assert client.model == "qwen3-coder:8b"
+
+
+def test_teoria_y_datos_se_ofrece_pero_no_se_recomienda(tmp_path):
+    data = DEFAULT_OPTIONS[2]
+    assert data.name == "Teoría y datos" and not data.recommendable
+    assert recommended_option(24).id == POWERFUL  # aunque quepa, la recomendación por tarjeta sigue siendo Potente
+    client = FakeOllama(installed=[data.id])
+    controller = make(tmp_path, client)
+    assert any(o["id"] == data.id for o in controller.status()["options"])
+    list(controller.choose(data.id))
+    assert client.model == data.id and client.context_tokens == 16384
+    assert build_options(data="otro:9b")[2].id == "otro:9b"

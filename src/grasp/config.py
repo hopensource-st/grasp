@@ -6,9 +6,10 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 # Si se define, fija el modelo y Grasp no pregunta cuál usar (útil en Docker o para probar otros).
 # Si no, el usuario elige al primer arranque entre los de models/model_catalog.py.
 MODEL_OVERRIDE = os.environ.get("GRASP_MODEL") or None
-# Sustituyen los modelos que se ofrecen como "Ligero" y "Potente" (nombres exactos de Ollama).
+# Sustituyen los modelos que se ofrecen como "Ligero", "Potente" y "Teoría y datos" (nombres exactos de Ollama).
 MODEL_LIGHT = os.environ.get("GRASP_MODEL_LIGERO") or None
 MODEL_POWERFUL = os.environ.get("GRASP_MODEL_POTENTE") or None
+MODEL_DATA = os.environ.get("GRASP_MODEL_DATOS") or None
 HOST = os.environ.get("GRASP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GRASP_PORT", "8000"))
 # Tamaño de la "memoria de trabajo" del modelo en tokens. qwen2.5-coder admite hasta 32768;

@@ -11,10 +11,11 @@ from grasp.models.conversation import Conversation, MemoryPlan, Message, estimat
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
-from grasp.models.project_profile import ProjectProfile, detect_profile
+from grasp.models.project_profile import DATOS, ProjectProfile, detect_profile
+from grasp.models.data_question import is_data_question
 from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
 from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
-from grasp.models.tutor_prompt import DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
+from grasp.models.tutor_prompt import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
 from grasp.models.error_trace import Trace, excerpt, find_trace
 from grasp.models.attempt import (REVIEW_INSTRUCTIONS, changes_since, load_snapshot, save_snapshot, snapshot,
                                   snapshot_file)
@@ -265,8 +266,12 @@ class ChatController:
             mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
         elif trace:
             mode_instructions = DEBUG_INSTRUCTIONS
-        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños
-        phase = Message("system", phase_note(requirements)) if self.workspace and not (edit and not has_plan) else None
+        elif self.profile is DATOS or is_data_question(text):  # pregunta de datos o estadística: su propio guion
+            mode_instructions = DATA_INSTRUCTIONS
+        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños.
+        # En un proyecto de datos sin REQUISITOS.md no se empuja el proceso: quien analiza viene a por consejo
+        wants_phase = self.workspace and not (edit and not has_plan) and not (self.profile is DATOS and requirements is None)
+        phase = Message("system", phase_note(requirements)) if wants_phase else None
         fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)

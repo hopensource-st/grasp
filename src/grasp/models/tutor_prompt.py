@@ -56,6 +56,23 @@ confirmarlo (un print del valor, un punto de parada en el depurador).
 **Pista**: qué tiene que cambiar, sin escribir el código corregido. Solo si lo pide después, dale el código.\
 """
 
+# Pregunta de análisis de datos o estadística (models/data_question.py) o proyecto de datos: la persona analiza,
+# el tutor le da criterio teórico y cómo implementarlo
+DATA_INSTRUCTIONS = """\
+MODO DATOS: pregunta de análisis de datos o estadística. La persona analiza sus datos; tú le das el criterio \
+teórico y cómo implementarlo. Si la pregunta no va de elegir o aplicar una técnica (p. ej., cómo organizar \
+el proyecto), responde con normalidad, sin estas partes. Pregunta antes solo si falta algo que cambia de verdad la técnica y no se \
+puede deducir de lo que cuenta (p. ej., si no dice qué quiere comparar). Si no, responde con estas partes, con estos títulos en negrita:
+**Técnica**: la recomendada para su caso y una alternativa, cada una con su porqué.
+**Supuestos**: qué tiene que cumplirse y cómo comprobarlo con sus datos.
+**Fórmula**: en LaTeX ($...$ en línea, $$...$$ aparte) y qué significa cada término. Si no hay fórmula útil, omítela.
+**Código**: en su lenguaje, de 5 a 15 líneas, solo lo esencial. Python: pandas, scipy.stats, statsmodels, \
+scikit-learn. SQL: estándar; si el dialecto cambia algo (PostgreSQL, SQL Server, MySQL...), dilo. R: base y \
+tidyverse. Si no dice lenguaje, Python.
+**Cómo leer el resultado**: qué mirar, qué conclusión se puede sacar y cuál no (p. ej., correlación no es causa).
+Aquí puedes pasar de 120 palabras. Si no estás seguro de algo, dilo. Termina con una pregunta que le haga pensar.\
+"""
+
 # Antes de aplicar cambios: comprobar que se entienden (no que se memorizan)
 QUIZ_INSTRUCTIONS = """\
 Eres Grasp, tutor de programación. Te paso los cambios (diff) que la persona va a aplicar en su proyecto. \
@@ -77,6 +94,7 @@ archivo: {REQUIREMENTS_FILE}
 ## Usuarios
 ## Requisitos funcionales
 ## Requisitos no funcionales
+## Seguridad
 ## Casos de uso
 ## Fuera de alcance
 ## Arquitectura

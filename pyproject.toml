@@ -1,7 +1,7 @@
 [project]
 name = "grasp"
-version = "0.2.0"
-description = "Tutor de programación local (POO y MVC en Java y Python) impulsado por Ollama"
+dynamic = ["version"]  # se lee de grasp/__init__.py (__version__)
+description = "Tutor de programación y análisis de datos, local y privado, impulsado por Ollama"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
 dependencies = [
@@ -17,5 +17,8 @@ dev = ["pytest>=8", "pyinstaller>=6"]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.dynamic]
+version = {attr = "grasp.__version__"}
+
 [tool.setuptools.package-data]
-"grasp.views" = ["static/*", "static/fonts/*"]
+"grasp.views" = ["static/*", "static/fonts/*", "static/katex/*", "static/katex/fonts/*"]
