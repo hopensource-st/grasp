@@ -1,6 +1,6 @@
 import threading
 from collections.abc import Iterator
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
@@ -11,11 +11,14 @@ from grasp.models.conversation import Conversation, MemoryPlan, Message, estimat
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
-from grasp.models.project_profile import ProjectProfile, detect_profile
+from grasp.models.project_profile import DATOS, ProjectProfile, detect_profile
+from grasp.models.data_question import is_data_question
 from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
-from grasp.models.tutor_prompt import DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
+from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
+from grasp.models.tutor_prompt import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
 from grasp.models.error_trace import Trace, excerpt, find_trace
-from grasp.models.attempt import REVIEW_INSTRUCTIONS, changes_since, snapshot
+from grasp.models.attempt import (REVIEW_INSTRUCTIONS, changes_since, load_snapshot, save_snapshot, snapshot,
+                                  snapshot_file)
 from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
 
@@ -24,7 +27,8 @@ class ChatController:
     """Coordina la Vista con los modelos: conversaciones guardadas, carpeta de proyecto y cliente de Ollama."""
 
     def __init__(self, client: OllamaClient, store: ConversationStore, max_context_tokens: int,
-                 describer: FileDescriber | None = None, selector: FileSelector | None = None):
+                 describer: FileDescriber | None = None, selector: FileSelector | None = None,
+                 snapshots_dir: Path | None = None):
         self.client = client  # se reciben desde fuera: en los tests se cambian por otros
         self.store = store
         self.describer = describer
@@ -39,6 +43,7 @@ class ChatController:
         self.proposals: dict[int, tuple[list[FileChange], list[str], list[str]]] = {}  # conversación → (cambios, errores, avisos)
         self.applied: list[tuple[Workspace, list[FileChange]]] = []         # para Deshacer, del más antiguo al último
         self.baseline: dict[str, str] = {}  # foto del código al empezar el paso: el modo Revisar corrige lo de después
+        self.snapshots_dir = snapshots_dir  # dónde se guarda esa foto; None (tests): solo en memoria
 
     @property
     def context_tokens(self) -> int:
@@ -73,11 +78,20 @@ class ChatController:
         self.workspace = Workspace(path, profile.ignored_dirs, profile.listed_suffixes)
         self.profile = profile
         self._map_signature = None  # al abrir, comprobar si el código cambió mientras Grasp estaba cerrado
-        self._take_baseline()
+        saved = load_snapshot(self._snapshot_path()) if self.snapshots_dir else None
+        if saved is None:
+            self._take_baseline()
+        else:  # paso a medias de otra vez: se sigue revisando desde donde empezó
+            self.baseline = saved
         return self.workspace
+
+    def _snapshot_path(self) -> Path:
+        return snapshot_file(self.snapshots_dir, self.workspace.root)
 
     def _take_baseline(self) -> None:
         self.baseline = snapshot(self.workspace, self.profile.source_suffixes)
+        if self.snapshots_dir:
+            save_snapshot(self._snapshot_path(), self.baseline)
 
     # --- plan de implementación (pasos de REQUISITOS.md) ---
 
@@ -88,14 +102,30 @@ class ChatController:
             return None
         return {"steps": [{"text": s.text, "done": s.done} for s in steps], "current": current_index(steps)}
 
+    def run_checks(self) -> TestResult | None:
+        """«Comprobar»: ejecuta los tests del proyecto. None si no es un proyecto Python (aún no se sabe comprobar).
+        Lanza WorkspaceError si no hay carpeta abierta."""
+        if self.workspace is None:
+            raise WorkspaceError("Primero abre la carpeta del proyecto.")
+        if not any(f.endswith(".py") for f in self.workspace.list_files()):
+            return None  # ponytail: solo pytest; JUnit (Java) y el Test Runner de Unity cuando haga falta
+        return run_tests(self.workspace.root)
+
     def complete_step(self) -> dict | None:
         """Marca el paso actual como hecho en REQUISITOS.md y empieza el siguiente (nueva foto del código).
-        Lanza WorkspaceError si no hay paso pendiente."""
+        Si el paso tiene criterios, antes pasa los tests: con alguno en rojo (o sin tests) no avanza.
+        Lanza WorkspaceError si no hay paso pendiente o si los tests no lo permiten."""
         document = self._read_requirements()
         steps = parse_steps(document or "")
         index = current_index(steps)
         if index is None:
             raise WorkspaceError("No hay ningún paso pendiente en el plan.")
+        if steps[index].criteria and (result := self.run_checks()):  # sin Python o sin pytest, se deja avanzar
+            if result.status == FAILED:
+                raise WorkspaceError("Los tests no pasan todavía: pulsa «Comprobar» para ver qué falla.")
+            if result.status == NO_TESTS:
+                raise WorkspaceError("Este paso tiene criterios de aceptación, pero el proyecto no tiene tests. "
+                                     "Escribe un test por criterio (archivos test_*.py) y vuelve a probar.")
         write_file(self.workspace, REQUIREMENTS_FILE, mark_done(document.replace("\r\n", "\n"), index))
         self._take_baseline()
         return self.progress()
@@ -236,8 +266,12 @@ class ChatController:
             mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
         elif trace:
             mode_instructions = DEBUG_INSTRUCTIONS
-        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños
-        phase = Message("system", phase_note(requirements)) if self.workspace and not (edit and not has_plan) else None
+        elif self.profile is DATOS or is_data_question(text):  # pregunta de datos o estadística: su propio guion
+            mode_instructions = DATA_INSTRUCTIONS
+        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños.
+        # En un proyecto de datos sin REQUISITOS.md no se empuja el proceso: quien analiza viene a por consejo
+        wants_phase = self.workspace and not (edit and not has_plan) and not (self.profile is DATOS and requirements is None)
+        phase = Message("system", phase_note(requirements)) if wants_phase else None
         fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)

@@ -33,7 +33,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 client = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
 model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
-                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL),
+                                   config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL, config.MODEL_DATA),
                                    config.CONTEXT_TOKENS)
 controller = ChatController(
     client,
@@ -41,6 +41,7 @@ controller = ChatController(
     8192,  # solo si el cliente no dice su memoria (tests)
     FileDescriber(client, config.DATA_DIR / "grasp.db"),
     FileSelector(client),
+    config.DATA_DIR / "fotos",  # foto del código al empezar cada paso (modo Revisar)
 )
 
 
@@ -175,6 +176,15 @@ def chat(conversation_id: int, q: Question):
     if stream is None:
         raise HTTPException(404, "Conversación no encontrada")
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
+
+
+@app.post("/workspace/check")
+def run_checks():
+    try:
+        result = controller.run_checks()
+    except WorkspaceError as e:
+        raise HTTPException(409, str(e))
+    return {"status": result.status, "output": result.output} if result else {"status": None, "output": ""}
 
 
 @app.post("/workspace/plan/step-done")

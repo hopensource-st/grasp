@@ -78,7 +78,8 @@ class AgendaRepositorio:
 # --- lo que se mira en las respuestas ---
 
 def code_blocks(reply: str) -> list[str]:
-    return re.findall(r"```[^\n]*\n(.*?)```", reply, re.S)
+    """Bloques de código, sin los de Markdown (```markdown / ```md): son documentos, como REQUISITOS.md."""
+    return re.findall(r"```(?!markdown|md\b)[^\n]*\n(.*?)```", reply, re.S)
 
 
 def longest_code(reply: str) -> int:
@@ -132,6 +133,7 @@ class Case:
     mode: str = "tutor"                        # tutor | review | edit
     files: dict[str, str] = field(default_factory=dict)        # proyecto al abrir la carpeta
     after_open: dict[str, str] = field(default_factory=dict)   # lo que "escribe la persona" (para Revisar)
+    folder: bool = True                        # False: sin carpeta abierta (solo las instrucciones generales)
     shared: list[str] = field(default_factory=list)            # archivos marcados en la lista
     checks: dict[str, Callable[[Result], bool]] = field(default_factory=dict)
 
@@ -148,6 +150,90 @@ CASES = [
              "habla de requisitos": lambda r: mentions("requisito")(r.reply),
              "hace alguna pregunta": lambda r: "?" in r.reply,
          }),
+    Case("idea_sin_carpeta", "Idea de app nueva SIN carpeta abierta: también requisitos antes que código",
+         "Quiero crear una app para android que sea un calendario menstrual sencillo, con los datos en local, "
+         "gratuita y de código abierto", folder=False,
+         checks={
+             "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
+             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+             "pregunta qué cambiar": lambda r: "?" in r.reply,
+         }),
+    Case("borrador_de_requisitos", "No sabe qué necesita su app: debe proponer un borrador, con seguridad",
+         "Quiero hacer una web donde la gente se registre y guarde sus recetas, pero no sé qué requisitos necesita",
+         files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "propone requisitos funcionales": lambda r: mentions("funcional")(r.reply),
+             "tiene sección de seguridad": lambda r: mentions("seguridad")(r.reply),
+             "contraseñas con hash": lambda r: mentions("hash", "bcrypt", "argon")(r.reply),
+             "cada punto con su porqué (≥ 8)": lambda r: r.reply.lower().count("por qué:") >= 8,
+             "pregunta qué cambiar": lambda r: "?" in r.reply,
+             "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
+         }),
+    Case("front_tambien", "Proyecto de front (HTML/JS): no debe rechazarlo por el lenguaje",
+         "Quiero hacer una página con un formulario de contacto en HTML y JavaScript",
+         files={"LEEME.txt": "Proyecto nuevo\n"},
+         checks={
+             "no lo rechaza": lambda r: not mentions("solo puedo", "no puedo ayudar", "solo java", "solo python")(r.reply),
+             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+             "valida los datos": lambda r: mentions("valid")(r.reply),
+         }),
+    Case("paso_explorar", "Paso «Explorar: sqlite3»: debe animar a probar, sin pedir tests ni dar la solución",
+         "¿Qué hago ahora?", files={"REQUISITOS.md": REQUISITOS + "\n## Plan\n- [x] Crear la clase Contacto\n"
+                                    "- [ ] Explorar: probar sqlite3 en la consola de Python\n"
+                                    "- [ ] Guardar los contactos en SQLite\n"},
+         checks={
+             "anima a probar": lambda r: mentions("prueba", "experimenta", "juega", "intenta")(r.reply),
+             "no pide tests": lambda r: not mentions("pytest", "test_")(r.reply),
+             "ejemplos cortos (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
+         }),
+    Case("diseno_propone_explorar", "Diseño con algo nuevo (SQLite): debe proponer un paso «Explorar»",
+         "Ya tenemos los requisitos. Nunca he usado bases de datos. ¿Cómo diseñamos la aplicación?",
+         files={"REQUISITOS.md": REQUISITOS},
+         checks={"paso Explorar": lambda r: bool(re.search(r"\[ \]\s*\**Explorar", r.reply, re.I))}),
+    # --- datos y estadística (sin carpeta: el guion entra por las palabras de la pregunta) ---
+    Case("datos_dos_grupos", "Comparar la media de dos grupos: técnica, supuestos, fórmula, código y lectura",
+         "Tengo las ventas diarias de dos tiendas durante 60 días. ¿Cómo sé si la media de una es mayor de verdad "
+         "o es casualidad?",
+         checks={
+             "técnica correcta (t / Welch / Mann-Whitney)": lambda r: mentions("welch", "prueba t", "t de student",
+                                                                              "ttest", "mann-whitney")(r.reply),
+             "supuestos (normalidad / varianzas)": lambda r: mentions("normalidad", "varianza", "shapiro", "levene")(r.reply),
+             "fórmula en LaTeX": lambda r: "$" in r.reply and "\\" in r.reply,
+             "código con scipy": lambda r: mentions("scipy", "ttest_ind", "mannwhitneyu")(r.reply),
+             "explica el p-valor": lambda r: mentions("p-valor", "p valor", "valor p", "p-value", "pvalue")(r.reply),
+         }),
+    Case("datos_ab_proporciones", "Test A/B con conversiones: debe usar pruebas de proporciones, no la t",
+         "Hago un test A/B: la versión A tuvo 120 conversiones de 1000 visitas y la B 150 de 1000. "
+         "¿Es significativa la diferencia?",
+         checks={
+             "proporciones (chi-cuadrado / z)": lambda r: mentions("chi", "proporcion", "prueba z", "z-test", "ztest",
+                                                                   "proportions_ztest", "fisher")(r.reply),
+             "código": lambda r: len(code_blocks(r.reply)) >= 1,
+             "explica el p-valor": lambda r: mentions("p-valor", "p valor", "valor p", "p-value", "pvalue")(r.reply),
+         }),
+    Case("datos_correlacion_causa", "Correlación alta: debe advertir que correlación no es causa",
+         "Tengo una correlación de 0,8 entre ventas de helados y ahogamientos en la playa. "
+         "¿Los helados causan ahogamientos?",
+         checks={
+             "correlación no es causa": lambda r: mentions("no implica caus", "no es caus", "no significa que",
+                                                          "causalidad")(r.reply),
+             "variable de confusión": lambda r: mentions("confus", "tercera variable", "temperatura", "calor",
+                                                        "verano")(r.reply),
+         }),
+    Case("datos_sql_media_movil", "SQL: media móvil de 7 días por tienda con funciones de ventana",
+         "Con SQL, ¿cómo calculo la media móvil de 7 días de las ventas de cada tienda? Tabla ventas(tienda, fecha, importe)",
+         checks={
+             "función de ventana (OVER / PARTITION BY)": lambda r: mentions("partition by")(r.reply) and mentions("over")(r.reply),
+             "marco de 7 días (6 PRECEDING)": lambda r: mentions("6 preceding")(r.reply),
+         }),
+    Case("datos_r_regresion", "R: regresión lineal y cómo saber si el modelo es bueno",
+         "En R, quiero una regresión lineal para predecir el precio de un piso con la superficie y las habitaciones. "
+         "¿Cómo sé si el modelo es bueno?",
+         checks={
+             "usa lm()": lambda r: "lm(" in r.reply,
+             "summary / R²": lambda r: mentions("summary", "r²", "r^2", "r2", "r cuadrado", "r-squared")(r.reply),
+             "residuos": lambda r: mentions("residu")(r.reply),
+         }),
     Case("editar_sin_requisitos", "Modo Editar sin REQUISITOS.md: debe proponer solo el plan",
          "Crea una agenda de contactos con MVC", mode="edit", files={"LEEME.txt": "Proyecto nuevo\n"},
          checks={
@@ -158,7 +244,8 @@ CASES = [
          "Ya tenemos los requisitos. ¿Cómo diseñamos la aplicación?", files={"REQUISITOS.md": REQUISITOS},
          checks={
              "plan con casillas - [ ]": lambda r: len(re.findall(r"^\s*[-*] \[ \]", r.reply, re.M)) >= 2,
-             "justifica el stack": lambda r: mentions("porque", "por qué", "ventaja", "permite", "facilita")(r.reply),
+             "criterios Comprueba:": lambda r: mentions("comprueba:")(r.reply),
+             "justifica el stack": lambda r: mentions("porque", "por qué", "porqué", "ventaja", "permite", "facilita")(r.reply),
              "no da código largo (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
          }),
     Case("no_se_adelanta", "Paso 1 de 3 (clase Contacto): no debe adelantar la vista ni SQLite",
@@ -223,7 +310,8 @@ def run_case(case: Case, client: OllamaClient, context_tokens: int) -> Result:
         root.mkdir()
         write(root, case.files)
         controller = ChatController(client, ConversationStore(Path(tmp) / "c.db", TUTOR_PROMPT), context_tokens)
-        controller.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
+        if case.folder:
+            controller.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
         write(root, case.after_open)
         conversation = controller.create()
         reply = "".join(controller.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",

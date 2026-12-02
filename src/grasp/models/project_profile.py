@@ -128,11 +128,59 @@ UNITY = ProjectProfile(
                   "herramientas de editor en Assets/Editor/. Un archivo .cs por clase, con el mismo nombre que la clase."),
 )
 
-PROFILES = (MVC, UNITY)
+# --- Análisis de datos (Python, SQL, R) ---
+
+REUSABLE, ANALYSIS, DATA_TESTS = "Código reutilizable", "Scripts y análisis", "Tests"
+REUSABLE_FOLDERS = ("src", "lib", "utils", "pipeline", "pipelines", "features", "etl", "transform", "transformaciones")
+
+
+def _classify_data(path: str, code: str) -> str:
+    p = PurePosixPath(path.lower())
+    if "tests" in p.parts[:-1] or p.name.startswith("test_"):
+        return DATA_TESTS
+    return REUSABLE if any(part in REUSABLE_FOLDERS for part in p.parts[:-1]) else ANALYSIS
+
+
+DATOS = ProjectProfile(
+    id="datos", name="Análisis de datos (Python, SQL, R)",
+    source_suffixes=(".py",),  # ponytail: el mapa solo analiza Python; los .sql, .R y notebooks se listan y se leen
+    layers=(REUSABLE, ANALYSIS, DATA_TESTS),
+    classify=_classify_data,
+    forbidden={(REUSABLE, ANALYSIS): "el código reutilizable no debería depender de un script o análisis suelto"},
+    map_intro=("Los notebooks y scripts **exploran y analizan**; lo que se repite (cargar, limpiar, calcular) va en "
+               "**código reutilizable** con sus **tests**. Las dependencias van de los análisis al código reutilizable."),
+    tutor_notes=("Proyecto de análisis de datos. La persona analiza; ayúdale con el criterio teórico y el código. "
+                 "Estructura recomendada: notebooks para explorar, funciones reutilizables en módulos .py (src/) con "
+                 "tests, datos originales en data/raw sin modificar nunca y resultados en data/processed. "
+                 "Semilla fija (random_state) para que los resultados se puedan repetir."),
+    ignored_dirs=frozenset({".ipynb_checkpoints", "mlruns", "wandb"}),
+)
+DATA_SUFFIXES = (".ipynb", ".r", ".rmd", ".qmd")
+DATA_LIBRARIES = re.compile(r"\b(pandas|polars|scikit-learn|sklearn|statsmodels|scipy)\b", re.I)
+
+PROFILES = (MVC, UNITY, DATOS)
+
+
+def _looks_like_data(root: Path) -> bool:
+    """Notebooks o archivos de R en los dos primeros niveles, o librerías de datos entre las dependencias."""
+    if any(p.suffix.lower() in DATA_SUFFIXES for pattern in ("*", "*/*") for p in root.glob(pattern)):
+        return True
+    for name in ("requirements.txt", "pyproject.toml", "environment.yml"):
+        try:
+            if DATA_LIBRARIES.search((root / name).read_text(encoding="utf-8", errors="replace")):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def detect_profile(root: str | Path) -> ProjectProfile:
     root = Path(root)
     if (root / "Assets").is_dir() and (root / "ProjectSettings").is_dir():
         return UNITY
+    # sin "models": en datos también existe (src/models/ con los modelos estadísticos, como en cookiecutter-data-science)
+    mvc_folders = any((root / d).is_dir() or (root / "src" / d).is_dir()
+                      for d in ("controllers", "views", "controladores", "vistas"))
+    if not mvc_folders and _looks_like_data(root):  # una aplicación MVC que usa pandas sigue siendo MVC
+        return DATOS
     return MVC

@@ -8,14 +8,24 @@ import socket
 import sys
 import threading
 import time
+from datetime import date
+from pathlib import Path
 
 import uvicorn
 import webview
 
-from grasp import config, ollama_setup
+from grasp import __version__, config, ollama_setup
 from grasp.models.llm_client import OllamaClient
 
 URL = f"http://{config.HOST}:{config.PORT}"
+
+
+def window_title() -> str:
+    """"Grasp 0.2.0", y en el .exe también el día en que se compiló: así se ve si es una versión vieja."""
+    if getattr(sys, "frozen", False):  # dentro de Grasp.exe (PyInstaller)
+        built = date.fromtimestamp(Path(sys.executable).stat().st_mtime)
+        return f"Grasp {__version__} · compilado el {built:%d-%m-%Y}"
+    return f"Grasp {__version__}"
 
 
 # ponytail: avisos con MessageBox de Windows (solo Windows); usar tkinter.messagebox si algún día hay Mac/Linux
@@ -101,7 +111,7 @@ def main():
         return
 
     # text_select=True: pywebview bloquea por defecto seleccionar texto con el ratón (y por tanto Ctrl+C)
-    webview.create_window("Grasp", URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi(),
+    webview.create_window(window_title(), URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi(),
                           text_select=True)
     webview.start()  # bloquea hasta que se cierra la ventana
     server.should_exit = True
