@@ -1,7 +1,7 @@
 import pytest
 
 from grasp.controllers.chat import ChatController
-from grasp.models.code_edit import FileEdit, apply_changes, parse_edits, plan_changes, undo_changes
+from grasp.models.code_edit import FileEdit, apply_changes, complete_paths, parse_edits, plan_changes, undo_changes
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import Workspace, WorkspaceError
 
@@ -405,3 +405,26 @@ def test_sin_propuesta_no_hay_pregunta(tmp_path):
     controller = ChatController(FakeClient("x"), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     with pytest.raises(WorkspaceError):
         controller.proposal_quiz(controller.create().id)
+
+
+def test_ruta_sin_la_carpeta_de_arriba_se_completa_si_el_modelo_leyo_el_archivo(tmp_path):
+    (tmp_path / "agenda" / "models").mkdir(parents=True)
+    (tmp_path / "agenda" / "models" / "contacto.py").write_text(CUENTA, encoding="utf-8")
+    ws = Workspace(tmp_path)
+    edits = complete_paths(ws, [FileEdit("models/contacto.py", CUENTA_NUEVA)], seen=["agenda/models/contacto.py"])
+    assert edits[0].path == "agenda/models/contacto.py" and edits[0].guessed
+    changes, errors = plan_changes(ws, edits, seen=["agenda/models/contacto.py"])
+    assert errors == [] and changes[0].old == CUENTA
+
+
+def test_ruta_sin_la_carpeta_de_arriba_no_se_completa_si_no_lo_leyo_o_hay_dos(tmp_path):
+    for top in ("agenda", "otra"):
+        (tmp_path / top / "models").mkdir(parents=True)
+        (tmp_path / top / "models" / "contacto.py").write_text(CUENTA, encoding="utf-8")
+    ws = Workspace(tmp_path)
+    no_leido = complete_paths(ws, [FileEdit("models/contacto.py", CUENTA_NUEVA)], seen=[])
+    dos = complete_paths(ws, [FileEdit("models/contacto.py", CUENTA_NUEVA)],
+                         seen=["agenda/models/contacto.py", "otra/models/contacto.py"])
+    assert no_leido[0].path == dos[0].path == "models/contacto.py"
+    _, errors = plan_changes(ws, dos, seen=[])
+    assert "no existe, pero sí" in errors[0]
