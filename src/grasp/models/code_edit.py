@@ -16,7 +16,7 @@ from grasp.models.workspace import Workspace, WorkspaceError
 
 EDIT_INSTRUCTIONS = """\
 MODO EDITAR: la persona YA te ha pedido que cambies su código. Esto anula la regla de no dar la solución: \
-no hagas preguntas, propón los cambios ahora.
+no hagas preguntas, propón los cambios ahora. Si se sale del paso actual del plan, hazlo igual y dilo en una frase.
 1. Explica cada cambio para que la persona pueda revisarlo con conocimiento de causa: UNA línea por punto, \
 sin introducción ni resumen final. Por cada cambio:
    - Qué: archivo y función o clase que cambia.
@@ -241,6 +241,113 @@ def parse_edits(reply: str, only_shared_file: str | None = None,
                 edits.append(FileEdit(path, textwrap.dedent(block["code"]), guessed=True))
                 taken.add(path)
     return edits
+
+
+# --- Ediciones precisas (modelos grandes, por API): solo el trozo que cambia ---
+# Los modelos grandes copian el texto exacto de forma fiable: en vez del archivo (o la clase) entero, escriben
+# qué líneas hay ahora y cómo quedan. Gastan muchos menos tokens y no pueden cambiar lo que no se pidió.
+REPLACE_INSTRUCTIONS = """\
+MODO EDITAR: la persona ya te ha pedido el cambio: hazlo ahora, sin preguntas. Si se sale del paso actual \
+del plan, hazlo igual y dilo en una frase.
+1. Explica cada cambio en UNA línea: `archivo`: qué cambia y por qué (el concepto, en pocas palabras). \
+Sin introducción ni resumen.
+2. En un archivo que ya existe, escribe solo el trozo que cambia, así:
+
+archivo: ruta/del/archivo.py
+<<<<<<< BUSCAR
+las líneas que hay ahora, copiadas tal cual (con su sangría), las justas para que no se repitan en el archivo
+=======
+cómo quedan esas líneas
+>>>>>>> REEMPLAZAR
+
+Varios trozos: un bloque por trozo, en el orden del archivo. Para quitar líneas, deja vacío lo de REEMPLAZAR.
+3. Archivo nuevo: "archivo: ruta" y debajo el archivo entero en un bloque de código.
+4. Borrar un archivo: una línea "borrar: ruta" y por qué.
+Solo archivos que te han compartido o que aparecen en el mapa, con su ruta exacta.
+"""
+
+SR_BLOCK = re.compile(r"^[ \t]*<{5,9}[ \t]*BUSCAR[^\n]*\n(?P<search>.*?)^[ \t]*={5,9}[ \t]*\n(?P<replace>.*?)"
+                      r"^[ \t]*>{5,9}[ \t]*REEMPLAZAR[^\n]*(?:\n|\Z)", re.M | re.S | re.I)
+
+
+@dataclass
+class Replacement:
+    path: str | None  # None: el modelo no dijo el archivo
+    search: str
+    replace: str
+
+
+def split_replacements(reply: str, known_paths: list[str] = ()) -> tuple[list[Replacement], str]:
+    """Los bloques BUSCAR/REEMPLAZAR de la respuesta y el resto del texto sin ellos (ahí pueden venir archivos
+    nuevos o "borrar:", que lee parse_edits). Un bloque sin ruta cerca es del mismo archivo que el anterior."""
+    blocks, path = [], None
+    for m in SR_BLOCK.finditer(reply):
+        path = _path_nearby(reply[:m.start()], list(known_paths)) or path
+        blocks.append(Replacement(path, m["search"], m["replace"]))
+    rest = SR_BLOCK.sub("", reply)
+    # los modelos suelen meter los bloques entre ```: sin ellos, esas marcas quedan vacías y sobran
+    return blocks, CODE_BLOCK.sub(lambda b: b[0] if b["code"].strip() else "", rest)
+
+
+def _indent(line: str) -> str:
+    return line[:len(line) - len(line.lstrip())]
+
+
+def replace_once(text: str, search: str, replace: str) -> tuple[str, str]:
+    """(texto con el trozo cambiado, "") o (texto sin tocar, el problema). Primero busca el trozo exacto; si no
+    está, línea a línea sin contar la sangría ni los espacios del final (los modelos a veces los cambian), y
+    entonces mueve la sangría de lo nuevo para que encaje donde estaba lo viejo."""
+    if not search.strip():
+        return text, "el trozo a buscar está vacío"
+    # exacto, pero empezando en una línea: a mitad de línea faltaría su sangría y lo nuevo quedaría descolocado
+    starts = [m.start() for m in re.finditer(r"(?m)^" + re.escape(search), text)]
+    if len(starts) == 1:
+        return text[:starts[0]] + replace + text[starts[0] + len(search):], ""
+    if len(starts) > 1:
+        return text, "el trozo a buscar aparece varias veces"
+    lines = text.splitlines(keepends=True)
+    want = search.strip("\n").splitlines()
+    stripped = [w.strip() for w in want]
+    hits = [i for i in range(len(lines) - len(want) + 1)
+            if [line.strip() for line in lines[i:i + len(want)]] == stripped]
+    if len(hits) != 1:
+        return text, "no encuentro el trozo a buscar" if not hits else "el trozo a buscar aparece varias veces"
+    i = hits[0]
+    have, wrote = _indent(lines[i]), _indent(next(w for w in want if w.strip()))
+    new = []
+    for line in replace.strip("\n").splitlines():
+        if line.startswith(wrote):  # misma sangría relativa, colgada de la del archivo
+            line = have + line[len(wrote):]
+        new.append(line)
+    tail = "\n" if lines[i + len(want) - 1].endswith("\n") else ""
+    return "".join(lines[:i]) + ("\n".join(new) + tail if new else "") + "".join(lines[i + len(want):]), ""
+
+
+def apply_replacements(workspace: Workspace, blocks: list[Replacement]) -> tuple[list[FileEdit], list[str]]:
+    """Los archivos como quedan tras aplicar los trozos (en memoria: aún no se escribe nada) y los problemas.
+    Si un trozo de un archivo no encaja, ese archivo no se cambia entero: mejor nada que medio cambio."""
+    texts, errors, failed = {}, [], set()
+    for block in blocks:
+        if block.path is None:
+            errors.append("El modelo propone cambiar un trozo de código sin decir de qué archivo.")
+            continue
+        if block.path in failed:
+            continue
+        if block.path not in texts:
+            old = _read(workspace, block.path)
+            if old is None:
+                errors.append(f"El modelo quiere cambiar `{block.path}`, pero no existe.")
+                failed.add(block.path)
+                continue
+            texts[block.path] = old
+        new, problem = replace_once(texts[block.path], block.search, block.replace)
+        if problem:
+            errors.append(f"`{block.path}`: {problem}, así que no se cambia este archivo. Pide el cambio otra vez.")
+            failed.add(block.path)
+            del texts[block.path]
+            continue
+        texts[block.path] = new
+    return [FileEdit(path, text) for path, text in texts.items()], errors
 
 
 REQUIREMENT_SECTIONS = ("objetivo", "usuarios", "requisitos funcionales", "requisitos no funcionales",

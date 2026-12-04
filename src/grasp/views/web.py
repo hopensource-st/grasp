@@ -20,6 +20,7 @@ from grasp.models.settings import Settings
 from grasp.ollama_setup import gpu_memory_gb
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
+from grasp.models.api_client import AIClient
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import build_options
 from grasp.models.tutor_prompt import TUTOR_PROMPT
@@ -31,10 +32,11 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-client = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
-model_controller = ModelController(client, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
+ollama = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
+client = AIClient(ollama)  # Ollama o, si se elige, una API en internet con la clave del usuario
+model_controller = ModelController(ollama, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
                                    config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL, config.MODEL_DATA),
-                                   config.CONTEXT_TOKENS)
+                                   config.CONTEXT_TOKENS, ai=client)
 controller = ChatController(
     client,
     ConversationStore(config.DATA_DIR / "grasp.db", TUTOR_PROMPT),
@@ -48,6 +50,14 @@ controller = ChatController(
 class ModelChoice(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     remove_previous: bool = False
+
+
+class ApiChoice(BaseModel):
+    """Una IA en internet: proveedor, dirección (solo para «otro»), clave (vacía: la guardada) y modelo."""
+    provider: str = Field(min_length=1, max_length=40)
+    url: str = Field(default="", max_length=300)
+    key: str = Field(default="", max_length=500)
+    model: str = Field(default="", max_length=200)
 
 
 class Question(BaseModel):
@@ -97,6 +107,22 @@ def model_status():
 def choose_model(choice: ModelChoice):
     lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in model_controller.choose(choice.id, choice.remove_previous))
     return StreamingResponse(lines, media_type="application/x-ndjson")  # un JSON por línea: el progreso
+
+
+@app.post("/model/api/models")
+def api_models(choice: ApiChoice):
+    return model_controller.api_models(choice.provider, choice.url, choice.key)
+
+
+@app.post("/model/api")
+def use_api(choice: ApiChoice):
+    return model_controller.use_api(choice.provider, choice.url, choice.key, choice.model)
+
+
+@app.get("/conversations/{conversation_id}/usage")
+def usage(conversation_id: int):
+    """Tokens que gastó la última respuesta de esa conversación ({"entrada", "salida"}), o null (Ollama no lo dice)."""
+    return controller.usage.get(conversation_id)
 
 
 @app.get("/conversations")

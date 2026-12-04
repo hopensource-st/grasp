@@ -98,6 +98,18 @@
   #pullStatus { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
   #pullStatus[hidden] { display: none; }
   #pullBar { width: 100%; accent-color: var(--btn-fg); }
+  .usage { align-self: flex-start; font-size: 12px; color: var(--muted); margin: -4px 0 4px 4px; }
+  .ai-mode { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ai-mode label { flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+  .ai-mode label:has(input:checked) { border-color: var(--btn-fg); background: color-mix(in srgb, var(--btn) 30%, transparent); }
+  .setup-box { display: grid; gap: 10px; }
+  .setup-box[hidden] { display: none; }
+  #apiBox label { display: grid; gap: 4px; font-size: 14px; }
+  #apiBox input, #apiBox select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--bg); color: var(--fg); }
+  #apiBox a { color: var(--accent); font-size: 13px; justify-self: start; }
+  #apiBox .warning { color: var(--fg); background: color-mix(in srgb, var(--del) 15%, transparent); padding: 8px 10px; border-radius: 8px; }
+  .api-model { display: flex; gap: 6px; }
+  .api-model input { flex: 1; min-width: 0; }
   .setup-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .setup-actions button { padding: 8px 16px; }
   .assistant .mermaid { overflow-x: auto; text-align: center; margin: .5em 0; }
@@ -192,11 +204,32 @@
 <div id="setup" hidden>
   <div class="setup-card" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
     <h2 id="setupTitle">Elige el modelo de IA</h2>
-    <p id="setupHint"></p>
-    <div id="options" style="display:grid; gap:8px"></div>
-    <label id="removeOld" hidden style="display:flex; gap:8px; align-items:center; font-size:14px">
-      <input type="checkbox" id="removeOldBox" checked><span id="removeOldText"></span>
-    </label>
+    <div class="ai-mode">
+      <label><input type="radio" name="aiMode" value="local" checked> En este ordenador</label>
+      <label><input type="radio" name="aiMode" value="api"> En internet, con tu clave</label>
+    </div>
+    <div id="localBox" class="setup-box">
+      <p id="setupHint"></p>
+      <div id="options" style="display:grid; gap:8px"></div>
+      <label id="removeOld" hidden style="display:flex; gap:8px; align-items:center; font-size:14px">
+        <input type="checkbox" id="removeOldBox" checked><span id="removeOldText"></span>
+      </label>
+    </div>
+    <div id="apiBox" class="setup-box" hidden>
+      <p>Para ordenadores sin tarjeta gráfica potente: la IA funciona en un servicio de internet con tu propia cuenta.
+        La clave se guarda solo en este ordenador.</p>
+      <p class="warning">Lo que preguntas <strong>y el código de tu proyecto que Grasp lee</strong> se envían a ese
+        servicio. No lo uses con código privado o con contraseñas dentro.</p>
+      <label>Servicio <select id="apiProvider"></select></label>
+      <a id="apiKeysLink" target="_blank" rel="noopener">Consigue aquí tu clave</a>
+      <label id="apiUrlRow" hidden>Dirección de la API <input id="apiUrl" placeholder="https://…/v1"></label>
+      <label>Clave <input id="apiKey" type="password" autocomplete="off" spellcheck="false"></label>
+      <label>Modelo
+        <span class="api-model"><input id="apiModel" list="apiModels" autocomplete="off" spellcheck="false"
+          placeholder="Pulsa «Ver modelos» o escríbelo"><button type="button" class="ghost" id="apiList">Ver modelos</button></span>
+      </label>
+      <datalist id="apiModels"></datalist>
+    </div>
     <div id="pullStatus" hidden><progress id="pullBar" max="100"></progress><span id="pullText"></span></div>
     <div class="setup-actions">
       <button class="ghost" id="setupCancel" hidden>Cancelar</button>
@@ -492,7 +525,8 @@
   async function loadModel() {
     modelState = await (await api("GET", "/model")).json();
     const current = modelState.options.find((o) => o.id === modelState.model);
-    $("modelName").textContent = current ? current.name : (modelState.model || "sin elegir");
+    $("modelName").textContent = modelState.usar_api ? modelState.api.model + " (internet)"
+      : current ? current.name : (modelState.model || "sin elegir");
     $("changeModel").hidden = modelState.fixed;
     if (!modelState.ready && !modelState.fixed) openSetup(false);  // primera vez (o modelo borrado): hay que elegir
   }
@@ -524,13 +558,92 @@
       label.append(radio, title, info);
       return label;
     }));
+    // IA en internet: lo guardado (la clave no vuelve: se deja vacía y el servidor usa la guardada)
+    $("apiProvider").replaceChildren(...s.providers.map((p) => new Option(p.name, p.id)));
+    $("apiProvider").value = s.api?.provider || "infomaniak";
+    $("apiUrl").value = s.api?.provider === "otro" ? s.api.url : "";
+    $("apiKey").value = "";
+    $("apiKey").placeholder = s.api?.key_hint ? "Guardada (" + s.api.key_hint + "); escribe otra para cambiarla" : "";
+    $("apiModel").value = s.api?.model || "";
+    $("apiModels").replaceChildren();
+    showProvider();
+    setMode(s.usar_api || !s.ollama ? "api" : "local");
     $("pullStatus").hidden = true;
     $("setupCancel").hidden = !cancellable;
-    $("setupGo").disabled = !s.ollama;
     $("setup").hidden = false;
   }
 
+  function aiMode() { return document.querySelector('input[name="aiMode"]:checked').value; }
+
+  function setMode(mode) {
+    document.querySelector('input[name="aiMode"][value="' + mode + '"]').checked = true;
+    $("localBox").hidden = mode !== "local";
+    $("apiBox").hidden = mode !== "api";
+    $("pullStatus").hidden = true;
+    $("setupGo").disabled = mode === "local" && !modelState.ollama;
+    if (mode === "api") $("setupGo").textContent = "Probar y usar";
+    else document.querySelector('input[name="model"]:checked')?.onchange();  // pone su texto al botón
+  }
+  document.querySelectorAll('input[name="aiMode"]').forEach((r) => { r.onchange = () => setMode(r.value); });
+
+  function showProvider() {
+    const p = modelState.providers.find((x) => x.id === $("apiProvider").value);
+    $("apiUrlRow").hidden = p.id !== "otro";
+    $("apiKeysLink").hidden = !p.keys;
+    if (p.keys) $("apiKeysLink").href = p.keys;
+    $("apiModels").replaceChildren();
+  }
+  $("apiProvider").onchange = () => {
+    showProvider();
+    const same = $("apiProvider").value === modelState.api?.provider;
+    $("apiModel").value = same ? modelState.api.model : "";
+    $("apiKey").placeholder = same && modelState.api?.key_hint ? "Guardada (" + modelState.api.key_hint + ")" : "";
+  };
+
+  function apiChoice() {
+    return { provider: $("apiProvider").value, url: $("apiUrl").value, key: $("apiKey").value, model: $("apiModel").value };
+  }
+
+  function setupMessage(text) {
+    $("pullStatus").hidden = false;
+    $("pullBar").hidden = true;
+    $("pullText").textContent = text;
+  }
+
+  $("apiList").onclick = async () => {
+    $("apiList").disabled = true;
+    setupMessage("Consultando los modelos…");
+    try {
+      const result = await (await api("POST", "/model/api/models", apiChoice())).json();
+      if (result.error) return setupMessage(result.error);
+      $("apiModels").replaceChildren(...result.models.map((m) => new Option(m, m)));
+      setupMessage(result.models.length + " modelos disponibles: despliega la casilla «Modelo» para elegir uno.");
+      $("apiModel").focus();
+    } catch (err) {
+      setupMessage(err.message);
+    } finally {
+      $("apiList").disabled = false;
+    }
+  };
+
+  async function useApi() {
+    $("setupGo").disabled = $("setupCancel").disabled = true;
+    setupMessage("Probando la conexión…");
+    try {
+      const result = await (await api("POST", "/model/api", apiChoice())).json();
+      if (result.error) return setupMessage(result.error);
+      $("setup").hidden = true;
+      await loadModel();
+    } catch (err) {
+      setupMessage(err.message);
+    } finally {
+      $("setupGo").disabled = $("setupCancel").disabled = false;
+    }
+  }
+
   async function chooseModel() {
+    if (aiMode() === "api") return useApi();
+    $("pullBar").hidden = false;
     const id = document.querySelector('input[name="model"]:checked')?.value;
     if (!id) return;
     $("setupGo").disabled = $("setupCancel").disabled = true;
@@ -737,6 +850,19 @@
 
   // Envía una pregunta y muestra la respuesta según llega. mode: tutor | review | edit.
   // También la usan «Explícame esto» y la pregunta antes de aplicar (siempre en modo Tutor).
+  // con una IA de internet: lo que ha gastado la respuesta, debajo (no se guarda ni se le manda al modelo)
+  async function showUsage(out, id) {
+    try {
+      const u = await (await api("GET", "/conversations/" + id + "/usage")).json();
+      if (!u || u.entrada == null) return;
+      const note = document.createElement("div");
+      note.className = "usage";
+      note.textContent = u.entrada.toLocaleString("es-ES") + " tokens de entrada · "
+        + (u.salida ?? 0).toLocaleString("es-ES") + " de salida";
+      out.after(note);
+    } catch { /* sin la cifra se sigue igual */ }
+  }
+
   async function ask(question, mode) {
     send.disabled = true;
     bubble("user", question);
@@ -760,6 +886,7 @@
       }
       drawDiagrams(out);
       if (mode === "edit") foldCode(out);
+      showUsage(out, currentId);
       if (mode === "edit") await showProposal(currentId);
       refreshList();  // el título sale de la primera pregunta y la conversación sube arriba
     } catch (err) {
