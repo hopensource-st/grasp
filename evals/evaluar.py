@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 from grasp import config
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.code_edit import naming_problem
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient

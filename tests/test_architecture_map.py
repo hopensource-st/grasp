@@ -1,6 +1,6 @@
 import pytest
 
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, render_map, write_map
 from grasp.models.code_structure import analyze, find_violations
 from grasp.models.project_profile import CONTROLLER, MODEL, MVC, OTHER, VIEW

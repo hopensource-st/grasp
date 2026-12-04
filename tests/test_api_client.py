@@ -1,10 +1,10 @@
 import io
 
-from grasp.controllers.model_controller import ModelController
+from grasp.controllers.ai_model import AIModelController
 from grasp.models.api_client import AIClient, ApiClient
 from grasp.models.conversation import Message
 from grasp.models.settings import Settings
-from test_model_controller import FakeOllama
+from test_ai_model import FakeOllama
 
 
 class FakeApi:
@@ -33,7 +33,7 @@ def make(tmp_path, ollama=None, find=None):
     ollama = ollama or FakeOllama()
     ai = AIClient(ollama)
     extra = {"find_infomaniak": find} if find else {}
-    return ModelController(ollama, Settings(tmp_path / "settings.json"), None, ai=ai, make_api=FakeApi, **extra), ai
+    return AIModelController(ollama, Settings(tmp_path / "settings.json"), None, ai=ai, make_api=FakeApi, **extra), ai
 
 
 def test_usar_api_se_guarda_y_se_recuerda(tmp_path):

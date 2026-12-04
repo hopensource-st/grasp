@@ -152,8 +152,8 @@ src/grasp/
 │   ├── settings.py             preferencias guardadas (modelo elegido, clave y modelo de la API)
 │   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
 ├── controllers/          CONTROLADOR
-│   ├── chat_controller.py      conversaciones, proyecto y mapa
-│   └── model_controller.py     elegir el modelo: descargarlo (Ollama) o probar y guardar una API
+│   ├── chat.py                 conversaciones, proyecto y mapa
+│   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── views/                VISTA: rutas web (FastAPI) y la página del chat
 ```
 
@@ -254,10 +254,10 @@ No hace falta compilar en tu ordenador: lo hace GitHub ([`.github/workflows/publ
    ```powershell
    git checkout main
    git pull
-   git tag v0.4.0
-   git push origin v0.4.0
+   git tag v0.5.0
+   git push origin v0.5.0
    ```
-   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.4.0 → Publish release**.)
+   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.5.0 → Publish release**.)
 3. GitHub pasa los tests en un Windows suyo, compila `Grasp.exe` y crea la Release con el `.exe` y su huella SHA-256. Si un test falla, no se publica nada. Se sigue en la pestaña **Actions**.
 
 El enlace de descarga del README (`releases/latest/download/Grasp.exe`) pasa a dar la versión nueva sin tocar nada.

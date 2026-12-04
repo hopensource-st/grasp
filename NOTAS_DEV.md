@@ -72,11 +72,11 @@ src/grasp/
 │   ├── llm_client.py        OllamaClient
 │   └── tutor_prompt.py      las instrucciones del tutor
 ├── controllers/             CONTROLADOR: coordina
-│   └── chat_controller.py   ChatController
+│   └── chat.py              ChatController
 └── views/                   VISTA: lo que ve el usuario
     ├── web.py               rutas HTTP (FastAPI)
     └── static/index.html    la página del chat
-tests/test_chat_controller.py
+tests/test_chat.py
 ```
 
 **La regla de oro de MVC:** las dependencias solo van hacia dentro. `views` importa `controllers`, `controllers` importa `models`, y `models` no importa a nadie. Por eso se podría cambiar la web por una app de terminal sin tocar el Modelo.
@@ -168,7 +168,7 @@ Al primer arranque, la ventana de Grasp muestra los modelos de `model_catalog.py
 | Decisión | Por qué |
 |----------|---------|
 | Elegir dentro de la ventana, no con avisos de Windows | Se ven las opciones, sus tamaños y el progreso de una descarga de varios GB. También funciona en el navegador (Docker) |
-| Segundo controlador, `ModelController` | Una responsabilidad por controlador: `ChatController` no necesita saber nada de descargas |
+| Segundo controlador, `AIModelController` | Una responsabilidad por controlador: `ChatController` no necesita saber nada de descargas |
 | Catálogo como lista de datos (`ModelOption`) | Cambiar o añadir modelos es editar una lista, sin tocar lógica |
 | Recomendación con `nvidia-smi` | Da la memoria de la tarjeta NVIDIA. La RTX 4070 dice 12282 MiB = 11,99 GB: por eso el umbral del 14B es 11 y no 12. Sin NVIDIA se recomienda el ligero |
 | Solo se descargan modelos de la lista | La página no puede pedir descargar cualquier cosa |
@@ -326,6 +326,14 @@ El plan se guarda en **`REQUISITOS.md`**, en la raíz del proyecto:
 - **Java y C#**: un archivo por clase pública, llamado exactamente igual que la clase: `ContactoView.java`.
 
 Se aplica en tres sitios: la regla en el prompt del tutor, el ejemplo del modo Editar (los modelos pequeños copian el ejemplo) y la ruta que deduce Grasp (`AgendaController` → `controllers/agenda.py`). Además, `naming_problem` avisa sin IA si un archivo nuevo no cumple la convención. Es un aviso, no un bloqueo: el proyecto puede tener ya otra convención.
+
+**Grasp sigue su propia regla.** Los controladores de Grasp se llamaban `controllers/chat_controller.py` y `controllers/model_controller.py`: repetían la capa que ya dice la carpeta. Ahora son `controllers/chat.py` y `controllers/ai_model.py` (y sus tests, `test_chat.py` y `test_ai_model.py`). Se importan con `from grasp.controllers.chat import ChatController`: la ruta ya dice «controlador», el archivo dice de qué trata.
+
+| Decisión | Por qué |
+|----------|---------|
+| El sufijo se quita del archivo, pero no de la clase | La clase se usa lejos de su carpeta (`controller = ChatController(...)` en `web.py`), y ahí el sufijo dice su papel en MVC. Es la convención de casi todos los frameworks MVC y la misma que Grasp enseña (`views/contacto.py` con `class ContactoView`) |
+| `ai_model.py` y no `model.py` | En un proyecto MVC, `controllers/model.py` se confundiría con la capa Modelo. Este controlador trata del modelo de IA |
+| `AIModelController` y no `ModelController` | Por lo mismo: «Model» sonaba a la capa Modelo. La clase va a juego con su archivo |
 
 ---
 
@@ -610,3 +618,28 @@ La regla: en un bloque ```` ```markdown ````, el cierre de verdad es la **últim
 ---
 
 *Última actualización: 2026-11-28 — paso a Python con POO y MVC*
+
+---
+
+## Grasp al lado del editor (ventana partida)
+
+Grasp se usa casi siempre junto a un IDE, con la pantalla partida. En un monitor Full HD eso deja unos 960 px. Antes la barra lateral solo se plegaba por debajo de 700 px: a media pantalla seguía ocupando 260 px y el chat quedaba apretado.
+
+| Decisión | Por qué |
+|----------|---------|
+| La barra lateral se pliega por debajo de 1000 px | A media pantalla el chat ocupa todo el ancho. Las conversaciones y los archivos se abren con ☰ por encima, y se cierran pulsando en el chat o con Escape |
+| El botón ☰ se ve siempre | Con la ventana ancha pliega la barra lateral (y se recuerda en `localStorage`); con la estrecha la abre por encima. Antes solo aparecía en ventana estrecha y no había forma de esconder la barra para dar más sitio al chat |
+| Por debajo de 1000 px, cabecera más baja (logo y título más pequeños) | Es espacio vertical que se le quita a la conversación |
+| Por debajo de 640 px, el formulario y la barra de pasos en dos filas | Primero el cuadro de texto a todo el ancho, debajo el modo y Enviar. El texto del paso ocupa su propia línea en vez de cortarse con «…» |
+| Solo CSS con `@media` y dos líneas de JavaScript | No hace falta otra librería ni otra página: la misma se adapta al ancho |
+| La sombra de la barra lateral, solo cuando está abierta | Plegada, la sombra asomaba como una franja gris en el borde izquierdo |
+
+Comprobado con capturas de Edge sin interfaz (`msedge --headless --screenshot --window-size=960,800`) a 1400, 960 y 520 px.
+
+**«Siempre visible».** En la ventana de escritorio, una casilla al pie de la barra lateral deja Grasp encima del editor aunque se pulse en otra ventana (`on_top` de pywebview). La preferencia se guarda en `window.json`, en la carpeta de datos.
+
+| Decisión | Por qué |
+|----------|---------|
+| `window.json` aparte de `settings.json` | `settings.json` lo escribe `AIModelController` con su propia copia en memoria. Si dos objetos escriben el mismo archivo, cada uno borra lo que guardó el otro |
+| La casilla solo aparece en la ventana de escritorio | En el navegador (Docker), quedarse encima es cosa del sistema, no de la página. Se muestra al llegar el evento `pywebviewready` |
+| `on_top` se cambia en otro hilo | Cambiarlo dentro de la llamada de JavaScript dejaba la ventana colgada: Windows necesita el hilo de la ventana, y ese hilo está esperando a que la llamada termine. Se descubrió probando con un clic real en una ventana de verdad |

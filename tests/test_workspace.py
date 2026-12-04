@@ -1,6 +1,6 @@
 import pytest
 
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import MAX_FILE_BYTES, Workspace, WorkspaceError
 

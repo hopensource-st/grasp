@@ -99,7 +99,7 @@ def test_resumen_de_cambios_por_nombre():
 
 
 def test_la_propuesta_trae_resumen_contadores_y_aviso_de_eliminado(tmp_path):
-    from grasp.controllers.chat_controller import ChatController
+    from grasp.controllers.chat import ChatController
     from grasp.models.conversation_store import ConversationStore
 
     class Fake:

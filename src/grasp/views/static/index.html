@@ -28,6 +28,7 @@
   #list .empty { color: var(--muted); font-size: 13px; padding: 8px 10px; }
   aside .bottom { padding: 12px; border-top: 1px solid var(--line); }
   #deleteAll { width: 100%; }
+  #onTopRow { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; font-size: 13px; cursor: pointer; }
 
   /* sección del proyecto: carpeta abierta y archivos que se comparten con el tutor */
   #project { border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 45%; min-height: 0; }
@@ -121,7 +122,9 @@
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand img { width: 40px; height: 40px; }
   .brand h1 { margin: 0; font: 600 2rem/1 "Fraunces", Georgia, serif; letter-spacing: -.01em; }
-  #menu { display: none; justify-self: start; }
+  #menu { justify-self: start; }
+  /* ventana ancha: ☰ pliega la barra lateral y el chat ocupa todo el ancho */
+  @media (min-width: 1001px) { body.collapsed aside { display: none; } }
   button.danger:hover { color: #9b2c1f; border-color: #9b2c1f; }
   #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 860px; width: 100%; margin: 0 auto; }
   .msg { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); overflow-wrap: anywhere; min-width: 0; }
@@ -144,11 +147,30 @@
   button:disabled { opacity: .5; cursor: wait; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* ventana estrecha (o móvil): la barra lateral se abre por encima con el botón ☰ */
-  @media (max-width: 700px) {
-    #menu { display: inline-block; }
-    aside { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: 0 0 24px #0005; transform: translateX(-100%); transition: transform .2s; }
-    body.menu aside { transform: none; }
+  /* media pantalla junto al editor (960 px en un monitor Full HD), portátil o móvil: la barra lateral
+     se abre por encima con el botón ☰ y el chat ocupa todo el ancho */
+  @media (max-width: 1000px) {
+    aside { position: fixed; inset: 0 auto 0 0; z-index: 10; max-width: 85vw; transform: translateX(-100%); transition: transform .2s; }
+    body.menu aside { transform: none; box-shadow: 0 0 24px #0005; }
+    header { padding: 6px 12px; }
+    .brand img { width: 28px; height: 28px; }
+    .brand h1 { font-size: 1.4rem; }
+  }
+  /* columna estrecha: menos márgenes y el formulario y la barra de pasos en dos filas */
+  @media (max-width: 640px) {
+    #log { padding: 10px; gap: 10px; }
+    .msg { padding: 8px 10px; }
+    .user { max-width: 92%; }
+    .assistant pre { padding: 8px; font-size: 13px; }
+    form { flex-wrap: wrap; padding: 8px 10px; }
+    textarea { flex-basis: 100%; order: -1; }
+    #mode { flex: 1; padding: 6px 8px; }
+    #send { padding: 8px 16px; }
+    #context { padding: 6px 10px 0; }
+    #steps { flex-wrap: wrap; padding: 6px 10px; gap: 6px 10px; }
+    #stepText { flex-basis: 100%; order: -1; white-space: normal; }
+    #steps progress { flex: 1; }
+    #clear { font-size: 12px; padding: 4px 8px; }
   }
 </style>
 </head>
@@ -174,12 +196,15 @@
   </section>
   <div class="bottom">
     <p id="modelInfo">Modelo: <span id="modelName">…</span><button class="link" id="changeModel" hidden>Cambiar</button></p>
+    <label id="onTopRow" hidden title="La ventana de Grasp se queda encima del editor aunque pulses en otra ventana">
+      <input type="checkbox" id="onTop"> Siempre visible
+    </label>
     <button class="ghost danger" id="deleteAll">Borrar todas las conversaciones</button>
   </div>
 </aside>
 <main>
   <header>
-    <button class="ghost" id="menu" aria-label="Conversaciones">☰</button>
+    <button class="ghost" id="menu" aria-label="Mostrar u ocultar la barra lateral" title="Mostrar u ocultar la barra lateral">☰</button>
     <div class="brand"><img src="/static/logo.png" alt=""><h1>Grasp</h1></div>
     <button class="ghost danger" id="clear" title="El tutor olvida lo hablado; la conversación sigue en la lista" hidden>Vaciar conversación</button>
   </header>
@@ -926,7 +951,27 @@
   $("new").onclick = newConversation;
   $("clear").onclick = clearConversation;
   $("deleteAll").onclick = deleteAll;
-  $("menu").onclick = () => document.body.classList.toggle("menu");
+  // «Siempre visible»: solo en la ventana de escritorio (en el navegador lo decide el sistema)
+  async function setupOnTop() {
+    if (!window.pywebview?.api?.get_on_top) return;
+    $("onTop").checked = await window.pywebview.api.get_on_top();
+    $("onTop").onchange = () => window.pywebview.api.set_on_top($("onTop").checked);
+    $("onTopRow").hidden = false;
+  }
+  if (window.pywebview?.api) setupOnTop(); else window.addEventListener("pywebviewready", setupOnTop);
+  // ☰: en ventana estrecha abre la barra por encima; en ancha la pliega (y se recuerda)
+  const narrow = matchMedia("(max-width: 1000px)");
+  try { document.body.classList.toggle("collapsed", localStorage.getItem("grasp.collapsed") === "1"); } catch {}
+  $("menu").onclick = () => {
+    if (narrow.matches) { document.body.classList.toggle("menu"); return; }
+    const collapsed = document.body.classList.toggle("collapsed");
+    try { localStorage.setItem("grasp.collapsed", collapsed ? "1" : "0"); } catch {}
+  };
+  // con la barra lateral abierta por encima, pulsar en el chat o Escape la cierra
+  document.querySelector("main").addEventListener("click", e => {
+    if (!e.target.closest("#menu")) document.body.classList.remove("menu");
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("menu"); });
   $("openFolder").onclick = openFolder;
   $("closeFolder").onclick = closeFolder;
   $("filter").oninput = renderFiles;

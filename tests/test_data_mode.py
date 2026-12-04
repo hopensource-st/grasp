@@ -1,4 +1,4 @@
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.data_question import is_data_question
 from grasp.models.project_profile import DATOS, MVC, detect_profile

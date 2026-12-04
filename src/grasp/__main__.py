@@ -16,6 +16,7 @@ import webview
 
 from grasp import __version__, config, ollama_setup
 from grasp.models.llm_client import OllamaClient
+from grasp.models.settings import Settings
 
 URL = f"http://{config.HOST}:{config.PORT}"
 
@@ -43,6 +44,18 @@ def error(text: str) -> None:
 
 class DesktopApi:
     """Funciones de Python que la página puede llamar desde JavaScript (window.pywebview.api.*)."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings  # preferencias de la ventana (window.json, aparte de settings.json)
+
+    def get_on_top(self) -> bool:
+        return bool(self.settings.get("on_top", False))
+
+    def set_on_top(self, on: bool) -> None:
+        """«Siempre visible»: la ventana se queda encima del editor aunque se pulse en otra."""
+        self.settings.set("on_top", bool(on))
+        # En otro hilo: cambiarlo dentro de esta llamada de JavaScript bloquea la ventana, que espera la respuesta
+        threading.Thread(target=setattr, args=(webview.windows[0], "on_top", bool(on)), daemon=True).start()
 
     def pick_folder(self) -> str | None:
         result = webview.windows[0].create_file_dialog(webview.FileDialog.FOLDER)
@@ -111,8 +124,9 @@ def main():
         return
 
     # text_select=True: pywebview bloquea por defecto seleccionar texto con el ratón (y por tanto Ctrl+C)
-    webview.create_window(window_title(), URL, width=1100, height=760, min_size=(420, 500), js_api=DesktopApi(),
-                          text_select=True)
+    desktop = DesktopApi(Settings(config.DATA_DIR / "window.json"))
+    webview.create_window(window_title(), URL, width=1100, height=760, min_size=(420, 500), js_api=desktop,
+                          text_select=True, on_top=desktop.get_on_top())
     webview.start()  # bloquea hasta que se cierra la ventana
     server.should_exit = True
 
