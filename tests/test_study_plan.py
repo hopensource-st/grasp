@@ -1,6 +1,6 @@
 import pytest
 
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import WorkspaceError
 from grasp.models.study_plan import DESIGN_PHASE, REQUIREMENTS_PHASE, current_index, mark_done, parse_steps, phase_note

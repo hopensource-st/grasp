@@ -13,8 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from grasp import config
-from grasp.controllers.chat_controller import ChatController
-from grasp.controllers.model_controller import ModelController
+from grasp.controllers.chat import ChatController
+from grasp.controllers.ai_model import AIModelController
 from grasp.models.architecture_map import FileDescriber
 from grasp.models.settings import Settings
 from grasp.ollama_setup import gpu_memory_gb
@@ -32,9 +32,9 @@ app = FastAPI(title="Grasp")
 # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-ollama = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone ModelController
+ollama = OllamaClient(config.OLLAMA_URL, None)  # el modelo y su memoria los pone AIModelController
 client = AIClient(ollama)  # Ollama o, si se elige, una API en internet con la clave del usuario
-model_controller = ModelController(ollama, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
+ai_model_controller = AIModelController(ollama, Settings(config.DATA_DIR / "settings.json"), gpu_memory_gb(),
                                    config.MODEL_OVERRIDE, build_options(config.MODEL_LIGHT, config.MODEL_POWERFUL, config.MODEL_DATA),
                                    config.CONTEXT_TOKENS, ai=client)
 controller = ChatController(
@@ -100,23 +100,23 @@ def index():
 
 @app.get("/model")
 def model_status():
-    return model_controller.status()
+    return ai_model_controller.status()
 
 
 @app.post("/model")
 def choose_model(choice: ModelChoice):
-    lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in model_controller.choose(choice.id, choice.remove_previous))
+    lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in ai_model_controller.choose(choice.id, choice.remove_previous))
     return StreamingResponse(lines, media_type="application/x-ndjson")  # un JSON por línea: el progreso
 
 
 @app.post("/model/api/models")
 def api_models(choice: ApiChoice):
-    return model_controller.api_models(choice.provider, choice.url, choice.key)
+    return ai_model_controller.api_models(choice.provider, choice.url, choice.key)
 
 
 @app.post("/model/api")
 def use_api(choice: ApiChoice):
-    return model_controller.use_api(choice.provider, choice.url, choice.key, choice.model)
+    return ai_model_controller.use_api(choice.provider, choice.url, choice.key, choice.model)
 
 
 @app.get("/conversations/{conversation_id}/usage")

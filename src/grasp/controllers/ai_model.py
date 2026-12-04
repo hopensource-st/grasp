@@ -7,7 +7,7 @@ from grasp.models.model_catalog import DEFAULT_OPTIONS, ModelOption, find_option
 from grasp.models.settings import Settings
 
 
-class ModelController:
+class AIModelController:
     """Elegir, descargar y recordar el modelo de IA: uno de Ollama en este ordenador o uno en internet (API)."""
 
     def __init__(self, client: OllamaClient, settings: Settings, gpu_memory_gb: float | None,

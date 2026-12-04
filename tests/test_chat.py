@@ -1,4 +1,4 @@
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.conversation import Conversation, Message
 from grasp.models.conversation_store import ConversationStore
 

@@ -1,6 +1,6 @@
 import pytest
 
-from grasp.controllers.chat_controller import ChatController
+from grasp.controllers.chat import ChatController
 from grasp.models.code_edit import FileEdit, apply_changes, parse_edits, plan_changes, undo_changes
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import Workspace, WorkspaceError

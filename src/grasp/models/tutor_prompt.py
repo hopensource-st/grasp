@@ -82,7 +82,7 @@ o qué concepto aplica (no qué línea cambia ni detalles de memoria). Responde 
 """
 
 # Modo Editar sin plan (no hay REQUISITOS.md o no tiene pasos): el plan va antes que el código.
-# Grasp además bloquea los archivos de código nuevos hasta que haya plan (chat_controller).
+# Grasp además bloquea los archivos de código nuevos hasta que haya plan (controllers/chat.py).
 NO_PLAN_EDIT_NOTE = f"""\
 IMPORTANTE: el proyecto aún no tiene plan. Si se pide crear algo nuevo, NO escribas código: \
 propón ÚNICAMENTE el archivo {REQUIREMENTS_FILE} completo (si ya existe, entero, con lo que falta añadido). \
