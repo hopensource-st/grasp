@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
 from grasp.models.code_edit import (EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS, FileChange, FileEdit, apply_changes,
-                                    apply_replacements, naming_problem, split_replacements, parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
+                                    apply_replacements, complete_paths, naming_problem, split_replacements, parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
@@ -347,6 +347,7 @@ class ChatController:
                 edits.append(FileEdit(REQUIREMENTS_FILE, doc, guessed=True))
             if edits or replace_errors:
                 seen = files + ([REQUIREMENTS_FILE] if requirements is not None else [])  # va siempre en el contexto
+                edits = complete_paths(self.workspace, edits, seen)
                 changes, errors = plan_changes(self.workspace, edits, seen=seen)
                 errors = replace_errors + errors
                 if not has_plan:  # regla fija: sin plan no se crea código nuevo, lo diga o no el modelo
@@ -357,7 +358,7 @@ class ChatController:
                                       " con sus requisitos, el diseño y los pasos (- [ ] paso). Pide primero ese "
                                       "documento; el código llegará paso a paso. No se ha creado: " +
                                       ", ".join(f"`{c.path}`" for c in blocked) + ".")
-                warnings = [f"Ruta deducida por Grasp (el modelo no la indicó): `{e.path}`" for e in edits if e.guessed]
+                warnings = [f"Ruta deducida por Grasp (el modelo no la indicó completa): `{e.path}`" for e in edits if e.guessed]
                 warnings += [w for c in changes if c.old is None and (w := self.profile.misplaced(c.path))]
                 warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]
                 warnings += [f"Se borra `{c.path}`: comprueba que nada lo usa." for c in changes if c.new is None]

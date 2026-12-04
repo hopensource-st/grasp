@@ -15,6 +15,8 @@ Es **gratis y open source** (licencia AGPL-3.0).
 
 Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases](https://github.com/hopensource-st/grasp/releases).
 
+![Grasp explica por qué la validación no va en la vista y después propone moverla al modelo](docs/capturas/conversacion.png)
+
 ---
 
 ## Qué puede hacer por ti
@@ -35,6 +37,14 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 - Pide un cambio y Grasp **crea, modifica o borra archivos**. Antes te enseña las diferencias en verde y rojo, con una línea de explicación por cambio.
 - **Nada se escribe sin tu permiso:** solo cuando pulsas *Aplicar*, y siempre puedes *Deshacer*.
 - Con una IA de internet, el modelo escribe **solo las líneas que cambian**, no el archivo entero: gasta muchos menos tokens y no puede tocar lo que no has pedido.
+
+![Tarjeta de cambios propuestos: qué se añade y qué se quita en cada archivo, antes de aplicar nada](docs/capturas/cambios-propuestos.png)
+
+**Al lado de tu editor**
+- Pensado para usarlo con la pantalla partida junto a tu IDE: a media pantalla la barra lateral se pliega y el chat ocupa todo el ancho.
+- *Siempre visible* deja la ventana de Grasp encima del editor aunque pulses en otra.
+
+<img src="docs/capturas/media-pantalla.png" alt="Grasp a media pantalla, con la barra lateral plegada" width="480">
 
 ---
 
@@ -254,10 +264,10 @@ No hace falta compilar en tu ordenador: lo hace GitHub ([`.github/workflows/publ
    ```powershell
    git checkout main
    git pull
-   git tag v0.5.0
-   git push origin v0.5.0
+   git tag v0.5.1
+   git push origin v0.5.1
    ```
-   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.5.0 → Publish release**.)
+   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.5.1 → Publish release**.)
 3. GitHub pasa los tests en un Windows suyo, compila `Grasp.exe` y crea la Release con el `.exe` y su huella SHA-256. Si un test falla, no se publica nada. Se sigue en la pestaña **Actions**.
 
 El enlace de descarga del README (`releases/latest/download/Grasp.exe`) pasa a dar la versión nueva sin tocar nada.

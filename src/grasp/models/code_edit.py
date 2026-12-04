@@ -8,7 +8,7 @@ de forma fiable; volver a buscar/reemplazar si se usan modelos grandes con archi
 import difflib
 import re
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 
 from grasp.models import python_merge
@@ -409,6 +409,19 @@ def naming_problem(path: str) -> str | None:
 def _read(workspace: Workspace, rel: str) -> str | None:
     path = workspace.resolve(rel)
     return path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else None
+
+
+def complete_paths(workspace: Workspace, edits: list[FileEdit], seen: list[str]) -> list[FileEdit]:
+    """Rutas a las que les falta la carpeta de arriba: "models/contacto.py" por "agenda/models/contacto.py".
+    Si solo hay un archivo así y el modelo lo tenía delante, es ese. Si no, se deja: plan_changes avisa."""
+    files = workspace.list_files()
+    completed = []
+    for edit in edits:
+        same = [f for f in files if f.endswith("/" + edit.path)]
+        if len(same) == 1 and same[0] in seen and edit.path not in files:
+            edit = replace(edit, path=same[0], guessed=True)
+        completed.append(edit)
+    return completed
 
 
 def plan_changes(workspace: Workspace, edits: list[FileEdit],

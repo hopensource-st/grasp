@@ -643,3 +643,19 @@ Comprobado con capturas de Edge sin interfaz (`msedge --headless --screenshot --
 | `window.json` aparte de `settings.json` | `settings.json` lo escribe `AIModelController` con su propia copia en memoria. Si dos objetos escriben el mismo archivo, cada uno borra lo que guardó el otro |
 | La casilla solo aparece en la ventana de escritorio | En el navegador (Docker), quedarse encima es cosa del sistema, no de la página. Se muestra al llegar el evento `pywebviewready` |
 | `on_top` se cambia en otro hilo | Cambiarlo dentro de la llamada de JavaScript dejaba la ventana colgada: Windows necesita el hilo de la ventana, y ese hilo está esperando a que la llamada termine. Se descubrió probando con un clic real en una ventana de verdad |
+
+---
+
+## Rutas sin la carpeta de arriba y capturas del README
+
+Haciendo las capturas del README con `qwen2.5-coder:14b` y un proyecto de ejemplo (`agenda/models/contacto.py`…), el modelo escribió `models/contacto.py`. Grasp rechazaba los tres archivos con «no existe, pero sí `agenda/models/contacto.py`… márcalo en la lista y pídelo de nuevo», aunque sabía cuál era y el modelo lo tenía delante.
+
+`complete_paths` (en `models/code_edit.py`) completa la ruta antes de preparar los cambios, y la tarjeta la marca como «Ruta deducida».
+
+| Decisión | Por qué |
+|----------|---------|
+| Solo si hay **un** archivo que termina así | Con dos (`agenda/models/contacto.py` y `otra/models/contacto.py`) no se puede saber cuál quería: sigue saliendo el aviso |
+| Solo si el modelo **leyó** ese archivo | Si no lo tenía delante, sus cambios serían inventados: se mantiene la regla de no tocar lo que no ha visto |
+| Antes de `plan_changes`, no dentro | Así el aviso «Ruta deducida» de la tarjeta sale igual que en las demás rutas que deduce Grasp |
+
+**Capturas** (`docs/capturas/`): conversación real con el modelo local, no inventada. Se hicieron con Playwright manejando Edge sin interfaz, sobre una agenda de contactos de ejemplo con un fallo de diseño a propósito (validar el teléfono en la vista).
