@@ -4,8 +4,8 @@ from pathlib import Path, PurePosixPath
 
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
-from grasp.models.code_edit import (EDIT_INSTRUCTIONS, FileChange, FileEdit, apply_changes, naming_problem,
-                                    parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
+from grasp.models.code_edit import (EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS, FileChange, FileEdit, apply_changes,
+                                    apply_replacements, naming_problem, split_replacements, parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
@@ -42,6 +42,7 @@ class ChatController:
         # ponytail: propuestas y deshacer en memoria; se pierden al cerrar Grasp
         self.proposals: dict[int, tuple[list[FileChange], list[str], list[str]]] = {}  # conversación → (cambios, errores, avisos)
         self.applied: list[tuple[Workspace, list[FileChange]]] = []         # para Deshacer, del más antiguo al último
+        self.usage: dict[int, dict | None] = {}  # conversación → tokens de su última respuesta (solo con una API)
         self.baseline: dict[str, str] = {}  # foto del código al empezar el paso: el modo Revisar corrige lo de después
         self.snapshots_dir = snapshots_dir  # dónde se guarda esa foto; None (tests): solo en memoria
 
@@ -258,8 +259,10 @@ class ChatController:
         # en Revisar va el diff, y con un error, el trozo donde falla: no hacen falta archivos enteros
         files = [] if review or (trace and trace.frames) else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
         mode_instructions = None
+        # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
+        precise = getattr(self.client, "remote", None) is not None
         if edit:
-            mode_instructions = EDIT_INSTRUCTIONS + self.profile.layout_rules
+            mode_instructions = (REPLACE_INSTRUCTIONS if precise else EDIT_INSTRUCTIONS) + self.profile.layout_rules
             if not has_plan:
                 mode_instructions += "\n" + NO_PLAN_EDIT_NOTE
         elif review:
@@ -324,20 +327,28 @@ class ChatController:
             for chunk in self.client.stream_chat(window):
                 reply.append(chunk)
                 yield chunk
-        except OSError as e:  # URLError y los errores de Ollama son OSError
-            yield f"\n\n*No puedo hablar con Ollama: {e}. ¿Está encendido?*"
+        except OSError as e:  # URLError y los errores de Ollama o de la API son OSError
+            yield f"\n\n*No puedo hablar con la IA: {e}*"
             return  # no se guarda nada: así no queda una pregunta sin respuesta
+        # el gasto de esta respuesta, ya: el mapa se actualiza en segundo plano y pisaría la cifra
+        self.usage[conversation.id] = getattr(self.client, "last_usage", None)
         self.store.add_message(conversation.id, "user", text)
         self.store.add_message(conversation.id, "assistant", "".join(reply))
         if edit:
-            edits = parse_edits("".join(reply), files[0] if len(files) == 1 else None, self.profile.layer_folders,
-                                known_paths=self.workspace.list_files())
+            known = self.workspace.list_files()
+            blocks, rest = split_replacements("".join(reply), known)  # trozos BUSCAR/REEMPLAZAR (si los hay)
+            replaced, replace_errors = apply_replacements(self.workspace, blocks)
+            edits = parse_edits(rest, files[0] if len(files) == 1 and not blocks else None, self.profile.layer_folders,
+                                known_paths=known)
+            precise_paths = {e.path for e in replaced}
+            edits = replaced + [e for e in edits if e.path not in precise_paths]
             if requirements is None and all(e.path != REQUIREMENTS_FILE for e in edits) \
                     and (doc := requirements_in_text("".join(reply))):  # el plan escrito en el chat: se propone igual
                 edits.append(FileEdit(REQUIREMENTS_FILE, doc, guessed=True))
-            if edits:
+            if edits or replace_errors:
                 seen = files + ([REQUIREMENTS_FILE] if requirements is not None else [])  # va siempre en el contexto
                 changes, errors = plan_changes(self.workspace, edits, seen=seen)
+                errors = replace_errors + errors
                 if not has_plan:  # regla fija: sin plan no se crea código nuevo, lo diga o no el modelo
                     blocked = [c for c in changes if c.old is None and c.path.endswith(self.profile.source_suffixes)]
                     if blocked:
@@ -356,7 +367,8 @@ class ChatController:
                 warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."
                              for c in changes if c.old for s in c.summary() if s.startswith("Eliminado")]
                 warnings += [f"El modelo ha reescrito `{c.path}` entero: revisa que no haya cambiado líneas que no pediste."
-                             for c in changes if c.old and c.new and not c.merged and c.old.count("\n") > 80]
+                             for c in changes if c.old and c.new and not c.merged and c.path not in precise_paths
+                             and c.old.count("\n") > 80]
                 self.proposals[conversation.id] = (changes, errors, warnings)
 
     def _error_message(self, trace: Trace) -> Message:

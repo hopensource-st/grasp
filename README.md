@@ -1,36 +1,112 @@
 # 🌻 Grasp
 
-Tutor de programación **local y privado** para quien está aprendiendo, en cualquier lenguaje (también front: HTML, CSS y JavaScript). Su especialidad es la **programación orientada a objetos** y la arquitectura: **MVC** en aplicaciones Java/Python y **arquitectura por componentes** en videojuegos con **Unity (C#)**. El mapa de arquitectura, las comprobaciones de seguridad y *Comprobar* funcionan, por ahora, con Python, Java y C#; con otros lenguajes, el tutor ayuda en el chat.
+**Tutor de programación para quien está aprendiendo.** Grasp no te escribe el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas tú. Cuando se lo pides, te propone los cambios en tus archivos y solo los aplica si das el visto bueno.
 
-**Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, Grasp te propone un borrador de requisitos para tu caso, seguridad incluida, explica cada punto y tú decides qué se queda.
+Funciona con cualquier lenguaje (también HTML, CSS y JavaScript), y su especialidad es la **programación orientada a objetos** y la **arquitectura**: MVC en aplicaciones Python y Java, y componentes en videojuegos con Unity (C#). También te ayuda con **análisis de datos y estadística**.
 
-**También para análisis de datos:** pregunta qué técnica, algoritmo o fórmula usar y Grasp te responde con la técnica recomendada y una alternativa, sus supuestos y cómo comprobarlos, la fórmula explicada (bien dibujada), el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
+Puedes usarlo de dos formas:
 
-Grasp no te da el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas. Cuando se lo pides, te da la solución completa organizada en clases y capas MVC.
+- **En tu ordenador**, con un modelo de IA gratuito a través de [Ollama](https://ollama.com). Tu código no sale de tu máquina.
+- **Con una IA de internet**, usando tu propia clave (por ejemplo, de [Infomaniak](https://www.infomaniak.com/es/alojamiento/ai-tools), empresa suiza con energía renovable). Es la opción para ordenadores sin tarjeta gráfica potente, y da acceso a modelos más grandes.
+
+Es **gratis y open source** (licencia AGPL-3.0).
 
 ### ⬇️ [Descargar Grasp.exe para Windows](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe)
 
-Un solo archivo, sin instalación. Todas las versiones y novedades en [Releases](https://github.com/hopensource-st/grasp/releases).
+Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases](https://github.com/hopensource-st/grasp/releases).
 
-- **100 % local:** usa un modelo de IA en tu ordenador a través de [Ollama](https://ollama.com). Tu código nunca sale de tu máquina.
-- **Gratis y open source:** licencia AGPL-3.0.
-- **Varias conversaciones** guardadas, con opción de vaciarlas o borrarlas.
-- **Lee tu proyecto:** abre una carpeta, marca archivos y pregunta sobre tu propio código (solo lectura).
-- **Detecta el tipo de proyecto:** aplicación MVC (Python/Java) o videojuego Unity (C#), y adapta las capas, las reglas y los consejos del tutor.
-- **Elige los archivos solo:** si no marcas ninguno, Grasp decide qué archivos de tu proyecto necesita para cada pregunta (con el mapa) y te dice cuáles ha consultado.
-- **Modo Editar:** pide un cambio y Grasp explica qué va a hacer, enseña las diferencias en verde y rojo y solo toca tus archivos cuando pulsas *Aplicar* (con *Deshacer*).
-- **Datos y estadística:** se activa sola si la pregunta habla de datos (regresión, p-valor, pandas...) o si la carpeta es un proyecto de datos (notebooks, archivos de R o librerías como pandas). Las fórmulas se ven como en un libro.
-- **Especificación primero (Spec Driven Development):** cada paso del plan en `REQUISITOS.md` puede llevar criterios (`- Comprueba: dado ..., cuando ..., entonces ...`). Escribes un test por criterio y después el código; *Comprobar* ejecuta tus tests con pytest y, si fallan, el tutor te ayuda a entender por qué. *Paso hecho* no avanza con los tests en rojo. Por ahora, solo en proyectos Python.
-- **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas MVC, qué hace cada archivo, un diagrama de conexiones y los fallos de arquitectura. Se crea con tu permiso la primera vez y después se actualiza solo tras cada cambio. El tutor lo usa como resumen de todo el proyecto.
+---
 
-## Uso (Windows)
+## Qué puede hacer por ti
 
-1. [Descarga `Grasp.exe`](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe) y ábrelo.
+**Aprender**
+- **Te explica lo justo:** el concepto que necesitas (clases, encapsulación, herencia, interfaces, capas MVC…) con un ejemplo corto y una pregunta para que pienses el siguiente paso.
+- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te propone un borrador de requisitos (seguridad incluida) y un plan de pasos pequeños en `REQUISITOS.md`. Tú decides qué se queda.
+- **Errores para aprender a depurar:** pega un error y te explica qué significa, dónde está, cómo encontrarlo tú y una pista, sin darte la solución hecha.
+- **Datos y estadística:** te recomienda una técnica y una alternativa, sus supuestos, la fórmula bien dibujada, el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
+
+**Trabajar con tu proyecto**
+- **Lee tu código:** abre la carpeta de tu proyecto y pregunta. Si no marcas archivos, Grasp elige los que hacen falta y te dice cuáles ha mirado.
+- **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas, qué hace cada archivo, un diagrama de conexiones y los fallos de diseño. Se mantiene al día solo.
+- **Revisa tu intento:** escribe tú el código del paso y pide que lo revise. Grasp corrige lo que has cambiado desde que empezó el paso.
+- **Especificación primero:** cada paso del plan puede llevar criterios de aceptación. Escribes un test por criterio y después el código; *Comprobar* ejecuta tus tests (pytest, en proyectos Python).
+
+**Cambiar tus archivos (modo Editar)**
+- Pide un cambio y Grasp **crea, modifica o borra archivos**. Antes te enseña las diferencias en verde y rojo, con una línea de explicación por cambio.
+- **Nada se escribe sin tu permiso:** solo cuando pulsas *Aplicar*, y siempre puedes *Deshacer*.
+- Con una IA de internet, el modelo escribe **solo las líneas que cambian**, no el archivo entero: gasta muchos menos tokens y no puede tocar lo que no has pedido.
+
+---
+
+## Empezar
+
+1. [Descarga `Grasp.exe`](https://github.com/hopensource-st/grasp/releases/latest/download/Grasp.exe) y ábrelo con doble clic.
    - Windows mostrará «Windows protegió su PC» porque el `.exe` no está firmado: pulsa **Más información → Ejecutar de todas formas**.
-2. La primera vez, si hace falta, Grasp ofrece instalar Ollama y te deja elegir el modelo de IA: **Ligero** (~5 GB), **Potente** (~9 GB) o **Teoría y datos** (~7 GB, razona mejor la estadística y los algoritmos, pero es más lento). Recomienda entre Ligero y Potente el que encaja con tu tarjeta gráfica y lo descarga con una barra de progreso. Se puede cambiar después desde la barra lateral.
+2. La primera vez, Grasp te pide que elijas dónde funciona la IA: **«En este ordenador»** o **«En internet, con tu clave»**. Puedes cambiarlo cuando quieras con el botón **Cambiar**, junto al nombre del modelo.
 3. Se abre la ventana del chat. Al cerrarla, Grasp se apaga.
 
-Requisitos: Windows 10 u 11 y conexión a internet la primera vez (para Ollama y el modelo). Recomendado: 16 GB de RAM y una tarjeta gráfica con 8 GB o más. Sin tarjeta gráfica funciona, pero más despacio.
+### ¿En tu ordenador o en internet?
+
+| | En tu ordenador (Ollama) | Con una IA de internet |
+|---|---|---|
+| **Privacidad** | Total: nada sale de tu ordenador | Tus preguntas y el código que Grasp lee se envían a ese servicio |
+| **Coste** | Gratis | Pagas lo que usas (con Infomaniak, céntimos al día con un uso normal) |
+| **Ordenador** | 16 GB de RAM y una tarjeta gráfica de 8 GB o más (sin ella funciona, pero lento) | Cualquiera con conexión a internet |
+| **Calidad** | Modelos pequeños (7–14B): bien para aprender | Modelos grandes (70B o más): explican mejor y editan con más precisión |
+| **Descarga** | Ollama y un modelo de 5–9 GB, una sola vez | Nada |
+
+### Opción A: en tu ordenador
+
+1. Elige **«En este ordenador»**. Si no tienes Ollama, Grasp te ofrece instalarlo (gratuito y open source).
+2. Elige el modelo:
+   - **Ligero** (~5 GB): rápido, para la mayoría de ordenadores.
+   - **Potente** (~9 GB): explica mejor y se equivoca menos. Mejor con 12 GB de tarjeta gráfica.
+   - **Teoría y datos** (~7 GB): razona mejor la estadística y los algoritmos, pero es más lento.
+
+   Grasp te recomienda el que mejor encaja con tu tarjeta gráfica y lo descarga con una barra de progreso.
+3. A partir de ahí funciona sin internet.
+
+### Opción B: con una IA de internet
+
+1. Consigue una clave de API. Recomendamos **[Infomaniak](https://www.infomaniak.com/es/alojamiento/ai-tools)**: empresa suiza e independiente, con energía 100 % renovable, sujeta a leyes de privacidad equivalentes al RGPD y con modelos de código abierto. Al darte de alta tienes un millón de créditos gratis para probar.
+   - En el Manager de Infomaniak, activa **AI Services** y crea un token en [Perfil → Tokens de API](https://manager.infomaniak.com/v3/ng/profile/user/token/list). Cópialo en cuanto lo crees: no se vuelve a mostrar.
+   - Te recomendamos **fijar un límite de gasto** en el Manager.
+2. En Grasp, pulsa **Cambiar** → **«En internet, con tu clave»** → elige el servicio y pega la clave. Con Infomaniak no hace falta nada más: Grasp averigua solo la dirección de tu cuenta.
+3. Pulsa **Ver modelos**, elige uno y pulsa **Probar y usar**.
+
+**Qué modelo elegir con Infomaniak:** `swiss-ai/Apertus-v1.5-70B`. Es el que mejor sigue las instrucciones de edición de Grasp, el que menos gasta y el más transparente: lo han entrenado universidades suizas con datos documentados. Evita para Grasp los modelos que «piensan» antes de responder (como Qwen 3.5 397B): aciertan, pero ese razonamiento oculto también se cobra y gastan mucho más.
+
+**Otros servicios compatibles:** Groq (tiene capa gratuita), Google Gemini, OpenRouter, DeepSeek, OpenAI, Mistral o cualquier API compatible con la de OpenAI (opción «Otro»). Ojo: en algunas capas gratuitas el servicio puede usar tus datos para entrenar sus modelos.
+
+**Cuánto gastas:** debajo de cada respuesta, Grasp te dice los tokens que ha usado (por ejemplo, «1.474 tokens de entrada · 132 de salida»). La clave se guarda solo en tu ordenador (`settings.json`) y nunca vuelve a la página.
+
+> ⚠️ Con una IA de internet, **el código que Grasp lee de tu proyecto se envía a ese servicio**. No la uses con código privado del trabajo ni con archivos que tengan contraseñas o claves dentro.
+
+---
+
+## Cómo se usa
+
+1. **Abre tu proyecto** con **Abrir carpeta del proyecto**. Grasp detecta qué tipo de proyecto es (aplicación MVC, videojuego Unity o análisis de datos) y adapta sus consejos. Puedes marcar archivos para preguntar por ellos, o dejar que Grasp elija.
+2. **Crea el mapa** con **Crear mapa**. Grasp genera `ARQUITECTURA.md`, que le sirve de resumen de todo tu proyecto.
+3. **Elige el modo** antes de escribir:
+   - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
+   - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
+   - **Editar:** propone cambios en tus archivos. Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
+4. **Sigue el plan:** si empiezas algo nuevo, Grasp te propone `REQUISITOS.md` con los requisitos, el diseño y los pasos. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**.
+
+**Ideas para empezar:**
+- *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
+- *«¿Por qué esta clase tiene demasiadas responsabilidades?»* (con el archivo marcado)
+- En modo Editar: *«Valida el email al crear un contacto: si no tiene @, lanza ValueError.»*
+
+---
+
+## Privacidad
+
+- **En tu ordenador:** las conversaciones, el modelo y tu código se quedan en tu máquina. Grasp solo se conecta a internet para descargar Ollama y el modelo la primera vez.
+- **Con una IA de internet:** se envía al servicio lo que preguntas, las instrucciones del tutor y los archivos de tu proyecto que hacen falta para responder. Grasp no envía nada más ni a nadie más.
+- Grasp solo lee tu proyecto; nunca escribe en él sin que pulses *Aplicar*.
+- Tus conversaciones se guardan en `%LOCALAPPDATA%\Grasp`.
 
 ---
 
@@ -47,7 +123,7 @@ python -m venv .venv
 .\build_exe.ps1                    # genera dist\Grasp.exe
 ```
 
-Requiere Python 3.12 o superior y [Ollama](https://ollama.com) instalado.
+Requiere Python 3.12 o superior. [Ollama](https://ollama.com) solo hace falta para usar la IA en el ordenador; con una IA de internet basta con una clave.
 
 ### Estructura
 
@@ -61,7 +137,7 @@ src/grasp/
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos): capas, reglas y archivos
-│   ├── code_edit.py            cambios propuestos: entenderlos, comprobarlos, aplicar y deshacer
+│   ├── code_edit.py            cambios propuestos (archivos o trozos BUSCAR/REEMPLAZAR): comprobar, aplicar y deshacer
 │   ├── python_merge.py         encaja fragmentos de Python (solo lo que cambia) y resume los cambios
 │   ├── file_selector.py        elige qué archivos necesita cada pregunta
 │   ├── data_question.py        reconoce las preguntas de datos y estadística (sin IA)
@@ -71,12 +147,13 @@ src/grasp/
 │   ├── attempt.py              modo Revisar: foto del código al empezar el paso (guardada en disco)
 │   ├── test_runner.py          «Comprobar»: ejecuta los tests del proyecto con pytest
 │   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
+│   ├── api_client.py           IA de internet (APIs compatibles con OpenAI), gasto de tokens y el conmutador Ollama/API
 │   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
-│   ├── settings.py             preferencias guardadas (modelo elegido)
+│   ├── settings.py             preferencias guardadas (modelo elegido, clave y modelo de la API)
 │   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
 ├── controllers/          CONTROLADOR
 │   ├── chat_controller.py      conversaciones, proyecto y mapa
-│   └── model_controller.py     elegir, descargar y recordar el modelo
+│   └── model_controller.py     elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── views/                VISTA: rutas web (FastAPI) y la página del chat
 ```
 
@@ -101,7 +178,7 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 | `OLLAMA_URL` | `http://localhost:11434` | Dónde está Ollama |
 | `GRASP_HOST` / `GRASP_PORT` | `127.0.0.1` / `8000` | Dirección del servidor interno de Grasp |
 | `GRASP_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Nombres con los que se acepta llamar al servidor |
-| `GRASP_DATA` | `%LOCALAPPDATA%\Grasp` | Carpeta de las conversaciones (`grasp.db`), el modelo elegido (`settings.json`) y el registro (`grasp.log`) |
+| `GRASP_DATA` | `%LOCALAPPDATA%\Grasp` | Carpeta de las conversaciones (`grasp.db`), el modelo elegido y la clave de la API (`settings.json`) y el registro (`grasp.log`) |
 
 ### Cambiar los modelos que se ofrecen
 
@@ -177,10 +254,10 @@ No hace falta compilar en tu ordenador: lo hace GitHub ([`.github/workflows/publ
    ```powershell
    git checkout main
    git pull
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.4.0
+   git push origin v0.4.0
    ```
-   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.2.0 → Publish release**.)
+   (O desde la web: **Releases → Draft a new release → Choose a tag → v0.4.0 → Publish release**.)
 3. GitHub pasa los tests en un Windows suyo, compila `Grasp.exe` y crea la Release con el `.exe` y su huella SHA-256. Si un test falla, no se publica nada. Se sigue en la pestaña **Actions**.
 
 El enlace de descarga del README (`releases/latest/download/Grasp.exe`) pasa a dar la versión nueva sin tocar nada.
