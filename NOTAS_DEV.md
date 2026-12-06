@@ -752,3 +752,26 @@ Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por
 **Concepto: lógica pura frente a efectos.** Una función pura recibe datos y devuelve datos: con la misma entrada, siempre la misma salida. Es lo más fácil de probar y de entender, así que conviene que toda decisión importante viva en piezas así, y que el código que toca el mundo (archivos, IA) sea fino y solo reúna datos y ejecute. Es la regla de la flecha del manual: la lógica no conoce los efectos; son los efectos y la coordinación los que la usan.
 
 **Pendiente:** `logic/` todavía importa de `models/` (perfiles, `Message`, `parse_steps`). Cuando esas piezas pasen a `domain/`, la flecha quedará limpia y un test lo comprobará.
+
+## Reorganizar Grasp por roles (paso 3: partir ChatController en servicios)
+
+**El problema:** `ChatController` tenía 457 líneas y seis responsabilidades: las conversaciones, la carpeta abierta y su foto, el plan («Comprobar», «Paso hecho»), el mapa de arquitectura, el chat y los cambios propuestos. Es la clase «Dios» de la que habla el manual: todo cambio pasaba por ella y cualquier cambio podía romper otra cosa. En el curso se mide con la **cohesión**: una clase con métodos que no comparten datos tiene poca cohesión, y casi ningún método de `ChatController` usaba los datos de los otros.
+
+**Qué se ha hecho:** cada asunto tiene ahora su servicio en `src/grasp/app/` (la carpeta de coordinación):
+
+| Servicio | Responsabilidad | Líneas |
+|---|---|---|
+| `Session` | El proyecto abierto: carpeta, perfil, foto del paso y lectura de sus documentos | 58 |
+| `ProjectService` | Mapa de arquitectura, plan de pasos, «Comprobar», «Paso hecho» y «Ver diseño» | 118 |
+| `ProposalService` | Cambios del modo Editar: leerlos de la respuesta, aprobar, aplicar y deshacer | 105 |
+| `ChatService` | Atender una pregunta: reunir datos, pedir el contexto a `logic/`, hablar con la IA y guardar | 206 |
+
+`Session` es lo que comparten: los otros tres la reciben en su constructor (**inyección de dependencias**), así que todos ven la misma carpeta abierta sin variables globales. `_stream` baja de 134 a 99 líneas, porque interpretar los cambios propuestos es ahora `ProposalService.propose`.
+
+**Por qué queda una fachada:** `controllers/chat.py` sigue existiendo con los mismos métodos, pero ahora solo monta los servicios y les pasa cada petición (126 líneas sin lógica). Así la Vista, las evaluaciones y los 247 tests no cambian, y siguen siendo la red de seguridad: si algo se hubiera roto al mover el código, fallarían. Solo un test cambió dos líneas, porque miraba datos internos (`baseline`) que ahora están en `Session`. La fachada desaparece cuando `web/` llame directamente a los servicios.
+
+**Dos detalles de diseño:**
+- La pregunta de comprensión necesitaba saber cuánta memoria tiene el modelo, que es cosa del chat. En vez de que `ProposalService` conozca a `ChatService`, `quiz` recibe el límite como parámetro (`max_chars`): menos **acoplamiento**, porque cada servicio sabe solo lo que necesita.
+- Las invariantes van escritas en la clase: en `Session`, «sin carpeta no hay perfil»; en `ProposalService`, «sin plan no se propone código nuevo».
+
+**Concepto: cohesión y acoplamiento.** Una clase cohesiva tiene una sola razón para cambiar. Poco acoplamiento quiere decir que cambiar una no obliga a cambiar las otras. Partir por responsabilidades mejora las dos cosas a la vez.

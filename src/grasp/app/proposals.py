@@ -1,0 +1,105 @@
+"""Cambios propuestos en el modo Editar: nada se escribe hasta que la persona aprueba, y todo se puede deshacer."""
+from grasp.app.session import Session
+from grasp.models.code_checks import check_change
+from grasp.models.code_edit import (FileChange, FileEdit, apply_changes, apply_replacements, complete_paths,
+                                    naming_problem, parse_edits, plan_changes, requirements_in_text,
+                                    split_replacements, undo_changes)
+from grasp.models.conversation import Message
+from grasp.models.study_plan import REQUIREMENTS_FILE
+from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.prompts.tutor import QUIZ_INSTRUCTIONS
+
+
+class ProposalService:
+    """Invariante: sin plan en REQUISITOS.md no se propone ningún archivo de código nuevo."""
+
+    def __init__(self, session: Session, client):
+        self.session = session
+        self.client = client  # para la pregunta de comprensión
+        # ponytail: propuestas y deshacer en memoria; se pierden al cerrar Grasp
+        self.proposals: dict[int, tuple[list[FileChange], list[str], list[str]]] = {}  # conversación → (cambios, errores, avisos)
+        self.applied: list[tuple[Workspace, list[FileChange]]] = []  # para Deshacer, del más antiguo al último
+
+    def discard(self, conversation_id: int) -> None:
+        self.proposals.pop(conversation_id, None)
+
+    def propose(self, conversation_id: int, reply: str, files: list[str], requirements: str | None,
+                has_plan: bool) -> None:
+        """Lee en la respuesta del modelo los cambios que propone y los deja pendientes, con errores y avisos."""
+        workspace, profile = self.session.workspace, self.session.profile
+        known = workspace.list_files()
+        blocks, rest = split_replacements(reply, known)  # trozos BUSCAR/REEMPLAZAR (si los hay)
+        replaced, replace_errors = apply_replacements(workspace, blocks)
+        edits = parse_edits(rest, files[0] if len(files) == 1 and not blocks else None, profile.layer_folders,
+                            known_paths=known)
+        precise_paths = {e.path for e in replaced}
+        edits = replaced + [e for e in edits if e.path not in precise_paths]
+        if requirements is None and all(e.path != REQUIREMENTS_FILE for e in edits) \
+                and (doc := requirements_in_text(reply)):  # el plan escrito en el chat: se propone igual
+            edits.append(FileEdit(REQUIREMENTS_FILE, doc, guessed=True))
+        if not (edits or replace_errors):
+            return
+        seen = files + ([REQUIREMENTS_FILE] if requirements is not None else [])  # va siempre en el contexto
+        edits = complete_paths(workspace, edits, seen)
+        changes, errors = plan_changes(workspace, edits, seen=seen)
+        errors = replace_errors + errors
+        if not has_plan:  # regla fija: sin plan no se crea código nuevo, lo diga o no el modelo
+            blocked = [c for c in changes if c.old is None and c.path.endswith(profile.source_suffixes)]
+            if blocked:
+                changes = [c for c in changes if c not in blocked]
+                errors.append("Antes de crear código nuevo hace falta el plan: " + REQUIREMENTS_FILE +
+                              " con sus requisitos, el diseño y los pasos (- [ ] paso). Pide primero ese "
+                              "documento; el código llegará paso a paso. No se ha creado: " +
+                              ", ".join(f"`{c.path}`" for c in blocked) + ".")
+        warnings = [f"Ruta deducida por Grasp (el modelo no la indicó completa): `{e.path}`" for e in edits if e.guessed]
+        warnings += [w for c in changes if c.old is None and (w := profile.misplaced(c.path))]
+        warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]
+        warnings += [f"Se borra `{c.path}`: comprueba que nada lo usa." for c in changes if c.new is None]
+        warnings += [f.text() for c in changes if c.new for f in check_change(c.path, c.old, c.new)]
+        warnings += [f"El modelo escribió solo una parte de `{c.path}`; Grasp la ha encajado en el archivo. Revisa el resultado."
+                     for c in changes if c.merged]
+        warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."
+                     for c in changes if c.old for s in c.summary() if s.startswith("Eliminado")]
+        warnings += [f"El modelo ha reescrito `{c.path}` entero: revisa que no haya cambiado líneas que no pediste."
+                     for c in changes if c.old and c.new and not c.merged and c.path not in precise_paths
+                     and c.old.count("\n") > 80]
+        self.proposals[conversation_id] = (changes, errors, warnings)
+
+    def get(self, conversation_id: int) -> dict | None:
+        if conversation_id not in self.proposals:
+            return None
+        changes, errors, warnings = self.proposals[conversation_id]
+        return {"changes": [{"path": c.path, "new_file": c.old is None, "deleted": c.new is None, "diff": c.diff(),
+                             "added": c.line_counts()[0], "removed": c.line_counts()[1], "summary": c.summary()}
+                            for c in changes],
+                "errors": errors, "warnings": warnings}
+
+    def quiz(self, conversation_id: int, max_chars: int) -> str:
+        """Una pregunta corta para comprobar que la persona entiende los cambios antes de aplicarlos.
+        max_chars: cuánto diff cabe. Lanza WorkspaceError si no hay propuesta y OSError si la IA falla."""
+        changes = self.proposals.get(conversation_id, ([], [], []))[0]
+        if not changes:
+            raise WorkspaceError("No hay cambios pendientes.")
+        diff = "\n\n".join(c.diff() for c in changes)[:max_chars]
+        messages = [Message("system", QUIZ_INSTRUCTIONS), Message("user", f"```diff\n{diff}\n```")]
+        return "".join(self.client.stream_chat(messages)).strip()
+
+    def apply(self, conversation_id: int) -> list[str]:
+        """Aplica los cambios pendientes. Lanza WorkspaceError si no hay o si algún archivo cambió."""
+        changes = self.proposals.get(conversation_id, ([], [], []))[0]
+        if not changes:
+            raise WorkspaceError("No hay cambios pendientes que aplicar.")
+        apply_changes(self.session.workspace, changes)
+        del self.proposals[conversation_id]
+        self.applied.append((self.session.workspace, changes))
+        self.session.take_baseline()  # lo escrito por Grasp no es un intento de la persona: no se revisa como tal
+        return [c.path for c in changes]
+
+    def undo_last(self) -> list[str]:
+        """Deshace los últimos cambios aplicados. Lanza WorkspaceError si no hay o si se editaron después."""
+        if not self.applied:
+            raise WorkspaceError("No hay cambios que deshacer.")
+        workspace, changes = self.applied[-1]
+        undo_changes(workspace, changes)
+        self.applied.pop()
+        return [c.path for c in changes]

@@ -175,13 +175,13 @@ def test_paso_hecho_bloquea_sin_tests_y_avanza_en_verde(tmp_path, monkeypatch):
 
 def test_la_foto_del_paso_sobrevive_a_cerrar_grasp(tmp_path):
     controller, _, project = _controller(tmp_path)
-    controller.snapshots_dir = tmp_path / "fotos"
+    controller.session.snapshots_dir = tmp_path / "fotos"
     controller.open_workspace(str(project))  # primera vez: hace la foto y la guarda
     (project / "contacto.py").write_text("class Contacto:\n    nombre = ''\n", encoding="utf-8")
     reopened = ChatController(FakeClient(), ConversationStore(tmp_path / "c.db", "tutor"), 8192,
                               snapshots_dir=tmp_path / "fotos")
     reopened.open_workspace(str(project))
-    assert reopened.baseline["contacto.py"] == "class Contacto:\n    pass\n"  # la foto de antes, no la de ahora
+    assert reopened.session.baseline["contacto.py"] == "class Contacto:\n    pass\n"  # la foto de antes, no la de ahora
 
 
 def test_paso_de_explorar_sin_tests():

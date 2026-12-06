@@ -1,0 +1,118 @@
+"""El proyecto a lo largo del tiempo: mapa de arquitectura, plan de pasos, «Comprobar» y «Paso hecho»."""
+import threading
+from collections.abc import Iterator
+
+from grasp.app.session import Session
+from grasp.models.architecture_map import FileDescriber, map_status, render_map, write_map
+from grasp.models.code_edit import write_file
+from grasp.models.code_structure import analyze, find_violations, source_signature
+from grasp.models.design_view import render_design
+from grasp.models.project_profile import ANDROID
+from grasp.models.study_plan import REQUIREMENTS_FILE, current_index, mark_done, parse_steps
+from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
+from grasp.models.workspace import WorkspaceError
+
+
+class ProjectService:
+    def __init__(self, session: Session, describer: FileDescriber | None = None):
+        self.session = session
+        self.describer = describer
+        self._map_lock = threading.Lock()
+        self._map_signature: tuple | None = None  # huella del código cuando se generó el mapa
+
+    def workspace_opened(self) -> None:
+        self._map_signature = None  # al abrir, comprobar si el código cambió mientras Grasp estaba cerrado
+
+    # --- plan de implementación (pasos de REQUISITOS.md) ---
+
+    def progress(self) -> dict | None:
+        """Pasos del plan y cuál es el actual, para la barra de progreso. None si no hay plan."""
+        steps = parse_steps(self.session.read_requirements() or "")
+        if not steps:
+            return None
+        return {"steps": [{"text": s.text, "done": s.done} for s in steps], "current": current_index(steps)}
+
+    def run_checks(self) -> TestResult | None:
+        """«Comprobar»: ejecuta los tests del proyecto. None si no es un proyecto Python (aún no se sabe comprobar).
+        Lanza WorkspaceError si no hay carpeta abierta."""
+        workspace = self.session.workspace
+        if workspace is None:
+            raise WorkspaceError("Primero abre la carpeta del proyecto.")
+        if not any(f.endswith(".py") for f in workspace.list_files()):
+            return None  # ponytail: solo pytest; JUnit (Java) y el Test Runner de Unity cuando haga falta
+        return run_tests(workspace.root)
+
+    def complete_step(self) -> dict | None:
+        """Marca el paso actual como hecho en REQUISITOS.md y empieza el siguiente (nueva foto del código).
+        Si el paso tiene criterios, antes pasa los tests: con alguno en rojo (o sin tests) no avanza.
+        Lanza WorkspaceError si no hay paso pendiente o si los tests no lo permiten."""
+        document = self.session.read_requirements()
+        steps = parse_steps(document or "")
+        index = current_index(steps)
+        if index is None:
+            raise WorkspaceError("No hay ningún paso pendiente en el plan.")
+        if steps[index].criteria and (result := self.run_checks()):  # sin Python o sin pytest, se deja avanzar
+            if result.status == FAILED:
+                raise WorkspaceError("Los tests no pasan todavía: pulsa «Comprobar» para ver qué falla.")
+            if result.status == NO_TESTS:
+                raise WorkspaceError("Este paso tiene criterios de aceptación, pero el proyecto no tiene tests. "
+                                     "Escribe un test por criterio (archivos test_*.py) y vuelve a probar.")
+        write_file(self.session.workspace, REQUIREMENTS_FILE, mark_done(document.replace("\r\n", "\n"), index))
+        self.session.take_baseline()
+        return self.progress()
+
+    def design_view(self) -> str | None:
+        """«Ver diseño»: REQUISITOS.md dibujado y explicado (models/design_view.py). None si no hay."""
+        document = self.session.read_requirements()
+        return render_design(document, self.session.profile is ANDROID) if document is not None else None
+
+    # --- mapa de arquitectura ---
+
+    def map_status(self) -> str | None:
+        return map_status(self.session.workspace) if self.session.workspace else None
+
+    def generate_map(self) -> Iterator[str]:
+        """Analiza el proyecto, describe cada archivo y escribe ARQUITECTURA.md. Va informando del progreso."""
+        workspace = self.session.workspace  # por si se cambia de carpeta a mitad
+        if workspace is None:
+            yield "*No hay ninguna carpeta de proyecto abierta.*"
+            return
+        if not self._map_lock.acquire(blocking=False):  # el botón y la actualización automática no se pisan
+            yield "*El mapa ya se está actualizando, espera unos segundos.*"
+            return
+        try:
+            profile = self.session.profile
+            signature = source_signature(workspace, profile)  # antes de leer: si algo cambia durante, se repetirá
+            files = analyze(workspace, profile)
+            if not files:
+                yield f"*No he encontrado archivos de código ({', '.join(profile.source_suffixes)}) en la carpeta.*"
+                return
+            descriptions = {}
+            for i, f in enumerate(files, 1):
+                yield f"Describiendo `{f.path}` ({i}/{len(files)})\n"
+                try:
+                    descriptions[f.path] = self.describer.describe(workspace, f.path)
+                except OSError as e:
+                    yield f"\n*No puedo hablar con Ollama: {e}*"
+                    return
+            content = render_map(workspace.root.name, profile, files, descriptions, find_violations(files, profile))
+            try:
+                write_map(workspace, content)
+            except WorkspaceError as e:
+                yield f"\n*{e}*"
+                return
+            if workspace is self.session.workspace:
+                self._map_signature = signature
+        finally:
+            self._map_lock.release()
+
+    def refresh_map_if_changed(self) -> bool:
+        """Si el usuario ya aprobó el mapa y el código ha cambiado, lo regenera. Devuelve True si lo hizo.
+        Se llama cada pocos segundos desde un hilo en segundo plano."""
+        if self.map_status() != "generated":  # sin permiso (no hay mapa) o escrito a mano: no se toca
+            return False
+        if source_signature(self.session.workspace, self.session.profile) == self._map_signature:
+            return False
+        for _ in self.generate_map():  # mismo proceso que el botón; solo se describen los archivos cambiados
+            pass
+        return True
