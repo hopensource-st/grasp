@@ -9,8 +9,6 @@ from grasp.logic.map_render import render_map
 from grasp.effects.code_edit import write_file
 from grasp.effects.project_files import read_sources, source_signature
 from grasp.logic.code_structure import analyze, find_violations
-from grasp.logic.design_view import render_design
-from grasp.domain.project_profile import ANDROID
 from grasp.logic.study_plan import current_index, mark_done, parse_steps, plan_document
 from grasp.effects.test_runner import FAILED, NO_TESTS, TestResult, run_tests
 from grasp.effects.workspace import Workspace, WorkspaceError
@@ -72,11 +70,6 @@ class ProjectService:
         write_file(self.session.workspace, name, mark_done(document.replace("\r\n", "\n"), index))
         self.session.take_baseline()
         return self.progress()
-
-    def design_view(self) -> str | None:
-        """«Ver diseño»: los documentos dibujados y explicados (logic/design_view.py). None si no hay ninguno."""
-        documents = [d for d in (self.session.read_requirements(), self.session.read_design()) if d is not None]
-        return render_design("\n".join(documents), self.session.profile is ANDROID) if documents else None
 
     # --- mapa de arquitectura ---
 

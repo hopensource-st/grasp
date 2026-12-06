@@ -941,3 +941,30 @@ El mapa sigue la misma escalera: entero, después la lista de archivos sin el di
 **Por qué es lógica pura:** `tutor_context.build` solo recibe textos y números (la memoria, la pregunta, los archivos marcados) y devuelve mensajes. Así se puede probar con un `DISEÑO.md` inventado de 30 fichas, sin modelo, sin carpeta y en milisegundos. Es la comprobación que pedía el plan: preguntar por «Ficha17» manda su ficha entera, del resto solo el índice, y el total no pasa de 2.304 tokens.
 
 **El resultado con los documentos de Grasp:** de unos 9.800 tokens a unos 2.300, con la ficha que se pregunta entera.
+
+## «Ver diseño»: el diseño dibujado, en siete vistas
+
+**Lo que había:** `logic/design_view.py` sabía dibujar las fichas de `REQUISITOS.md`, pero **ningún botón ni ninguna ruta lo usaba**: era código muerto, salvo una función. Al buscar quién usaba qué antes de cambiarlo, apareció. Una buena costumbre antes de reescribir algo: mirar si de verdad se usa.
+
+**Lo que hay ahora:**
+- `logic/diagrams.py` (el `Diagrams` de DISEÑO.md): siete vistas, cada una con su «cómo se lee» para quien empieza.
+  - **Fichas:** las fichas en palabras.
+  - **Clases:** el diagrama UML, calculado a partir de las fichas y la tabla de relaciones.
+  - **Secuencia, Estados, Entidad-relación y Sistema:** los diagramas Mermaid que ya están en el documento.
+  - **API:** la tabla de contratos.
+- `app/design.py` (`DesignService`): junta los documentos de la sesión con la lógica. El editor del paso siguiente crecerá aquí.
+- `GET /design`, la ruta que ya prometía el contrato de DISEÑO.md.
+- En la página, el botón «Ver diseño» abre un panel con una pestaña por vista (`js/design.js`).
+
+**El diagrama de clases, en detalle:**
+- Cada relación de Grasp se convierte en su flecha UML. En «usa», «tiene» y «contiene» (rombo blanco y rombo negro), el rombo va en el lado del todo. En «hereda de» e «implementa», el triángulo apunta al padre. La multiplicidad «1 a *» va en los extremos.
+- Las clases van agrupadas por su **rol**. Primero los cuatro del manual (dominio, lógica, frontera y efectos) y después los que escriba la persona: Grasp usa «coordinación» y también sale.
+- Un «Colabora con» que no está en la tabla de relaciones se dibuja como «usa». Así ninguna dependencia queda escondida.
+
+**Una vista vacía no se esconde:** la pestaña se ve más apagada y explica en qué parte del proceso se rellena («llega en la parte 6, Datos»). Ver lo que falta también enseña.
+
+**Dos cosas que salieron al probarlo con los documentos de Grasp:**
+- Avisaba de «No hay ninguna ficha «Agenda»». Era el **ejemplo** de tabla de relaciones de DISEÑO.md, que Grasp leía como una relación de verdad. Se arregló en el documento, no en el código: el ejemplo va ahora dentro de un bloque de código, que `Design` ignora a propósito.
+- Las fichas de Grasp con rol «coordinación» salían sueltas, fuera de los grupos. Ahora cualquier rol escrito tiene su grupo.
+
+**Comprobado:** tests de cada flecha, de los símbolos que Mermaid no admite, de las vistas vacías, de un proyecto del proceso antiguo (su pseudocódigo sale en «Secuencia») y del servicio con sus avisos. En Chrome, con una copia de los documentos de Grasp, se dibujan las siete pestañas, incluido el diagrama de clases con sus cuatro grupos.

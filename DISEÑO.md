@@ -137,8 +137,10 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 
 ### Diagrams
 - Rol: lógica
-- Responsabilidad: convierte el diseño en Mermaid (fichas, clases, entidad-relación) y añade a cada diagrama su «cómo se lee».
+- Responsabilidad: convierte el diseño en siete vistas (fichas, clases, secuencia, estados, entidad-relación, sistema y API) y añade a cada una su «cómo se lee».
+- Métodos: design_views(requisitos, diseño): vistas, class_diagram(fichas, relaciones): Mermaid
 - Colabora con: Design
+- Notas: el diagrama de clases se calcula a partir de las fichas y la tabla de relaciones (agrupado por rol; un «Colabora con» sin relación se dibuja como «usa»); los demás son los bloques Mermaid del documento. Una vista vacía dice en qué parte del proceso se rellena.
 
 ### AIClient
 - Rol: efectos (contrato)
@@ -204,11 +206,13 @@ erDiagram
 
 **Solución:** formato fijo y legible. Las fichas van como `### Nombre` con sus campos (`- Rol:`, `- Responsabilidad:`, `- Atributos:`, `- Métodos:`, `- Colabora con:`, `- Invariantes:`); las relaciones y las tablas, como tablas de Markdown; las secuencias, los estados y el sistema, como bloques Mermaid (ya son texto estándar y legible). `Design.parse` guarda tal cual todo lo que no reconoce (secciones nuevas, notas, párrafos), y `render` lo vuelve a poner en su sitio.
 
-Las relaciones van en una tabla con estas columnas, en cualquier sección (si no hay, la primera relación crea `## Relaciones` al final):
+Las relaciones van en una tabla con estas columnas, en cualquier sección (si no hay, la primera relación crea `## Relaciones` al final). El ejemplo va dentro de un bloque de código: así Grasp no lo toma por una relación de verdad de este documento.
 
+```markdown
 | Desde | Relación | Hacia | Multiplicidad |
 |---|---|---|---|
 | Agenda | contiene | Contacto | 1 a * |
+```
 
 Los tipos son `usa`, `tiene`, `contiene`, `hereda de` e `implementa`; la multiplicidad, vacía o con sus dos extremos («1 a *», «0..1 a 1..*»).
 
@@ -274,7 +278,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dado un proyecto local de una persona, cuando llega la parte de escala, entonces se pide una sola línea
 - [x] Contexto por secciones (inmersión 1)
   - Comprueba: dado un `DISEÑO.md` de 30 fichas, cuando se pregunta por una, entonces va su ficha entera y del resto solo el índice
-- [ ] «Ver diseño»: fichas, clases, secuencia, estados, entidad-relación, sistema y API, cada uno con su «cómo se lee»
+- [x] «Ver diseño»: fichas, clases, secuencia, estados, entidad-relación, sistema y API, cada uno con su «cómo se lee»
+  - `logic/diagrams.py` (sustituye a `design_view.py`, que no tenía botón), `app/design.py` con `GET /design`, y un panel con pestañas en la página, base del editor
 - [ ] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento
   - Comprueba: dada una ficha nueva en el formulario, cuando se guarda, entonces aparece en el diagrama y en `DISEÑO.md`
 - [ ] Calculadora de escala

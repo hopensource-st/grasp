@@ -33,7 +33,8 @@ def test_export_va_delante_de_async():
 def test_el_estado_compartido_se_usa_siempre_desde_state():
     """selected y currentId viven en state.js: un nombre suelto sería una variable que no existe."""
     loose = [f"{p.name}: {m}" for p in JS.glob("*.js") if p.name != "state.js"
-             for m in re.findall(r"(?<!state\.)\b(?:selected|currentId)\b", p.read_text(encoding="utf-8"))]
+             # (?<!-): «aria-selected» es un atributo HTML, no la variable
+             for m in re.findall(r"(?<!state\.)(?<!-)\b(?:selected|currentId)\b", p.read_text(encoding="utf-8"))]
     assert loose == []
 
 

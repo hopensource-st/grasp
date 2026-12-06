@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from grasp.app.chat import ChatService
+from grasp.app.design import DesignService
 from grasp.app.describer import FileDescriber
 from grasp.app.file_selector import FileSelector
 from grasp.app.project import ProjectService
@@ -18,6 +19,7 @@ class Services:
     project: ProjectService      # carpeta, mapa y plan
     proposals: ProposalService   # cambios del modo Editar
     chat: ChatService            # preguntas
+    design: DesignService        # «Ver diseño» y el editor
 
 
 def build_services(client, store: ConversationStore, max_context_tokens: int,
@@ -28,4 +30,5 @@ def build_services(client, store: ConversationStore, max_context_tokens: int,
     session = Session(snapshots_dir)
     proposals = ProposalService(session, client)
     return Services(store, session, ProjectService(session, describer), proposals,
-                    ChatService(session, client, store, proposals, max_context_tokens, selector))
+                    ChatService(session, client, store, proposals, max_context_tokens, selector),
+                    DesignService(session))

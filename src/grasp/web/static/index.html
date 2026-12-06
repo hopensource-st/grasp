@@ -20,6 +20,7 @@
     <div class="map-actions" hidden>
       <button class="ghost" id="genMap" title="Crea ARQUITECTURA.md: capas, qué hace cada archivo y cómo se conectan. Después se actualiza solo">Crear mapa</button>
       <button class="ghost" id="viewMap" hidden>Ver mapa</button>
+      <button class="ghost" id="viewDesign" title="El diseño de REQUISITOS.md y DISEÑO.md dibujado: fichas, clases, secuencia, estados, datos, sistema y API">Ver diseño</button>
     </div>
     <p id="mapStatus" hidden></p>
     <label id="autoFilesRow" hidden style="display:flex; gap:6px; align-items:center; font-size:13px" title="Si no marcas archivos, Grasp elige solo los que necesita para cada pregunta">
@@ -65,6 +66,17 @@
     <button id="send">Enviar</button>
   </form>
 </main>
+<div id="designPanel" hidden>
+  <div class="design-card" role="dialog" aria-modal="true" aria-labelledby="designTitle">
+    <div class="design-head">
+      <h2 id="designTitle">Diseño</h2>
+      <div id="designTabs" role="tablist" aria-label="Vistas del diseño"></div>
+      <button class="ghost" id="designClose" aria-label="Cerrar" title="Cerrar (Escape)">×</button>
+    </div>
+    <ul id="designProblems" hidden></ul>
+    <div id="designBody" role="tabpanel"></div>
+  </div>
+</div>
 <div id="setup" hidden>
   <div class="setup-card" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
     <h2 id="setupTitle">Elige el modelo de IA</h2>

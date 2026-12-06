@@ -162,7 +162,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── map_render.py           el Markdown de ARQUITECTURA.md
 │   ├── code_checks.py          avisos automáticos (seguridad, diseño) sobre el código nuevo
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
-│   ├── design_view.py          «Ver diseño»: fichas y diagrama a partir de REQUISITOS.md y DISEÑO.md
+│   ├── diagrams.py             «Ver diseño»: siete vistas del diseño, cada una con su «cómo se lee»
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
 ├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio
@@ -181,6 +181,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── chat.py                 atender una pregunta
 │   ├── proposals.py            cambios del modo Editar: proponer, aplicar y deshacer
 │   ├── project.py              mapa, plan, «Comprobar» y «Paso hecho»
+│   ├── design.py               «Ver diseño» (y, con el editor, cambiarlo)
 │   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat

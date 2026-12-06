@@ -12,8 +12,8 @@ from dataclasses import dataclass
 
 from grasp.logic.code_checks import Finding, review_note
 from grasp.domain.conversation import Message, estimate_tokens
+from grasp.domain.design import Design
 from grasp.logic.data_question import is_data_question
-from grasp.logic.design_view import parse_cards
 from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
@@ -89,7 +89,7 @@ def mode_instructions(s: Situation) -> str | None:
         text = (REPLACE_INSTRUCTIONS if s.precise else EDIT_INSTRUCTIONS) + s.profile.layout_rules
         if not s.has_plan:
             return text + "\n" + edit_note(s.requirements, s.design, s.profile is ANDROID)
-        if parse_cards(s.documents):  # hay diseño: el cambio parte de él y lo mantiene al día
+        if Design.parse(s.documents).cards:  # hay diseño: el cambio parte de él y lo mantiene al día
             return text + "\n" + DESIGN_FIRST_NOTE
         return text
     if s.mode == REVIEW:

@@ -159,6 +159,13 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     def generate_map():
         return StreamingResponse(services.project.generate_map(), media_type="text/plain; charset=utf-8")
 
+    @app.get("/design")
+    def get_design():
+        try:
+            return services.design.view()
+        except WorkspaceError as e:
+            raise HTTPException(400, str(e))
+
     @app.post("/conversations/{conversation_id}/chat")
     def chat(conversation_id: int, q: Question):
         stream = services.chat.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files,

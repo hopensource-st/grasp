@@ -1,5 +1,6 @@
 // Arranque: carga cada parte de la página y empieza.
 import { newConversation } from "./chat.js";
+import "./design.js";
 import "./desktop.js";
 import { loadModel } from "./model.js";
 import { refreshWorkspace } from "./project.js";
