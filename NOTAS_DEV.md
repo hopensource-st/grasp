@@ -861,3 +861,17 @@ Son **módulos nativos** (`<script type="module">`): el navegador los entiende s
 Después se probó todo: bienvenida y lista, la ventana de elegir modelo (local e internet), abrir carpeta, filtrar y marcar archivos, enviar una pregunta y recibir la respuesta trozo a trozo, la tarjeta de cambios (con datos simulados en el navegador) y Markdown con fórmula y diagrama.
 
 **Test nuevo** (`tests/test_web_modules.py`): lee los módulos como texto y comprueba que lo que se importa existe y se exporta, que no hay `async export`, que el estado compartido se usa siempre desde `state` y que la página carga `main.js`. Habría atrapado los dos fallos sin abrir el navegador. Una lección general: **cuando un fallo se escapa, el arreglo incluye el test que lo habría atrapado.**
+
+## Explorar los diagramas de Mermaid antes de diseñar «Ver diseño»
+
+**Por qué explorar primero:** «Ver diseño» y el editor van a dibujar cinco tipos de diagrama, y el editor quiere explicar el elemento que se pulsa. Antes de escribir `Design` hacía falta saber qué sabe hacer Mermaid de verdad, en la versión que lleva Grasp (11.4.1), y no lo que dice su documentación en general. Es un *spike*: una prueba corta para quitar incertidumbre; lo que se aprende queda escrito y el código de prueba se tira.
+
+**Cómo:** con el servidor de prueba y la página en Chrome, se dibujaron ejemplos de clases, secuencia, estados, entidad-relación y sistema (un flowchart con `subgraph`), con nombres en español, y uno con errores a propósito.
+
+**Lo que salió:**
+- Los cinco tipos funcionan, en claro y en oscuro.
+- **Tildes:** sin problema en cuatro tipos; en `erDiagram`, una tilde en el nombre de una entidad o de un atributo rompe el diagrama entero. Las entidades pueden ir entre comillas; los atributos, sin tildes (en una base de datos real tampoco se ponen). Cuando Grasp genere el diagrama entidad-relación, tendrá que hacerlo así.
+- **Saber qué se ha pulsado:** en modo `strict` (el que usa Grasp para que el modelo no pueda meter enlaces o código en un diagrama), Mermaid desactiva sus propios `click`. No pasa nada: el dibujo es un SVG normal, se escucha el clic y cada elemento lleva un `id` con su nombre (`classId-Contacto-0`, `state-Borrador-3`…). Las entidades son la excepción: su `id` pierde tildes y espacios, así que se reconocen por el texto.
+- **Un fallo que ya estaba:** el comentario decía que un diagrama con errores «se queda como texto», pero Mermaid pintaba un cartel de «Syntax error» en su lugar. Ahora `drawDiagrams` comprueba cada diagrama con `mermaid.parse` antes de dibujarlo y, si no vale, deja el código a la vista. Además, en el modo Editar los diagramas ya no se pliegan con el código propuesto: no son código, y se dibujan después de plegar.
+
+**La lección:** un comentario que describe lo que el código *debería* hacer no prueba que lo haga. Este llevaba tiempo diciendo algo falso, y solo se vio al probarlo con un caso que fallaba a propósito.

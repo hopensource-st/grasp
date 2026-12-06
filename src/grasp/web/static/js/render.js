@@ -54,13 +54,17 @@ const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
 
 // Los bloques ```mermaid se convierten en diagramas (solo con la respuesta completa, no a medias)
-export function drawDiagrams(container) {
-  const nodes = [...container.querySelectorAll("pre > code.language-mermaid")].map((code) => {
+// Si un diagrama tiene errores se queda como código, que se puede leer y corregir: Mermaid pondría en su lugar
+// un cartel de «Syntax error» que no dice nada útil.
+export async function drawDiagrams(container) {
+  const nodes = [];
+  for (const code of container.querySelectorAll("pre > code.language-mermaid")) {
+    if (!(await mermaid.parse(code.textContent, { suppressErrors: true }))) continue;
     const div = document.createElement("div");
     div.className = "mermaid";
     div.textContent = code.textContent;
     code.parentElement.replaceWith(div);
-    return div;
-  });
-  if (nodes.length) mermaid.run({ nodes }).catch(() => {});  // si el diagrama tiene errores, se queda como texto
+    nodes.push(div);
+  }
+  if (nodes.length) await mermaid.run({ nodes }).catch(() => {});
 }

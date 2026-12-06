@@ -246,7 +246,11 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Mover cada pieza a su carpeta por rol, montar en `assembly.py` y añadir el índice de `messages`
   - Comprueba: dado un archivo de `domain/`, cuando importa algo que no es de la librería estándar ni de `domain/`, entonces el test falla
 - [x] Partir el JavaScript de `index.html` en módulos
-- [ ] Explorar: diagramas `erDiagram`, `sequenceDiagram`, `stateDiagram` y `flowchart` de Mermaid en la ventana de Grasp
+- [x] Explorar: diagramas `erDiagram`, `sequenceDiagram`, `stateDiagram` y `flowchart` de Mermaid en la ventana de Grasp
+  - Resultado (Mermaid 11.4.1): los cinco tipos que necesita «Ver diseño» (`classDiagram`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram` y `flowchart` con `subgraph` para el sistema) se dibujan bien, en tema claro y oscuro
+  - Tildes: valen en clases, secuencias, estados y flowchart. En `erDiagram` no: una entidad con tilde va entre comillas (`"Línea de pedido"`) y los atributos, sin tildes. Lo que genere Grasp tiene que respetarlo
+  - Pulsar un elemento: con `securityLevel: "strict"` Mermaid desactiva sus `click`, pero se puede escuchar el clic en el SVG. Cada elemento se reconoce así: clases `g.node#classId-<Nombre>-<n>`, flowchart `g.node#flowchart-<id>-<n>`, estados `g.node#state-<Nombre>-<n>` y participantes de secuencia `rect.actor[name]`. Las entidades usan `g#entity-<Nombre>-<uuid>`, pero el nombre pierde tildes y espacios, así que se reconocen por su texto
+  - Diagrama con errores: Mermaid ponía un cartel de «Syntax error». Ahora se comprueba antes (`mermaid.parse`) y, si falla, se queda como código, que se puede leer y corregir
 - [ ] `Design`: `DISEÑO.md` como tipos, de ida y vuelta
   - Comprueba: dado un `DISEÑO.md`, cuando se lee y se vuelve a escribir, entonces queda igual
   - Comprueba: dada una relación con una ficha que no existe, cuando se añade, entonces da un error que lo explica

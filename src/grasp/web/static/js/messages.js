@@ -11,7 +11,8 @@ const isEditReply = (md) => /^\s*(?:archivo:|[-*#\d.\s]*\**Qu[ée]\**:)/im.test(
 // Pliega los bloques de código en "Ver código propuesto (N líneas)": queda a mano si hace falta, sin ocupar la pantalla
 export function foldCode(container) {
   for (const pre of container.querySelectorAll("pre")) {
-    if (pre.closest("details") || !pre.querySelector("code")) continue;
+    // los diagramas no se pliegan: no son código propuesto (y drawDiagrams los busca fuera de <details>)
+    if (pre.closest("details") || !pre.querySelector("code") || pre.querySelector("code.language-mermaid")) continue;
     const details = document.createElement("details"), summary = document.createElement("summary");
     const lines = pre.textContent.trimEnd().split("\n").length;
     summary.textContent = "Ver código propuesto (" + lines + (lines === 1 ? " línea)" : " líneas)");
