@@ -234,7 +234,7 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dado un documento con «## Objetivo», cuando se calcula la parte actual, entonces es «Requisitos funcionales»
 - [x] Juntar los textos para el modelo en `prompts/`
   - Comprueba: dado el código de Grasp, cuando se buscan instrucciones al modelo fuera de `prompts/`, entonces no hay ninguna
-- [ ] Sacar de `_stream` el contexto del tutor a `logic/tutor_context.py`, como lógica pura
+- [x] Sacar de `_stream` el contexto del tutor a `logic/tutor_context.py`, como lógica pura
   - Comprueba: dados un modo, una parte del proceso y unos documentos, cuando se monta el contexto, entonces salen los mismos mensajes que antes
 - [ ] Partir `ChatController` en `Session`, `ChatService`, `ProposalService` y `ProjectService`
   - Comprueba: dados los tests actuales, cuando se ejecutan, entonces pasan sin cambiar lo que comprueban

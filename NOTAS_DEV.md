@@ -734,3 +734,21 @@ Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por
 - las definiciones de cada parte del diseño (objetivo, pregunta, formato) y los consejos de cada perfil: se rehacen en el paso `Process` y en el de perfiles por roles. Moverlas ahora sería hacer el trabajo dos veces.
 
 **Concepto: separación de responsabilidades.** «Qué decimos al modelo» y «cuándo lo decimos» son dos motivos distintos para cambiar un archivo. Juntos en el mismo sitio, cada cambio de redacción obligaba a tocar lógica (y al revés).
+
+## Reorganizar Grasp por roles (paso 2: qué se envía al modelo, como lógica pura)
+
+**El problema:** `_stream` en `controllers/chat.py` tenía 161 líneas y hacía de todo: comprobar el modo, leer archivos, decidir qué instrucciones tocan, montar los mensajes en orden, hablar con la IA, guardar la conversación e interpretar los cambios propuestos. Para probar «en modo Editar sin plan se envía la nota de la parte actual» había que montar una carpeta temporal y un modelo falso.
+
+**Qué se ha hecho:** la decisión de qué se envía está ahora en `src/grasp/logic/tutor_context.py`, la primera pieza de la carpeta `logic/`:
+
+- `Situation`: los datos de la pregunta (perfil, modo, documentos del proyecto, si hay un error pegado, los avisos automáticos, si el modelo es grande). Es inmutable (`frozen=True`) y **nace válida**: un modo que no existe falla al crearla, no tres funciones más abajo.
+- `build(situation)`: devuelve un `TutorContext` con el contexto (consejos del perfil, mapa, requisitos), la fase y las instrucciones del modo.
+- `TutorContext.fixed(...)` y `.extra(material)`: los mensajes en su orden. El orden es parte de la lógica: la fase y las instrucciones van al final porque los modelos pequeños hacen más caso a lo último que leen.
+
+`_stream` ahora solo reúne los datos (lee el mapa y `REQUISITOS.md`), llama a `build` y usa el resultado. Pasa de 161 a 134 líneas; lo que queda de más es interpretar la respuesta del modo Editar, que sale en el paso siguiente.
+
+**Tests nuevos** (`tests/test_tutor_context.py`, 10): el orden, sin carpeta no hay mapa ni fase, Editar sin plan, Editar con diseño («ANTES DE PROPONER»), BUSCAR/REEMPLAZAR con modelos grandes, Revisar con avisos, el guion de error, datos sin requisitos y el modo desconocido. Se ejecutan en 0,03 segundos: no tocan disco ni red.
+
+**Concepto: lógica pura frente a efectos.** Una función pura recibe datos y devuelve datos: con la misma entrada, siempre la misma salida. Es lo más fácil de probar y de entender, así que conviene que toda decisión importante viva en piezas así, y que el código que toca el mundo (archivos, IA) sea fino y solo reúna datos y ejecute. Es la regla de la flecha del manual: la lógica no conoce los efectos; son los efectos y la coordinación los que la usan.
+
+**Pendiente:** `logic/` todavía importa de `models/` (perfiles, `Message`, `parse_steps`). Cuando esas piezas pasen a `domain/`, la flecha quedará limpia y un test lo comprobará.

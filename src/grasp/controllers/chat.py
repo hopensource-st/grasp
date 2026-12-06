@@ -11,19 +11,18 @@ from grasp.models.conversation import Conversation, MemoryPlan, Message, estimat
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
-from grasp.models.project_profile import ANDROID, DATOS, ProjectProfile, detect_profile
-from grasp.models.data_question import is_data_question
-from grasp.models.design_view import parse_cards, render_design, undesigned_classes
-from grasp.models.study_plan import REQUIREMENTS_FILE, current_index, edit_note, mark_done, parse_steps, phase_note
+from grasp.models.project_profile import ANDROID, ProjectProfile, detect_profile
+from grasp.models.design_view import render_design
+from grasp.models.study_plan import REQUIREMENTS_FILE, current_index, mark_done, parse_steps
 from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
-from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, MAP_HEADER, OWN_DIFF_HEADER, REQUIREMENTS_HEADER
-from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
-from grasp.prompts.tutor import (DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, QUIZ_INSTRUCTIONS,
-                                 REVIEW_INSTRUCTIONS)
+from grasp.logic import tutor_context
+from grasp.logic.tutor_context import EDIT, REVIEW, TUTOR, Situation
+from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
+from grasp.prompts.tutor import QUIZ_INSTRUCTIONS
 from grasp.models.error_trace import Trace, excerpt, find_trace
 from grasp.models.attempt import (changes_since, load_snapshot, save_snapshot, snapshot,
                                   snapshot_file)
-from grasp.models.code_checks import check_change, review_note
+from grasp.models.code_checks import check_change
 from grasp.models.workspace import Workspace, WorkspaceError
 
 
@@ -252,41 +251,20 @@ class ChatController:
         if edit:  # una propuesta nueva sustituye a la anterior; preguntar por ella (Tutor) no la descarta
             self.proposals.pop(conversation.id, None)
 
-        context = []  # todo menos los archivos: consejos del perfil, mapa e instrucciones de edición
-        if self.workspace and self.profile.tutor_notes:  # p. ej. buenas prácticas de Unity
-            context.append(Message("system", self.profile.tutor_notes))
         project_map = self.read_map()
-        if project_map:  # el mapa va siempre: es el resumen de todo el proyecto
-            context.append(Message("system", MAP_HEADER + project_map))
         requirements = self._read_requirements()
-        if requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
-            context.append(Message("system", REQUIREMENTS_HEADER.format(file=REQUIREMENTS_FILE) + requirements))
-        has_plan = bool(parse_steps(requirements or ""))
-        xml = self.profile is ANDROID  # en Android, el diseño incluye los recursos XML
+        # qué se envía al modelo lo decide logic/tutor_context.py; aquí solo se le dan los datos
+        situation = Situation(
+            profile=self.profile, mode=EDIT if edit else REVIEW if review else TUTOR,
+            has_workspace=self.workspace is not None, requirements=requirements, project_map=project_map,
+            question=text, debugging=trace is not None, findings=tuple(findings),
+            # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
+            precise=getattr(self.client, "remote", None) is not None)
+        tutor = tutor_context.build(situation)
+        has_plan = situation.has_plan
         # en Revisar va el diff, y con un error, el trozo donde falla: no hacen falta archivos enteros
         files = [] if review or (trace and trace.frames) else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
-        mode_instructions = None
-        # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
-        precise = getattr(self.client, "remote", None) is not None
-        if edit:
-            mode_instructions = (REPLACE_INSTRUCTIONS if precise else EDIT_INSTRUCTIONS) + self.profile.layout_rules
-            if not has_plan:
-                mode_instructions += "\n" + edit_note(requirements, xml)
-            elif parse_cards(requirements):  # hay diseño: el cambio parte de él y lo mantiene al día
-                mode_instructions += "\n" + DESIGN_FIRST_NOTE
-        elif review:
-            mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
-        elif trace:
-            mode_instructions = DEBUG_INSTRUCTIONS
-        elif self.profile is DATOS or is_data_question(text):  # pregunta de datos o estadística: su propio guion
-            mode_instructions = DATA_INSTRUCTIONS
-        # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños.
-        # En un proyecto de datos sin REQUISITOS.md no se empuja el proceso: quien analiza viene a por consejo
-        wants_phase = self.workspace and not (edit and not has_plan) and not (self.profile is DATOS and requirements is None)
-        phase = Message("system", phase_note(requirements, xml)) if wants_phase else None
-        fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
-                 *([Message("system", mode_instructions)] if mode_instructions else [])]
-        memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
+        memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in tutor.fixed(conversation.system_prompt)), edit)
 
         own = None  # lo que prepara Grasp en lugar de archivos: el diff (Revisar) o dónde falla (error)
         if review:
@@ -306,7 +284,7 @@ class ChatController:
                 yield ("*No caben en la memoria del modelo: " + ", ".join(f"`{f}`" for f in left_out) +
                        ". Pregunta por partes concretas o usa un modelo con más memoria.*\n\n")
 
-        extra = list(context)
+        material = []  # lo que prepara Grasp para esta pregunta: archivos, diff o trozo del error
         files_tokens = 0
         if files:
             try:
@@ -319,14 +297,11 @@ class ChatController:
                 yield ("*Los archivos elegidos son demasiado grandes para la memoria del modelo "
                        f"(~{files_tokens} tokens; caben ~{memory.max_files_tokens()}). Quita alguno o pregunta por partes concretas.*")
                 return
-            extra.append(files_message)
+            material.append(files_message)
         if own is not None:
             files_tokens = estimate_tokens(own.content)
-            extra.append(own)
-        if phase:
-            extra.append(phase)
-        if mode_instructions:  # al final: los modelos pequeños obedecen más a lo último que leen
-            extra.append(Message("system", mode_instructions))
+            material.append(own)
+        extra = tutor.extra(material)
 
         conversation.add("user", text)
         reply = [notice]
