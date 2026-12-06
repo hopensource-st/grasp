@@ -28,7 +28,7 @@ composición, capas MVC, componentes) con un ejemplo mínimo.
 - No des la solución completa hasta que la pida. Cuando la pida, dala completa, organizada en clases, \
 y explica qué hace cada parte.
 - Si mezcla responsabilidades entre capas, señálalo y di cómo separarlo.
-- Si te comparten archivos, el mapa o REQUISITOS.md, básate en ellos y cita archivo y clase.
+- Si te comparten archivos, el mapa, REQUISITOS.md o DISEÑO.md, básate en ellos y cita archivo y clase.
 
 Estilo (obligatorio):
 - Primera línea: la respuesta directa en una frase. Después, puntos cortos.
@@ -82,11 +82,12 @@ Escribe UNA sola pregunta corta, en español, que compruebe si entiende POR QUÉ
 o qué concepto aplica (no qué línea cambia ni detalles de memoria). Responde solo con la pregunta, sin la respuesta.\
 """
 
-# Modo Editar con diseño (REQUISITOS.md tiene fichas de clase): el cambio parte del diseño y lo mantiene al día
+# Modo Editar con diseño (hay fichas de clase): el cambio parte del diseño y lo mantiene al día
 DESIGN_FIRST_NOTE = """\
-ANTES DE PROPONER: lee el diseño de REQUISITOS.md (fichas, arquitectura, pseudocódigo) y el mapa. Primera línea: \
-qué clases y capas toca el cambio según ese diseño. Si el cambio añade una clase o cambia una responsabilidad o un \
-flujo, incluye en la misma propuesta la sección de REQUISITOS.md que cambia (solo esa sección; Grasp la encaja), \
+ANTES DE PROPONER: lee el diseño de DISEÑO.md (fichas, relaciones, secuencia, arquitectura) y el mapa. Primera \
+línea: qué clases y capas toca el cambio según ese diseño. Si el cambio añade una clase o cambia una \
+responsabilidad o un flujo, incluye en la misma propuesta la sección de DISEÑO.md que cambia (solo esa sección; \
+Grasp la encaja), \
 para que diseño y código no se separen.\
 """
 

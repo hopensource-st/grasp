@@ -107,7 +107,10 @@ def test_el_tutor_recibe_las_notas_de_android_y_la_parte_xml(android_root, tmp_p
             Client.received = messages
             yield "ok"
 
+    # proceso antiguo (Clases, Pseudocódigo...) más lo que el nuevo añade: la siguiente parte son los recursos XML
     (android_root / "REQUISITOS.md").write_text("# Agenda\n## Objetivo\nx\n## Requisitos funcionales\nx\n"
+                                                "## Escala\nx\n## Contratos\nx\n## Datos\nx\n## Relaciones\nx\n"
+                                                "## Estados\nx\n## Blindar\nx\n"
                                                 "## Casos de uso\nx\n## Seguridad\nx\n## Clases\nx\n## Arquitectura\nx\n## Pseudocódigo\nx\n"
                                                 "## Stack tecnológico\nKotlin y Views\n", encoding="utf-8")
     controller = build_services(Client(), ConversationStore(tmp_path / "c.db", "tutor"), 8192)

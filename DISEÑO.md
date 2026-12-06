@@ -126,7 +126,9 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 ### Process
 - Rol: dominio
 - Responsabilidad: las partes del proceso (nivel sistema y nivel objetos, ciclo completo o corto) y en cuál está el proyecto según sus documentos.
-- Colabora con: Design
+- Métodos: full_cycle(xml): partes en orden, current_part(requisitos, diseño, xml): Part, system_number(parte): 1 a 9, is_local(requisitos): bool
+- Colabora con: nadie
+- Invariantes: una parte está hecha si su sección está en alguno de los dos documentos; los textos para el modelo no están aquí, sino en `prompts/process.py`.
 
 ### DesignChecks
 - Rol: lógica
@@ -265,7 +267,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Por ahora, fichas, relaciones y diagramas Mermaid (secuencias, estados, sistema, entidad-relación se leen como diagramas). Datos, decisiones y plan se guardan como texto hasta que llegue la función que los use
   - Comprueba: dado un `DISEÑO.md`, cuando se lee y se vuelve a escribir, entonces queda igual
   - Comprueba: dada una relación con una ficha que no existe, cuando se añade, entonces da un error que lo explica
-- [ ] `Process`: las nueve partes en dos niveles, ciclo completo o corto, y plan leído de `DISEÑO.md`
+- [x] `Process`: las nueve partes en dos niveles, ciclo completo o corto, y plan leído de `DISEÑO.md`
+  - Decisiones: el alcance lo dice la línea «- Alcance: local, una persona» de Aclarar; el ciclo (paso del plan, funcionalidad nueva o cambio pequeño) se elige en un selector junto al modo, que solo sale con plan; en los proyectos del proceso antiguo, sus secciones cuentan por su equivalente («## Clases» son las fichas, «## Pseudocódigo» la secuencia) y el plan se sigue leyendo de `REQUISITOS.md` si está allí
   - Comprueba: dado un proyecto local de una persona, cuando llega la parte de escala, entonces se pide una sola línea
 - [ ] Contexto por secciones (inmersión 1)
   - Comprueba: dado un `DISEÑO.md` de 30 fichas, cuando se pregunta por una, entonces va su ficha entera y del resto solo el índice

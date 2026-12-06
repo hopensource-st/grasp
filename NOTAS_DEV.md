@@ -897,3 +897,30 @@ Cada `Card` y cada `RelationTable` guarda su texto en `source`. `render()` devue
 **Renombrar arrastra las relaciones:** si «Contacto» pasa a llamarse «Persona», sus relaciones siguen apuntando a la ficha. Borrar una ficha que está en relaciones, en cambio, da error: mejor que la persona decida qué pasa con esas relaciones que borrarlas sin avisar.
 
 **Lo que aún no hace, a propósito:** datos, decisiones y plan se guardan como texto (`Raw`), y las secuencias, estados y sistema se leen como diagramas Mermaid (`diagrams`). Cada uno tendrá su tipo cuando llegue la función que lo necesite: escribir hoy tipos que nadie usa es adivinar.
+
+## `Process`: el proceso de diseño nuevo, en nueve partes y dos niveles
+
+**Qué cambia para la persona:** antes, Grasp guiaba por diez partes pensadas para una aplicación pequeña (objetivo, requisitos funcionales, casos de uso, seguridad, clases, arquitectura, pseudocódigo, stack, recursos XML y plan), todas dentro de `REQUISITOS.md`. Ahora sigue el proceso de GRASP_PLAN.md, que junta el marco de diseño de sistemas con el diseño de objetos del manual:
+
+1. Aclarar, 2. Requisitos, 3. Escala: en `REQUISITOS.md` (el **qué**).
+4. Contratos, 5. Arquitectura de alto nivel, 6. Datos: en `DISEÑO.md` (el **cómo**).
+7. Inmersión: baja al **nivel de objetos**, con sus propias subpartes (fichas, relaciones, secuencia, estados y blindar; en Android, también los recursos XML).
+8. Cuellos de botella y evaluación, 9. Plan.
+
+**Dónde vive cada cosa, por roles:**
+- `domain/process.py`: la **estructura** del proceso. Cada `Part` sabe su título, su documento, su nivel, qué títulos la dan por hecha y si se resume en una línea en un proyecto local. No tiene ni un texto para el modelo.
+- `prompts/process.py`: los **textos** de cada parte (objetivo, pregunta y formato), en un diccionario por nombre de parte. Si mañana se quiere cambiar cómo pregunta Grasp por la escala, se toca solo este archivo.
+- `logic/study_plan.py`: **junta** las dos cosas y escribe el mensaje para el modelo según los documentos del proyecto.
+
+Separar estructura y textos es la misma idea que en la reorganización: lo que cambia por motivos distintos va en sitios distintos.
+
+**Tres decisiones tuyas, y cómo se han hecho:**
+- **¿Proyecto local?** La parte Aclarar termina con la línea «- Alcance: local, una persona» o «- Alcance: en red, varias personas». `is_local` la lee sin IA (también en negrita). En un proyecto local, escala, arquitectura y cuellos de botella piden una sola línea: una agenda en tu ordenador no necesita calcular peticiones por segundo. Sin esa línea, se piensa la escala entera: mejor de más que de menos.
+- **¿Qué ciclo?** Con el plan hecho aparece un selector junto al modo: «Paso del plan», «Funcionalidad nueva» o «Cambio pequeño». La página lo envía con cada pregunta (`cycle`) y el modelo recibe el guion de ese ciclo. Así decide la persona, que es quien sabe si lo que quiere es grande o pequeño, y aprende a distinguirlo.
+- **Proyectos antiguos:** cada parte tiene una lista de títulos que la cuentan como hecha, y ahí están también los del proceso antiguo («Clases» cuenta como fichas, «Pseudocódigo» como secuencia, «Stack» como arquitectura, «Objetivo» como aclarar). Un proyecto empezado antes sigue desde la primera parte que le falte. Si el plan ya estaba en `REQUISITOS.md`, se sigue leyendo y marcando allí (`plan_document`).
+
+**Una trampa evitada:** «## Requisitos no funcionales» empieza por «requisitos», pero no debe contar como «Requisitos funcionales». Por eso las marcas son el principio exacto del título («requisitos funcionales»), y hay un test que lo comprueba.
+
+**Comprobado:** los tests recorren el proceso entero sección a sección, el caso local (la escala en una línea, que era la comprobación del plan), Android, un proyecto del proceso antiguo, el plan en `DISEÑO.md` con «Paso hecho» y los dos ciclos. El selector se probó en Chrome: solo sale con plan y la pregunta lleva el ciclo elegido.
+
+**Lo que queda para pasos siguientes:** los dos documentos se envían enteros al modelo (el siguiente paso es enviar solo las secciones que hagan falta), y «Ver diseño» todavía usa el dibujo antiguo.

@@ -5,7 +5,7 @@ from grasp.effects.architecture_map import read_map
 from grasp.effects.attempt import load_snapshot, save_snapshot, snapshot, snapshot_file
 from grasp.effects.profile_detection import detect_profile
 from grasp.domain.project_profile import ProjectProfile
-from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.effects.workspace import Workspace, WorkspaceError
 
 
@@ -46,14 +46,20 @@ class Session:
 
     # --- documentos del proyecto ---
 
-    def read_requirements(self) -> str | None:
-        """Contenido de REQUISITOS.md, o None si no hay carpeta abierta o no existe."""
+    def read_document(self, name: str) -> str | None:
+        """Contenido de un documento del proyecto, o None si no hay carpeta abierta o no existe."""
         if self.workspace is None:
             return None
         try:
-            return self.workspace.read(REQUIREMENTS_FILE)
+            return self.workspace.read(name)
         except WorkspaceError:
             return None
+
+    def read_requirements(self) -> str | None:
+        return self.read_document(REQUIREMENTS_FILE)
+
+    def read_design(self) -> str | None:
+        return self.read_document(DESIGN_FILE)
 
     def read_map(self) -> str | None:
         return read_map(self.workspace) if self.workspace else None

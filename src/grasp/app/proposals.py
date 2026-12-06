@@ -1,7 +1,7 @@
 """Cambios propuestos en el modo Editar: nada se escribe hasta que la persona aprueba, y todo se puede deshacer."""
 from grasp.app.session import Session
 from grasp.domain.conversation import Message
-from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.domain.file_change import FileChange, FileEdit, Replacement
 from grasp.effects.code_edit import apply_changes, current_texts, undo_changes
 from grasp.effects.workspace import Workspace, WorkspaceError
@@ -46,7 +46,7 @@ class ProposalService:
         self.proposals.pop(conversation_id, None)
 
     def propose(self, conversation_id: int, reply: str, files: list[str], requirements: str | None,
-                has_plan: bool) -> None:
+                has_plan: bool, design: str | None = None) -> None:
         """Lee en la respuesta del modelo los cambios que propone y los deja pendientes, con errores y avisos."""
         workspace, profile = self.session.workspace, self.session.profile
         known = workspace.list_files()
@@ -61,7 +61,9 @@ class ProposalService:
             edits.append(FileEdit(REQUIREMENTS_FILE, doc, guessed=True))
         if not (edits or replace_errors):
             return
-        seen = files + ([REQUIREMENTS_FILE] if requirements is not None else [])  # va siempre en el contexto
+        # los documentos van siempre en el contexto: el modelo los ha visto
+        seen = files + [name for name, text in ((REQUIREMENTS_FILE, requirements), (DESIGN_FILE, design))
+                        if text is not None]
         edits = complete_paths(workspace, edits, seen)
         changes, errors = plan_changes(workspace, edits, seen=seen)
         errors = replace_errors + errors
@@ -69,9 +71,9 @@ class ProposalService:
             blocked = [c for c in changes if c.old is None and c.path.endswith(profile.source_suffixes)]
             if blocked:
                 changes = [c for c in changes if c not in blocked]
-                errors.append("Antes de crear código nuevo hace falta el plan: " + REQUIREMENTS_FILE +
-                              " con sus requisitos, el diseño y los pasos (- [ ] paso). Pide primero ese "
-                              "documento; el código llegará paso a paso. No se ha creado: " +
+                errors.append("Antes de crear código nuevo hace falta el plan: " + REQUIREMENTS_FILE + " y " +
+                              DESIGN_FILE + " con los pasos (- [ ] paso). Sigue primero el proceso de diseño "
+                              "parte a parte; el código llegará paso a paso. No se ha creado: " +
                               ", ".join(f"`{c.path}`" for c in blocked) + ".")
         warnings = [f"Ruta deducida por Grasp (el modelo no la indicó completa): `{e.path}`" for e in edits if e.guessed]
         warnings += [w for c in changes if c.old is None and (w := profile.misplaced(c.path))]

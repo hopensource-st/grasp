@@ -14,8 +14,9 @@ from grasp.domain.conversation import Message
 from grasp.logic.data_question import is_data_question
 from grasp.logic.design_view import parse_cards
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
-from grasp.domain.documents import REQUIREMENTS_FILE
-from grasp.logic.study_plan import edit_note, parse_steps, phase_note
+from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
+from grasp.domain.process import CYCLES, STEP
+from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
 from grasp.prompts.tutor import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, REVIEW_INSTRUCTIONS
@@ -30,6 +31,8 @@ class Situation:
     mode: str = TUTOR                   # TUTOR, EDIT o REVIEW
     has_workspace: bool = False
     requirements: str | None = None     # contenido de REQUISITOS.md (None si no existe)
+    design: str | None = None           # contenido de DISEÑO.md (None si no existe)
+    cycle: str = STEP                   # con plan: seguir el paso, funcionalidad nueva o cambio pequeño
     project_map: str | None = None      # contenido de ARQUITECTURA.md
     question: str = ""
     debugging: bool = False             # la persona ha pegado un error
@@ -39,10 +42,17 @@ class Situation:
     def __post_init__(self):
         if self.mode not in (TUTOR, EDIT, REVIEW):
             raise ValueError(f"Modo desconocido: {self.mode!r}")
+        if self.cycle not in CYCLES:
+            raise ValueError(f"Ciclo desconocido: {self.cycle!r}")
 
     @property
     def has_plan(self) -> bool:
-        return bool(parse_steps(self.requirements or ""))
+        return has_plan(self.requirements, self.design)
+
+    @property
+    def documents(self) -> str:
+        """Los dos documentos juntos, para buscar en ellos (las fichas pueden estar en cualquiera)."""
+        return (self.requirements or "") + "\n" + (self.design or "")
 
 
 @dataclass(frozen=True)
@@ -69,8 +79,8 @@ def mode_instructions(s: Situation) -> str | None:
     if s.mode == EDIT:
         text = (REPLACE_INSTRUCTIONS if s.precise else EDIT_INSTRUCTIONS) + s.profile.layout_rules
         if not s.has_plan:
-            return text + "\n" + edit_note(s.requirements, s.profile is ANDROID)
-        if parse_cards(s.requirements):  # hay diseño: el cambio parte de él y lo mantiene al día
+            return text + "\n" + edit_note(s.requirements, s.design, s.profile is ANDROID)
+        if parse_cards(s.documents):  # hay diseño: el cambio parte de él y lo mantiene al día
             return text + "\n" + DESIGN_FIRST_NOTE
         return text
     if s.mode == REVIEW:
@@ -86,7 +96,7 @@ def wants_phase(s: Situation) -> bool:
     """¿Se le dice al modelo en qué fase estáis? No sin carpeta, ni en Editar sin plan (ya lo dice su nota),
     ni en un proyecto de datos sin REQUISITOS.md: quien analiza datos viene a por consejo, no a seguir un proceso."""
     return (s.has_workspace and not (s.mode == EDIT and not s.has_plan)
-            and not (s.profile is DATOS and s.requirements is None))
+            and not (s.profile is DATOS and s.requirements is None and s.design is None))
 
 
 def build(s: Situation) -> TutorContext:
@@ -95,8 +105,12 @@ def build(s: Situation) -> TutorContext:
         context.append(Message("system", s.profile.tutor_notes))
     if s.project_map:  # el mapa va siempre: es el resumen de todo el proyecto
         context.append(Message("system", MAP_HEADER + s.project_map))
-    if s.requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
-        context.append(Message("system", REQUIREMENTS_HEADER.format(file=REQUIREMENTS_FILE) + s.requirements))
-    phase = Message("system", phase_note(s.requirements, s.profile is ANDROID)) if wants_phase(s) else None
+    # lo acordado va siempre, como el mapa: el código debe seguirlo
+    # ponytail: enteros; cuando crezcan, solo las secciones que hagan falta (inmersión 1 de DISEÑO.md)
+    for name, text in ((REQUIREMENTS_FILE, s.requirements), (DESIGN_FILE, s.design)):
+        if text:
+            context.append(Message("system", REQUIREMENTS_HEADER.format(file=name) + text))
+    phase = (Message("system", phase_note(s.requirements, s.design, s.profile is ANDROID, s.cycle))
+             if wants_phase(s) else None)
     instructions = mode_instructions(s)
     return TutorContext(tuple(context), phase, Message("system", instructions) if instructions else None)

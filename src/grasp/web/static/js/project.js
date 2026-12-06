@@ -42,6 +42,7 @@ function showWorkspace(ws) {
 // Barra del plan: sale de las casillas "- [ ] paso" de REQUISITOS.md
 function showPlan(plan) {
   $("steps").hidden = !plan;
+  $("cycle").hidden = !plan;  // con plan, la persona elige: seguir el paso, funcionalidad nueva o cambio pequeño
   if (!plan) return;
   const total = plan.steps.length, done = plan.steps.filter((s) => s.done).length;
   $("stepsBar").max = total; $("stepsBar").value = done;

@@ -23,7 +23,7 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 **Aprender**
 - **Te explica lo justo:** el concepto que necesitas (clases, encapsulación, herencia, interfaces, capas MVC…) con un ejemplo corto y una pregunta para que pienses el siguiente paso.
-- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te propone un borrador de requisitos (seguridad incluida) en `REQUISITOS.md`. Tú decides qué se queda.
+- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te guía por el proceso de diseño parte a parte: el qué en `REQUISITOS.md` y el cómo en `DISEÑO.md`. En cada parte piensas tú primero; Grasp corrige y completa.
 - **Te enseña a diseñar, parte por parte:** fichas de clase, arquitectura, pseudocódigo de los casos de uso (con los puntos de seguridad y lo que puede ir lento), stack, los XML en Android (cuáles, dónde y cuándo) y el plan de pasos. En cada parte, primero piensas tú con una pregunta y después Grasp corrige y completa.
 - **Errores para aprender a depurar:** pega un error y te explica qué significa, dónde está, cómo encontrarlo tú y una pista, sin darte la solución hecha.
 - **Datos y estadística:** te recomienda una técnica y una alternativa, sus supuestos, la fórmula bien dibujada, el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
@@ -103,7 +103,7 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
    - **Editar:** propone cambios en tus archivos. Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el plan:** si empiezas algo nuevo, Grasp te propone `REQUISITOS.md` con los requisitos y después te guía por el diseño, parte por parte, hasta los pasos. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**.
+4. **Sigue el proceso:** si empiezas una aplicación, Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges **Funcionalidad nueva** (la diseñáis antes de programarla) o **Cambio pequeño** (frase completa, fichas afectadas y blindar).
 
 **Ideas para empezar:**
 - *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
@@ -147,7 +147,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── file_change.py          un cambio de archivo propuesto (FileEdit, FileChange, Replacement)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android): capas, reglas y archivos
-│   ├── documents.py            los documentos del proyecto (REQUISITOS.md, ARQUITECTURA.md)
+│   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
+│   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
 │   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 ├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
@@ -159,8 +160,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── code_structure.py       análisis sin IA (Python, Java, Kotlin, C#, XML): clases, dependencias e infracciones
 │   ├── map_render.py           el Markdown de ARQUITECTURA.md
 │   ├── code_checks.py          avisos automáticos (seguridad, diseño) sobre el código nuevo
-│   ├── study_plan.py           partes del diseño, pasos del plan y sus criterios
-│   ├── design_view.py          «Ver diseño»: fichas y diagrama a partir de REQUISITOS.md
+│   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
+│   ├── design_view.py          «Ver diseño»: fichas y diagrama a partir de REQUISITOS.md y DISEÑO.md
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
 ├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio

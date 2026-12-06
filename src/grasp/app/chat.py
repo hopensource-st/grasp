@@ -13,9 +13,13 @@ from grasp.domain.conversation import Conversation, MemoryPlan, Message, estimat
 from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.error_trace import Trace, excerpt, find_trace
 from grasp.app.file_selector import FileSelector
-from grasp.domain.documents import MAP_FILE, REQUIREMENTS_FILE
+from grasp.domain.documents import DESIGN_FILE, MAP_FILE, REQUIREMENTS_FILE
+from grasp.domain.process import STEP
 from grasp.effects.workspace import WorkspaceError
 from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
+
+
+DOCUMENTS = (MAP_FILE, REQUIREMENTS_FILE, DESIGN_FILE)  # van siempre en el contexto: no se mandan otra vez como archivos
 
 
 class ChatService:
@@ -35,18 +39,19 @@ class ChatService:
         return getattr(self.client, "context_tokens", None) or self.default_context_tokens
 
     def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False,
-             auto_files: bool = False, review: bool = False) -> Iterator[str] | None:
+             auto_files: bool = False, review: bool = False, cycle: str = STEP) -> Iterator[str] | None:
         """Devuelve la respuesta trozo a trozo, o None si la conversación no existe.
         edit=True (modo Editar): el modelo propone cambios que quedan pendientes de aprobación.
         review=True (modo Revisar): el modelo corrige lo que la persona ha escrito desde que empezó el paso.
-        auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta."""
+        auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta.
+        cycle: con el plan hecho, seguir el paso (STEP), diseñar una funcionalidad (FEATURE) o un cambio (CHANGE)."""
         conversation = self.store.get(conversation_id)
         if conversation is None:
             return None
-        return self._stream(conversation, text, list(files), edit, auto_files, review)
+        return self._stream(conversation, text, list(files), edit, auto_files, review, cycle)
 
     def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False,
-                auto_files: bool = False, review: bool = False) -> Iterator[str]:
+                auto_files: bool = False, review: bool = False, cycle: str = STEP) -> Iterator[str]:
         workspace, profile, baseline = self.session.workspace, self.session.profile, self.session.baseline
         if not self.client.model:
             yield "*Primero elige un modelo de IA.*"
@@ -78,17 +83,18 @@ class ChatService:
             self.proposals.discard(conversation.id)
 
         project_map = self.session.read_map()
-        requirements = self.session.read_requirements()
+        requirements, design = self.session.read_requirements(), self.session.read_design()
         # qué se envía al modelo lo decide logic/tutor_context.py; aquí solo se le dan los datos
         situation = Situation(
             profile=profile, mode=EDIT if edit else REVIEW if review else TUTOR,
-            has_workspace=workspace is not None, requirements=requirements, project_map=project_map,
+            has_workspace=workspace is not None, requirements=requirements, design=design, cycle=cycle,
+            project_map=project_map,
             question=text, debugging=trace is not None, findings=tuple(findings),
             # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
             precise=getattr(self.client, "remote", None) is not None)
         tutor = tutor_context.build(situation)
         # en Revisar va el diff, y con un error, el trozo donde falla: no hacen falta archivos enteros
-        files = [] if review or (trace and trace.frames) else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
+        files = [] if review or (trace and trace.frames) else [f for f in files if f not in DOCUMENTS]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in tutor.fixed(conversation.system_prompt)), edit)
 
         own = None  # lo que prepara Grasp en lugar de archivos: el diff (Revisar) o dónde falla (error)
@@ -143,7 +149,7 @@ class ChatService:
         self.store.add_message(conversation.id, "user", text)
         self.store.add_message(conversation.id, "assistant", "".join(reply))
         if edit:
-            self.proposals.propose(conversation.id, "".join(reply), files, requirements, situation.has_plan)
+            self.proposals.propose(conversation.id, "".join(reply), files, requirements, situation.has_plan, design)
 
     def _files_message(self, files: list[str]) -> Message:
         """Mensaje con el contenido actual de los archivos elegidos. Lanza WorkspaceError."""

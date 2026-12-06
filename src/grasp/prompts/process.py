@@ -1,12 +1,13 @@
 """Guiones del proceso: cómo acompaña Grasp cada parte del diseño y cada paso del plan.
 
-Son plantillas: los {campos} los rellena study_plan.py con la parte o el paso actual.
+Son plantillas: los {campos} los rellena logic/study_plan.py con la parte o el paso actual.
+La estructura del proceso (qué partes hay y en qué documento va cada una) está en domain/process.py.
 """
 
-# Requisitos y diseño, de parte en parte: primero piensa la persona, después Grasp corrige y completa
-STAGE_NOTE = """\
-FASE ACTUAL: {phase}, parte {number} de {total}: {title}. Hechas: {done}. Después: {later}.
-Objetivo de esta parte: {goal}.
+# Cada parte del ciclo completo, de una en una: primero piensa la persona, después Grasp corrige y completa
+PART_NOTE = """\
+PROCESO DE DISEÑO, parte {number} de 9: {title}. Hechas: {done}. Después: {later}.
+Nivel: {level}. Objetivo de esta parte: {goal}.
 Trabaja SOLO esta parte: no adelantes las siguientes ni escribas código real (llega con el plan, paso a paso).
 Guía en turnos cortos, para que la persona aprenda a pensar una aplicación:
 1. Si en la conversación la persona aún no ha dado su idea para esta parte, explica en dos frases qué es y para \
@@ -15,25 +16,237 @@ qué sirve y hazle UNA pregunta: {question}. Una pista si hace falta, pero NO es
 y escribe la versión completa con este formato:
 {format}
 3. Termina preguntando si está de acuerdo. Cuando lo esté, que en el modo Editar pida «Añade la sección \
-{heading} a REQUISITOS.md».
+{heading} a {file}».
 Si te pide que lo hagas tú directamente, hazlo con el formato. Si pregunta otra cosa (código que ya existe, una \
 duda), ayúdale con normalidad."""
 
-# Modo Editar sin plan: solo se guarda la sección de la parte actual
+OBJECTS_TITLE = "INMERSIÓN, diseño de objetos ({number} de {total}): {title}"
+LEVELS = {"sistema": "sistema (la aplicación entera)", "objetos": "objetos (las clases por dentro)"}
+LOCAL_NOTE = " Es un proyecto local de una persona: esta parte se resuelve en una línea, sin cifras de más."
+
+# Modo Editar sin plan: solo se guarda la sección de la parte actual, en su documento
 EDIT_NOTE = """\
 IMPORTANTE: el proyecto aún no tiene plan, así que NO escribas código: Grasp no creará archivos de \
-código hasta que REQUISITOS.md tenga el plan. Ahora toca la parte «{heading}». Propón solo esa \
+código hasta que DISEÑO.md tenga el plan. Ahora toca la parte «{heading}». Propón solo esa \
 sección, con lo acordado en la conversación (Grasp la añade al documento sin tocar lo demás), y nada de \
 las partes siguientes. Formato de la sección: {format}
 
 Empieza así:
-archivo: REQUISITOS.md
+archivo: {file}
 ```markdown
 {title}## {heading}
 
 Si solo se pide arreglar algo de un archivo que ya existe, ignora esta nota."""
+NEW_DOCUMENT_TITLE = {"REQUISITOS.md": "# Nombre de la aplicación\n", "DISEÑO.md": "# Diseño de la aplicación\n"}
 
-ALL_STEPS_DONE = "Todos los pasos del plan están hechos. Ayuda a revisar el conjunto o a añadir pasos nuevos al plan."
+# (objetivo, pregunta, formato, formato si el proyecto es local o None si no cambia)
+PART_TEXTS = {
+    "aclarar": (
+        "entender el problema antes de diseñar: reformularlo y hacerse las preguntas que cambian el diseño",
+        "qué problema quiere resolver, con sus palabras, para quién, y dónde funcionará (en el ordenador o el móvil "
+        "de una persona, o en red para varias)",
+        """Tres secciones, así:
+## Aclarar
+El problema con sus palabras, en una o dos frases. Después, de 3 a 5 preguntas que cambian el diseño, con su respuesta:
+| Pregunta | Respuesta | Qué cambia |
+|---|---|---|
+| ¿Cuántas personas la usan a la vez? | Una | Sin usuarios ni servidor: basta con SQLite |
+Al final, exactamente una de estas dos líneas (Grasp la lee para saber cuánto pesa cada parte):
+- Alcance: local, una persona
+- Alcance: en red, varias personas
+## Objetivo
+Una o dos frases: qué problema resuelve y para quién.
+## Usuarios
+- Tipo de usuario: qué necesita hacer con la aplicación.""",
+        None),
+    "requisitos": (
+        "qué tiene que hacer la aplicación, cómo de bien, qué se protege y qué se deja para más adelante",
+        "qué tiene que poder hacer cada usuario y por qué lo necesita",
+        """Cinco secciones, así:
+## Requisitos funcionales
+Cada uno como frase completa: «La persona necesita que, cuando ..., la aplicación ..., porque ...» (el porqué es el \
+dolor concreto, nunca «mejorar la experiencia»). Lo que añadas tú, márcalo con *(sugerencia)*.
+## Requisitos no funcionales
+De 2 a 4, medibles (cuánto puede tardar, cuántos datos, dónde funciona), cada uno con su porqué.
+## Compromisos
+Qué se elige frente a qué y por qué (p. ej. sencillez frente a rendimiento).
+## Seguridad
+Un riesgo por línea con su porqué, de los que apliquen: contraseñas con hash (bcrypt o argon2) y cada usuario ve \
+solo lo suyo; consultas con parámetros (inyección SQL); validar lo que escribe el usuario y escaparlo al mostrarlo \
+en web (XSS); claves fuera del código; archivos subidos y rutas comprobados; solo los datos personales necesarios; \
+errores sin detalles internos.
+## Fuera de alcance
+Lo que se deja para otra versión y por qué.""",
+        None),
+    "escala": (
+        "cuánta carga tendrá: usuarios, peticiones por segundo, datos al año y lecturas frente a escrituras; de ahí "
+        "sale qué se rompe primero",
+        "cuántos usuarios espera y cuántas cosas hará cada uno al día",
+        """## Escala
+- Usuarios: cuántos, y cuántos a la vez.
+- Peticiones: acciones al día → por segundo de media (dividir entre 86.400) y en el pico (unas 10 veces más).
+- Datos: tamaño de un registro × registros al día × 365 = datos al año.
+- Lecturas frente a escrituras: cuántas de cada por cada acción.
+- Cuello de botella: lo que se acabará antes.""",
+        """## Escala
+Una sola línea: «Una persona en su ordenador: la escala no condiciona el diseño», o la cifra que sí importe \
+(p. ej. cuántos registros llegará a guardar)."""),
+    "contratos": (
+        "qué entra y qué sale de la aplicación (sus operaciones públicas o endpoints), antes de decidir cómo se hace "
+        "por dentro",
+        "qué operaciones ofrece la aplicación a quien la usa, qué necesita cada una y qué devuelve",
+        """## Contratos
+Una tabla, así:
+| Operación | Qué entra | Qué sale | Errores |
+|---|---|---|---|
+| añadir_contacto | nombre, teléfono | el contacto creado | teléfono no válido |
+En una aplicación web, cada operación es un endpoint (p. ej. POST /contactos).""",
+        None),
+    "arquitectura": (
+        "las grandes piezas del sistema, cómo se conectan y con qué se construye cada una",
+        "qué piezas grandes ve (interfaz, lógica, datos, servicios externos) y con qué lenguaje y almacenamiento las "
+        "haría",
+        """## Arquitectura de alto nivel
+Un diagrama Mermaid «flowchart LR» con las piezas y sus conexiones. Debajo, «### Stack»: una línea por elección \
+(qué, por qué para esta aplicación y una alternativa).""",
+        """## Arquitectura de alto nivel
+Una línea con las piezas (p. ej. «Interfaz de consola → lógica → SQLite, en un solo programa»). Debajo, \
+«### Stack»: una línea por elección (qué, por qué para esta aplicación y una alternativa)."""),
+    "datos": (
+        "qué datos se guardan y cómo: relacional o no relacional, claves, normalización, restricciones e índices",
+        "qué datos tiene que recordar la aplicación y cómo se relacionan entre sí",
+        """## Datos
+Primero, relacional o no relacional y por qué. Después, un diagrama Mermaid «erDiagram» con cada tabla, su clave \
+(PK), sus claves foráneas (FK) y sus restricciones; nombres de tablas y columnas SIN tildes (Mermaid no las \
+admite). Debajo, qué consultas habrá y qué índice necesita cada una. Si la aplicación no guarda datos, una línea \
+que lo diga.""",
+        None),
+    "fichas": (
+        "las piezas del diseño de objetos: cada clase con UNA responsabilidad, lo que sabe, lo que hace y con quién "
+        "colabora",
+        "qué «cosas» (sustantivos) aparecen en los requisitos y los contratos, y qué tiene que saber y hacer cada una",
+        """## Fichas de clase
+Una ficha por clase, exactamente así (Grasp dibuja el diagrama a partir de ellas):
+### Contacto
+- Rol: dominio
+- Responsabilidad: guarda los datos de una persona y comprueba que son válidos.
+- Atributos: nombre (texto), teléfono (texto)
+- Métodos: validar(): falla si el teléfono no tiene 9 cifras
+- Colabora con: nadie
+- Invariantes: el nombre nunca está vacío.
+El rol es uno de estos: dominio, lógica, frontera o efectos. Si una clase tiene dos responsabilidades, sepárala \
+en dos. Di qué clase valida los datos que llegan de fuera.""",
+        None),
+    "relaciones": (
+        "cómo se relacionan las clases: quién usa, tiene, contiene, hereda de o implementa a quién, y cuántos de cada",
+        "qué clases necesitan a otras y, en cada caso, si una forma parte de la otra o solo la usa",
+        """## Relaciones
+Una tabla, exactamente así:
+| Desde | Relación | Hacia | Multiplicidad |
+|---|---|---|---|
+| Agenda | contiene | Contacto | 1 a * |
+La relación es una de estas: usa, tiene, contiene, hereda de o implementa. La multiplicidad lleva los dos extremos \
+(1, 0..1, * o 1..*). Las flechas entre roles van hacia dentro: frontera y efectos usan lógica y dominio, nunca al \
+revés.""",
+        None),
+    "secuencia": (
+        "cómo colaboran las clases, mensaje a mensaje, en el caso de uso más importante",
+        "qué pasa, paso a paso, desde que el usuario empieza la acción principal hasta que ve el resultado, y qué clase "
+        "hace cada paso",
+        """## Secuencia
+Para el caso principal (y uno más como mucho), un diagrama Mermaid «sequenceDiagram» con las clases como \
+participantes y sus mensajes, y un bloque «alt» para el camino de error. Debajo, una línea por punto marcado: \
+SEGURIDAD donde se valida o se protege algo, COSTE lo que puede ir lento (red, base de datos, recorrer muchos \
+elementos) y cómo evitarlo.""",
+        None),
+    "estados": (
+        "los objetos que pasan por etapas (un pedido: borrador, enviado, pagado) y qué los hace cambiar",
+        "si alguna cosa de la aplicación pasa por etapas, cuáles son y qué la hace pasar de una a otra",
+        """## Estados
+Por cada clase con etapas, un diagrama Mermaid «stateDiagram-v2» con las transiciones y lo que las provoca. Si \
+ninguna clase cambia de estado, una línea que lo diga.""",
+        None),
+    "blindar": (
+        "que lo que no debe pasar no pueda pasar: validar en la frontera, invariantes en el dominio y fallar alto y "
+        "claro",
+        "qué datos o situaciones podrían romper la aplicación, y dónde los pararía",
+        """## Blindar
+Una línea por punto de control: qué puede ir mal, qué clase lo para y cómo (validar en la frontera, invariante en \
+el constructor, un tipo que no admite valores imposibles, un error claro en vez de seguir con datos malos).""",
+        None),
+    "recursos_xml": (
+        "qué archivos XML necesita la app, dónde van y en qué paso se crean: sin ellos, una pantalla o un permiso no "
+        "existe",
+        "qué pantallas va a tener la app y qué se ve en cada una",
+        """## Recursos XML
+Una tabla, así:
+| Archivo | Dónde | Para qué | Cuándo (paso) |
+|---|---|---|---|
+| activity_main.xml | app/src/main/res/layout/ | la lista de contactos | al crear la pantalla principal |
+| item_contacto.xml | app/src/main/res/layout/ | una fila de la lista | en el mismo paso, con el adaptador |
+| strings.xml | app/src/main/res/values/ | todos los textos que se ven | en cada paso que añade textos |
+| AndroidManifest.xml | app/src/main/ | declarar cada Activity y los permisos | al crear cada Activity |
+Debajo, los permisos que pide el manifiesto, cada uno con su porqué (solo los imprescindibles). Con Compose no \
+hay layouts: dilo y deja el manifiesto y los recursos de values/.""",
+        None),
+    "cuellos": (
+        "qué se rompe primero con 10 veces más carga o datos, y evaluar el diseño: acoplamiento, cohesión e "
+        "integridad",
+        "qué cree que fallaría primero si la aplicación tuviera 10 veces más usuarios o datos, y qué clase hace "
+        "demasiadas cosas",
+        """## Cuellos de botella
+Una línea por riesgo: qué se rompe con 10 veces más, por qué y qué se haría. Debajo, «### Evaluación»: las clases \
+con más colaboradores (acoplamiento), alguna que haga cosas sin relación entre sí (cohesión) y si todo el diseño \
+sigue las mismas reglas (integridad).""",
+        """## Cuellos de botella
+Una línea con lo que crecería (p. ej. «con miles de contactos, buscar recorre la lista: un índice por nombre»). \
+Debajo, «### Evaluación»: las clases con más colaboradores (acoplamiento), alguna que haga cosas sin relación \
+entre sí (cohesión) y si todo el diseño sigue las mismas reglas (integridad)."""),
+    "plan": (
+        "el orden de construcción: pasos pequeños (unos 30 minutos) que siguen el diseño",
+        "por qué parte empezaría y por qué",
+        """## Plan de implementación
+Cada paso en una línea "- [ ] paso". Debajo de cada paso, con sangría, de 1 a 3 criterios que un test pueda \
+comprobar: "  - Comprueba: dado ..., cuando ..., entonces ...". Los requisitos de Seguridad y los puntos de Blindar \
+también son criterios, en el paso donde se programan (p. ej. "dado un usuario nuevo, cuando se guarda, entonces la \
+contraseña no está tal cual en la base de datos"). Si un paso usa algo que la persona no ha usado nunca (una \
+librería, la base de datos, el DOM...), justo antes va un paso "- [ ] Explorar: ..." para probarlo libremente: es \
+UNA casilla más del plan y NO lleva líneas "Comprueba:".""",
+        None),
+}
+ANDROID_EXTRA = {
+    "arquitectura": " En Android, además: Kotlin o Java, y pantallas con XML (Views) o con Compose, con su porqué.",
+    "plan": " En Android, cada paso que crea una pantalla dice qué archivos XML crea o cambia (según la tabla de "
+            "Recursos XML).",
+}
+
+# Con el plan hecho, la persona elige el ciclo junto al modo
+FEATURE_NOTE = """\
+CICLO: FUNCIONALIDAD NUEVA. La persona va a diseñar una funcionalidad nueva antes de programarla. Guíala en este \
+orden, una parte por turno (primero piensa ella, después corriges y completas):
+1. Frase completa: «La persona necesita que, cuando ..., la aplicación ..., porque ...».
+2. ¿Cambia algún contrato (una operación pública, un endpoint) o la arquitectura? Si cambia, cuál y cómo.
+3. Fichas: qué fichas nuevas hacen falta y cuáles cambian, con el formato de las fichas de DISEÑO.md.
+4. Diseño técnico y comportamiento: relaciones nuevas, la secuencia del caso principal y los estados si algo pasa \
+por etapas.
+5. Blindar: qué puede ir mal y qué clase lo para.
+6. Evaluar: ¿alguna clase hace ahora demasiado o depende de demasiadas?
+7. Comprobaciones: pasos nuevos para el plan de DISEÑO.md, cada uno con sus «Comprueba: dado ..., cuando ..., \
+entonces ...».
+Cuando esté de acuerdo con una parte, que en el modo Editar pida guardarla en DISEÑO.md (Grasp encaja cada sección \
+sin tocar lo demás). No escribas el código: llega con los pasos del plan."""
+
+CHANGE_NOTE = """\
+CICLO: CAMBIO PEQUEÑO. Es un cambio pequeño: no hace falta el ciclo entero. Pide solo esto, en turnos cortos \
+(primero piensa ella, después corriges):
+1. Frase completa del cambio: «La persona necesita que, cuando ..., la aplicación ..., porque ...».
+2. Fichas afectadas: qué fichas de DISEÑO.md cambian (responsabilidad, atributos, métodos, invariantes) y por qué. \
+Si alguna cambia, que la actualice con el modo Editar.
+3. Blindar: qué puede romper el cambio y cómo se protege, con un test que lo compruebe.
+Después, que haga el cambio ella (o su IA) y pulse «Comprobar»."""
+
+ALL_STEPS_DONE = ("Todos los pasos del plan están hechos. Ayuda a revisar el conjunto; para algo nuevo, que elija "
+                  "«Funcionalidad nueva» o «Cambio pequeño» junto al modo.")
 
 STEP_HEADER = "PASO ACTUAL ({number} de {total}): {text}\n"
 STEPS_DONE = "Ya hechos: {done}.\n"

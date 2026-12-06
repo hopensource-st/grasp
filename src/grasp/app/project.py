@@ -4,7 +4,6 @@ from collections.abc import Iterator
 
 from grasp.app.session import Session
 from grasp.app.describer import FileDescriber
-from grasp.domain.documents import REQUIREMENTS_FILE
 from grasp.effects.architecture_map import map_status, write_map
 from grasp.logic.map_render import render_map
 from grasp.effects.code_edit import write_file
@@ -12,7 +11,7 @@ from grasp.effects.project_files import read_sources, source_signature
 from grasp.logic.code_structure import analyze, find_violations
 from grasp.logic.design_view import render_design
 from grasp.domain.project_profile import ANDROID
-from grasp.logic.study_plan import current_index, mark_done, parse_steps
+from grasp.logic.study_plan import current_index, mark_done, parse_steps, plan_document
 from grasp.effects.test_runner import FAILED, NO_TESTS, TestResult, run_tests
 from grasp.effects.workspace import Workspace, WorkspaceError
 
@@ -33,11 +32,14 @@ class ProjectService:
     def close_workspace(self) -> None:
         self.session.close()
 
-    # --- plan de implementación (pasos de REQUISITOS.md) ---
+    # --- plan de implementación (pasos de DISEÑO.md, o de REQUISITOS.md en el proceso antiguo) ---
+
+    def _plan(self) -> tuple[str, str | None]:
+        return plan_document(self.session.read_requirements(), self.session.read_design())
 
     def progress(self) -> dict | None:
         """Pasos del plan y cuál es el actual, para la barra de progreso. None si no hay plan."""
-        steps = parse_steps(self.session.read_requirements() or "")
+        steps = parse_steps(self._plan()[1])
         if not steps:
             return None
         return {"steps": [{"text": s.text, "done": s.done} for s in steps], "current": current_index(steps)}
@@ -53,11 +55,11 @@ class ProjectService:
         return run_tests(workspace.root)
 
     def complete_step(self) -> dict | None:
-        """Marca el paso actual como hecho en REQUISITOS.md y empieza el siguiente (nueva foto del código).
+        """Marca el paso actual como hecho en el documento del plan y empieza el siguiente (nueva foto del código).
         Si el paso tiene criterios, antes pasa los tests: con alguno en rojo (o sin tests) no avanza.
         Lanza WorkspaceError si no hay paso pendiente o si los tests no lo permiten."""
-        document = self.session.read_requirements()
-        steps = parse_steps(document or "")
+        name, document = self._plan()
+        steps = parse_steps(document)
         index = current_index(steps)
         if index is None:
             raise WorkspaceError("No hay ningún paso pendiente en el plan.")
@@ -67,14 +69,14 @@ class ProjectService:
             if result.status == NO_TESTS:
                 raise WorkspaceError("Este paso tiene criterios de aceptación, pero el proyecto no tiene tests. "
                                      "Escribe un test por criterio (archivos test_*.py) y vuelve a probar.")
-        write_file(self.session.workspace, REQUIREMENTS_FILE, mark_done(document.replace("\r\n", "\n"), index))
+        write_file(self.session.workspace, name, mark_done(document.replace("\r\n", "\n"), index))
         self.session.take_baseline()
         return self.progress()
 
     def design_view(self) -> str | None:
-        """«Ver diseño»: REQUISITOS.md dibujado y explicado (logic/design_view.py). None si no hay."""
-        document = self.session.read_requirements()
-        return render_design(document, self.session.profile is ANDROID) if document is not None else None
+        """«Ver diseño»: los documentos dibujados y explicados (logic/design_view.py). None si no hay ninguno."""
+        documents = [d for d in (self.session.read_requirements(), self.session.read_design()) if d is not None]
+        return render_design("\n".join(documents), self.session.profile is ANDROID) if documents else None
 
     # --- mapa de arquitectura ---
 

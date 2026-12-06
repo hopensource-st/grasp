@@ -1,4 +1,4 @@
-"""«Ver diseño»: el diseño de REQUISITOS.md dibujado y explicado, SIN IA.
+"""«Ver diseño»: el diseño de REQUISITOS.md y DISEÑO.md dibujado y explicado, SIN IA.
 
 Las fichas de clase (## Clases) se convierten en un diagrama de clases UML (Mermaid), agrupado por las capas
 de ## Arquitectura, con una explicación de cómo se lee cada cosa. Debajo, el pseudocódigo y los recursos XML.
@@ -9,8 +9,8 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from grasp.logic.study_plan import (ARCHITECTURE, CLASSES, PSEUDOCODE, XML_RESOURCES, Stage, _plain, all_stages,
-                                     headings)
+from grasp.domain.process import ARQUITECTURA as ARCHITECTURE, FICHAS as CLASSES, Part as Stage, full_cycle, headings
+from grasp.domain.process import RECURSOS_XML as XML_RESOURCES, SECUENCIA as PSEUDOCODE, plain as _plain
 
 FIELD = re.compile(r"^[ \t]*[-*][ \t]+\**(?P<key>[^:*]+?)\**[ \t]*:[ \t]*(?P<value>.*)$")
 METHOD = re.compile(r"\w+[ \t]*\([^)]*\)")
@@ -142,9 +142,9 @@ def render_design(document: str, xml: bool = False) -> str:
     """El diseño en Markdown, con el diagrama y las explicaciones. Función pura."""
     title = re.search(r"^#[ \t]+(.+)$", document, re.M)
     found = headings(document)
-    pending = [s.heading for s in all_stages(xml)[:-1] if not s.done_in(found)]
+    pending = [s.heading for s in full_cycle(xml)[:-1] if not s.done_in(found)]
     out = [f"# Diseño: {title[1].strip() if title else 'la aplicación'}", "",
-           "Dibujado por Grasp a partir de `REQUISITOS.md`, sin IA: si cambias una ficha, cambia el dibujo.", ""]
+           "Dibujado por Grasp a partir de `REQUISITOS.md` y `DISEÑO.md`, sin IA: si cambias una ficha, cambia el dibujo.", ""]
 
     cards = parse_cards(document)
     if cards:
@@ -174,7 +174,7 @@ def render_design(document: str, xml: bool = False) -> str:
     if not (cards or architecture or pseudocode):
         out += ["Todavía no hay diseño: empieza por las fichas de clase cuando terminéis los requisitos.", ""]
     if pending:
-        out += ["## Pendiente", "", "Partes que aún no están en `REQUISITOS.md`: " + ", ".join(pending) + ".", ""]
+        out += ["## Pendiente", "", "Partes que aún no están en `REQUISITOS.md` ni en `DISEÑO.md`: " + ", ".join(pending) + ".", ""]
     return "\n".join(out)
 
 
