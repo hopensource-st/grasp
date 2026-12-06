@@ -775,3 +775,21 @@ Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por
 - Las invariantes van escritas en la clase: en `Session`, «sin carpeta no hay perfil»; en `ProposalService`, «sin plan no se propone código nuevo».
 
 **Concepto: cohesión y acoplamiento.** Una clase cohesiva tiene una sola razón para cambiar. Poco acoplamiento quiere decir que cambiar una no obliga a cambiar las otras. Partir por responsabilidades mejora las dos cosas a la vez.
+
+## Reorganizar Grasp por roles (paso 4: partir code_edit.py)
+
+**El problema:** `models/code_edit.py` tenía 455 líneas y cinco asuntos mezclados: los tipos de un cambio, leer la respuesta del modelo (rutas, bloques, BUSCAR/REEMPLAZAR), encajar texto nuevo en el viejo, las convenciones de nombres y leer o escribir en la carpeta del proyecto. Lo puro y lo que toca el disco estaban en el mismo archivo, así que no se veía qué se podía probar sin una carpeta.
+
+**Qué se ha hecho:** cada asunto tiene su archivo, según su rol. Las líneas se copiaron tal cual (con un script que comprueba dónde empieza cada trozo), así que no ha cambiado nada de lo que hacen:
+
+| Archivo | Rol | Qué hace | Líneas |
+|---|---|---|---|
+| `models/file_change.py` | Dominio (irá a `domain/`) | `FileEdit`, `FileChange` y `Replacement`: los datos de un cambio y lo que se calcula de ellos (diff, resumen) | 43 |
+| `logic/reply_parser.py` | Lógica | Leer la respuesta: qué archivos propone, con qué rutas, qué trozos BUSCAR/REEMPLAZAR, si escribió los requisitos en el chat | 186 |
+| `logic/merging.py` | Lógica | Encajar texto: secciones de Markdown, trozos BUSCAR/REEMPLAZAR, detectar «... resto igual» | 81 |
+| `logic/naming.py` | Lógica | Convenciones de nombre de cada lenguaje | 22 |
+| `models/code_edit.py` | Efectos (irá a `effects/`) | Leer los archivos, calcular los cambios, aplicarlos y deshacerlos | 144 |
+
+**Primer test de la regla de la flecha** (`tests/test_arquitectura.py`): `logic/` no puede importar las capas de fuera (`app/`, `controllers/`, `views/`) ni nada que toque el mundo (carpeta del proyecto, IA, base de datos, procesos, red). Si un día alguien hace que la lógica lea un archivo «solo por esta vez», el test falla y lo explica. Cuando existan `domain/` y `effects/`, sus reglas se añaden al mismo test.
+
+**Concepto: separar lo puro de los efectos.** Ahora se ve de un vistazo que leer la respuesta del modelo (lo más delicado y lo que más tests tiene) es lógica pura: texto que entra, cambios que salen. Lo que toca el disco cabe en 144 líneas, y es lo único que necesita una carpeta para probarse.

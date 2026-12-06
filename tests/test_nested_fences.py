@@ -1,5 +1,6 @@
 """Documentos Markdown con bloques de código dentro: el bloque interior no debe cerrar el documento."""
-from grasp.models.code_edit import merge_markdown, normalize_fences, parse_edits
+from grasp.logic.merging import merge_markdown
+from grasp.logic.reply_parser import normalize_fences, parse_edits
 
 F = "`" * 3  # tres comillas invertidas, para no liar este propio archivo
 
@@ -56,7 +57,8 @@ def test_markdown_solo_con_la_seccion_nueva_no_borra_las_demas():
 
 
 def test_editar_requisitos_con_una_seccion_conserva_el_resto(tmp_path):
-    from grasp.models.code_edit import FileEdit, plan_changes
+    from grasp.models.code_edit import plan_changes
+    from grasp.models.file_change import FileEdit
     from grasp.models.workspace import Workspace
     (tmp_path / "REQUISITOS.md").write_text(DOC, encoding="utf-8")
     changes, errors = plan_changes(Workspace(tmp_path), [FileEdit("REQUISITOS.md", "## Arquitectura\nMVC.\n")],

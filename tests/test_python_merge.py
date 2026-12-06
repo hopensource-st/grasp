@@ -1,5 +1,6 @@
 from grasp.models import python_merge
-from grasp.models.code_edit import FileEdit, plan_changes
+from grasp.models.code_edit import plan_changes
+from grasp.models.file_change import FileEdit
 from grasp.models.workspace import Workspace
 
 ORIGINAL = '''\

@@ -1,9 +1,10 @@
 """Cambios propuestos en el modo Editar: nada se escribe hasta que la persona aprueba, y todo se puede deshacer."""
 from grasp.app.session import Session
 from grasp.models.code_checks import check_change
-from grasp.models.code_edit import (FileChange, FileEdit, apply_changes, apply_replacements, complete_paths,
-                                    naming_problem, parse_edits, plan_changes, requirements_in_text,
-                                    split_replacements, undo_changes)
+from grasp.logic.naming import naming_problem
+from grasp.logic.reply_parser import parse_edits, requirements_in_text, split_replacements
+from grasp.models.code_edit import apply_changes, apply_replacements, complete_paths, plan_changes, undo_changes
+from grasp.models.file_change import FileChange, FileEdit
 from grasp.models.conversation import Message
 from grasp.models.study_plan import REQUIREMENTS_FILE
 from grasp.models.workspace import Workspace, WorkspaceError

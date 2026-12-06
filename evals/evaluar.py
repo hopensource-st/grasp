@@ -24,7 +24,7 @@ from pathlib import Path
 
 from grasp import config
 from grasp.controllers.chat import ChatController
-from grasp.models.code_edit import naming_problem
+from grasp.logic.naming import naming_problem
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import DEFAULT_OPTIONS, find_option

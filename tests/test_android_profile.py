@@ -2,7 +2,7 @@ import pytest
 
 from grasp.controllers.chat import ChatController
 from grasp.models.code_checks import check
-from grasp.models.code_edit import naming_problem
+from grasp.logic.naming import naming_problem
 from grasp.models.code_structure import analyze, find_violations
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.error_trace import find_trace

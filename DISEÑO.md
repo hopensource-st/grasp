@@ -238,7 +238,7 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dados un modo, una parte del proceso y unos documentos, cuando se monta el contexto, entonces salen los mismos mensajes que antes
 - [x] Partir `ChatController` en `Session`, `ChatService`, `ProposalService` y `ProjectService`
   - Comprueba: dados los tests actuales, cuando se ejecutan, entonces pasan sin cambiar lo que comprueban
-- [ ] Partir `code_edit.py`: leer la respuesta, fusionar Markdown, nombres, y aplicar o deshacer
+- [x] Partir `code_edit.py`: leer la respuesta, fusionar Markdown, nombres, y aplicar o deshacer
 - [ ] Mover cada pieza a su carpeta por rol, montar en `__main__.py` y añadir el índice de `messages`
   - Comprueba: dado un archivo de `domain/`, cuando importa algo que no es de la librería estándar ni de `domain/`, entonces el test falla
 - [ ] Partir el JavaScript de `index.html` en módulos

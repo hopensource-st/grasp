@@ -1,7 +1,9 @@
 import pytest
 
 from grasp.controllers.chat import ChatController
-from grasp.models.code_edit import FileEdit, apply_changes, complete_paths, parse_edits, plan_changes, undo_changes
+from grasp.logic.reply_parser import parse_edits
+from grasp.models.code_edit import apply_changes, complete_paths, plan_changes, undo_changes
+from grasp.models.file_change import FileEdit
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import Workspace, WorkspaceError
 
@@ -291,7 +293,7 @@ def test_python_no_repite_la_capa_en_el_nombre():
     ("views/ContactoView.java", False), ("views/contacto_view.java", True), ("Assets/Scripts/Player.cs", False),
 ])
 def test_nombres_segun_el_lenguaje(path, warns):
-    from grasp.models.code_edit import naming_problem
+    from grasp.logic.naming import naming_problem
     assert (naming_problem(path) is not None) == warns
 
 
