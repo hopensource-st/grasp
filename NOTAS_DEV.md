@@ -875,3 +875,25 @@ Después se probó todo: bienvenida y lista, la ventana de elegir modelo (local 
 - **Un fallo que ya estaba:** el comentario decía que un diagrama con errores «se queda como texto», pero Mermaid pintaba un cartel de «Syntax error» en su lugar. Ahora `drawDiagrams` comprueba cada diagrama con `mermaid.parse` antes de dibujarlo y, si no vale, deja el código a la vista. Además, en el modo Editar los diagramas ya no se pliegan con el código propuesto: no son código, y se dibujan después de plegar.
 
 **La lección:** un comentario que describe lo que el código *debería* hacer no prueba que lo haga. Este llevaba tiempo diciendo algo falso, y solo se vio al probarlo con un caso que fallaba a propósito.
+
+## `Design`: DISEÑO.md como tipos, de ida y vuelta
+
+**El problema:** el editor de diseño va a escribir en `DISEÑO.md`, y la persona también puede editarlo a mano. Si el editor leyera el documento, se quedara solo con lo que entiende y lo volviera a escribir, borraría todo lo demás: párrafos, secciones nuevas, notas... Hace falta leerlo como **tipos** (fichas, relaciones), para poder comprobar reglas y dibujar, sin perder **nada** al escribir.
+
+**La idea clave: cada pieza recuerda su texto original.** `Design.parse` parte el documento en bloques:
+- **`Card`**: un `### Nombre` con, al menos, `- Responsabilidad:`. Un `###` sin responsabilidad (como «API local») no es una ficha.
+- **`RelationTable`**: una tabla cuyas columnas empiezan por `Desde | Relación | Hacia`.
+- **`Raw`**: todo lo demás, tal cual.
+
+Cada `Card` y cada `RelationTable` guarda su texto en `source`. `render()` devuelve ese texto mientras nadie la cambie; cuando el editor la cambia, la pieza nueva tiene `source=None` y se escribe en el formato fijo. Por eso leer y volver a escribir deja el documento **idéntico, byte a byte**, aunque el formato a mano sea distinto del que escribe el editor. El test lo comprueba con todos los `.md` de Grasp (README, DISEÑO, NOTAS_DEV...), con saltos de línea de Windows (`\r\n`) y sin salto final.
+
+**Tipos inmutables** (`@dataclass(frozen=True)`): `with_card`, `with_relation`, etc. no cambian el diseño, devuelven uno nuevo. Si una operación rompería una regla, lanzan `DesignError` con el motivo **escrito para la persona** («No hay ninguna ficha «Factura»: una relación une dos fichas que existen...»). El editor solo tiene que enseñar ese mensaje. En `source` va `compare=False`: dos fichas son iguales si dicen lo mismo, estén escritas como estén.
+
+**Tres casos que salieron con los tests:**
+- En Windows, git saca los documentos con saltos de línea `\r\n` (`core.autocrlf`). La sección de cada diagrama se leía como «Datos\r», con el `\r` pegado: el test con el `DISEÑO.md` de verdad lo pilló, el de ejemplo (escrito con `\n`) no. Por eso conviene probar también con los archivos reales.
+- Una ficha con un bloque de código debajo: al cambiarla, el código acababa aplastado en «Notas». Ahora una ficha termina en el siguiente título, bloque de código o tabla.
+- Lo escrito a mano que rompe una regla (una relación con una ficha que no existe) **no impide leer** el documento: sale en `problems()`. Las reglas se hacen cumplir en las operaciones del editor, no al leer: si no, un error de la persona dejaría a Grasp sin poder abrir su diseño.
+
+**Renombrar arrastra las relaciones:** si «Contacto» pasa a llamarse «Persona», sus relaciones siguen apuntando a la ficha. Borrar una ficha que está en relaciones, en cambio, da error: mejor que la persona decida qué pasa con esas relaciones que borrarlas sin avisar.
+
+**Lo que aún no hace, a propósito:** datos, decisiones y plan se guardan como texto (`Raw`), y las secuencias, estados y sistema se leen como diagramas Mermaid (`diagrams`). Cada uno tendrá su tipo cuando llegue la función que lo necesite: escribir hoy tipos que nadie usa es adivinar.

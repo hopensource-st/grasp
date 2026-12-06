@@ -148,6 +148,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── file_change.py          un cambio de archivo propuesto (FileEdit, FileChange, Replacement)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android): capas, reglas y archivos
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, ARQUITECTURA.md)
+│   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
 │   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 ├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
 │   ├── tutor_context.py        qué se envía al modelo en cada pregunta, y en qué orden

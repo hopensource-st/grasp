@@ -119,7 +119,7 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 ### Design
 - Rol: dominio
 - Responsabilidad: el contenido de `DISEÑO.md` como tipos: contratos, sistema, fichas, relaciones, secuencias, estados, datos, decisiones y plan; se lee y se escribe sin perder nada.
-- Métodos: parse(texto): Design, render(): texto, apply(operación): Design
+- Métodos: parse(texto): Design, render(): texto, with_card(ficha, nombre_anterior), without_card(nombre), with_relation(relación), without_relation(relación), problems(): avisos de lo escrito a mano
 - Colabora con: nadie
 - Invariantes: cada ficha tiene un nombre único; una relación une fichas que existen; una multiplicidad es `1`, `0..1`, `*`, `1..*` o `n..m`; leer y volver a escribir deja el documento igual.
 
@@ -200,7 +200,17 @@ erDiagram
 
 **Solución:** formato fijo y legible. Las fichas van como `### Nombre` con sus campos (`- Rol:`, `- Responsabilidad:`, `- Atributos:`, `- Métodos:`, `- Colabora con:`, `- Invariantes:`); las relaciones y las tablas, como tablas de Markdown; las secuencias, los estados y el sistema, como bloques Mermaid (ya son texto estándar y legible). `Design.parse` guarda tal cual todo lo que no reconoce (secciones nuevas, notas, párrafos), y `render` lo vuelve a poner en su sitio.
 
-**Compromiso:** dentro de una ficha, el editor reescribe sus campos en orden fijo; el texto libre de una ficha se conserva como «Notas».
+Las relaciones van en una tabla con estas columnas, en cualquier sección (si no hay, la primera relación crea `## Relaciones` al final):
+
+| Desde | Relación | Hacia | Multiplicidad |
+|---|---|---|---|
+| Agenda | contiene | Contacto | 1 a * |
+
+Los tipos son `usa`, `tiene`, `contiene`, `hereda de` e `implementa`; la multiplicidad, vacía o con sus dos extremos («1 a *», «0..1 a 1..*»).
+
+Cómo se consigue sin perder nada: cada ficha y la tabla de relaciones **recuerdan su texto original** y lo devuelven tal cual mientras nadie las cambie; el resto del documento se guarda como texto. Solo lo que toca el editor se reescribe, con los saltos de línea del documento. Una ficha termina en el siguiente título, bloque de código o tabla, para que eso no acabe dentro de «Notas». Las operaciones del editor son métodos que devuelven un diseño nuevo o un `DesignError` con el motivo, escrito para la persona.
+
+**Compromiso:** dentro de una ficha, el editor reescribe sus campos en orden fijo; el texto libre de una ficha se conserva como «Notas». Lo escrito a mano que no cumple las reglas (una relación con una ficha que no existe) no impide leer el documento: sale en `problems()`.
 
 **Comprobación:** leer y volver a escribir cualquier `DISEÑO.md` lo deja igual; añadir una relación entre fichas que no existen da un error que explica por qué.
 
@@ -251,7 +261,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Tildes: valen en clases, secuencias, estados y flowchart. En `erDiagram` no: una entidad con tilde va entre comillas (`"Línea de pedido"`) y los atributos, sin tildes. Lo que genere Grasp tiene que respetarlo
   - Pulsar un elemento: con `securityLevel: "strict"` Mermaid desactiva sus `click`, pero se puede escuchar el clic en el SVG. Cada elemento se reconoce así: clases `g.node#classId-<Nombre>-<n>`, flowchart `g.node#flowchart-<id>-<n>`, estados `g.node#state-<Nombre>-<n>` y participantes de secuencia `rect.actor[name]`. Las entidades usan `g#entity-<Nombre>-<uuid>`, pero el nombre pierde tildes y espacios, así que se reconocen por su texto
   - Diagrama con errores: Mermaid ponía un cartel de «Syntax error». Ahora se comprueba antes (`mermaid.parse`) y, si falla, se queda como código, que se puede leer y corregir
-- [ ] `Design`: `DISEÑO.md` como tipos, de ida y vuelta
+- [x] `Design`: `DISEÑO.md` como tipos, de ida y vuelta
+  - Por ahora, fichas, relaciones y diagramas Mermaid (secuencias, estados, sistema, entidad-relación se leen como diagramas). Datos, decisiones y plan se guardan como texto hasta que llegue la función que los use
   - Comprueba: dado un `DISEÑO.md`, cuando se lee y se vuelve a escribir, entonces queda igual
   - Comprueba: dada una relación con una ficha que no existe, cuando se añade, entonces da un error que lo explica
 - [ ] `Process`: las nueve partes en dos niveles, ciclo completo o corto, y plan leído de `DISEÑO.md`
