@@ -181,6 +181,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat
+    ├── server.py               create_app: las rutas, que solo llaman a los servicios
+    └── static/                 index.html, grasp.css y js/ (un módulo por parte de la página, sin compilar)
 ```
 
 `tests/test_arquitectura.py` comprueba que cada carpeta solo importa lo que le toca.

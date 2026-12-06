@@ -827,3 +827,37 @@ Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por
 **Comprobado a mano:** además de los 255 tests, se arrancó la aplicación montada con uvicorn (con una carpeta de datos temporal): la página, los estáticos, las conversaciones, abrir carpeta, el estado del modelo y el rechazo de peticiones con un `Host` ajeno (400). Falta probar `Grasp.exe` (PyInstaller): la ruta de los estáticos ha cambiado a `web/static` en `build_exe.ps1` y `Grasp.spec`.
 
 **Concepto: inversión de dependencias, versión práctica.** Las piezas importantes (dominio y lógica) no dependen de las que tocan el mundo: es al revés. Así se pueden probar sin disco ni IA, y cambiar SQLite o el cliente de IA no obliga a tocar las decisiones.
+
+## Reorganizar Grasp por roles (paso 6: la página en módulos de JavaScript)
+
+**El problema:** `index.html` tenía 994 líneas: estilos, HTML y 720 líneas de JavaScript con 38 funciones que compartían variables globales. El editor de diseño iba a añadir otro tanto, y en un archivo así no se ve qué depende de qué.
+
+**Qué se ha hecho:** el HTML se queda en 105 líneas; los estilos van a `grasp.css`, y el JavaScript a diez módulos en `web/static/js/` (copiados por rangos de líneas, como en los pasos anteriores):
+
+| Módulo | Qué hace |
+|---|---|
+| `dom.js` | `$`, `api()` y los elementos fijos de la página |
+| `render.js` | Markdown, fórmulas (KaTeX) y diagramas (Mermaid) |
+| `state.js` | El estado compartido: conversación actual y archivos marcados |
+| `messages.js` | Las burbujas del chat |
+| `chat.js` | Conversaciones, enviar una pregunta y «Explícame esto» |
+| `proposals.js` | La tarjeta de cambios propuestos |
+| `project.js` | Carpeta, archivos, mapa, plan y «Comprobar» |
+| `model.js` | La ventana de elegir modelo |
+| `desktop.js` | «Siempre visible» y la barra lateral |
+| `main.js` | El arranque |
+
+Son **módulos nativos** (`<script type="module">`): el navegador los entiende sin compilar nada, así que no hacen falta Node ni herramientas nuevas. Cada módulo dice qué usa (`import`) y qué ofrece (`export`): lo que antes era global ahora es explícito.
+
+**Tres decisiones:**
+- **El estado compartido es un objeto** (`state.currentId`, `state.selected`). Un `let` exportado no se puede cambiar desde otro módulo; un objeto sí, y todos ven el mismo valor.
+- **Sin dependencias circulares:** la tarjeta de cambios necesita enviar una pregunta (la de comprensión), pero `chat.js` ya usa la tarjeta. En vez de que se importen mutuamente, `showProposal(conversationId, ask)` recibe la función como parámetro: la misma idea que en Python, inyectar lo que hace falta en vez de ir a buscarlo.
+- **Windows y los `.js`:** a veces el registro de Windows dice que un `.js` es `text/plain`, y el navegador se niega a ejecutar un módulo con ese tipo. El servidor registra `text/javascript` al arrancar para que no dependa de cada ordenador.
+
+**Cómo se comprobó, y lo que encontró:** el JavaScript no tenía tests, así que se abrió la página en Chrome (con una carpeta de datos temporal) y se probó cada parte. Aparecieron dos fallos del script que partía el archivo, que los tests de Python no podían ver:
+1. `async export function`: el script añadía `export` delante de `function` sin fijarse en el `async`. No es JavaScript válido, y un solo error así para la página entera (no salía ni la bienvenida).
+2. `[...selected]` no se había cambiado por `[...state.selected]`, así que la lista de archivos salía vacía.
+
+Después se probó todo: bienvenida y lista, la ventana de elegir modelo (local e internet), abrir carpeta, filtrar y marcar archivos, enviar una pregunta y recibir la respuesta trozo a trozo, la tarjeta de cambios (con datos simulados en el navegador) y Markdown con fórmula y diagrama.
+
+**Test nuevo** (`tests/test_web_modules.py`): lee los módulos como texto y comprueba que lo que se importa existe y se exporta, que no hay `async export`, que el estado compartido se usa siempre desde `state` y que la página carga `main.js`. Habría atrapado los dos fallos sin abrir el navegador. Una lección general: **cuando un fallo se escapa, el arreglo incluye el test que lo habría atrapado.**

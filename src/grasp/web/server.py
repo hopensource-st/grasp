@@ -4,6 +4,7 @@ No crea nada: recibe los servicios ya montados (assembly.py) en create_app.
 """
 import json
 import logging
+import mimetypes
 import threading
 import time
 from pathlib import Path
@@ -20,6 +21,8 @@ from grasp.app.services import Services
 from grasp.effects.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
+# Windows a veces asocia .js a text/plain en el registro, y el navegador rechaza así los módulos de JavaScript
+mimetypes.add_type("text/javascript", ".js")
 MAP_CHECK_SECONDS = 5  # ponytail: sondeo sencillo; usar watchdog (avisos del sistema de archivos) si se queda corto
 
 

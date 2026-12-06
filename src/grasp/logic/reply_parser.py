@@ -30,7 +30,7 @@ CODE_BLOCK = re.compile(r"^[ \t]*(?P<fence>```|~~~)(?P<lang>[\w#+]*)[^\n]*\n(?P<
 # Un documento Markdown (```markdown) con bloques de código dentro (p. ej. el árbol de carpetas en REQUISITOS.md):
 # el primer ``` de dentro cerraría el documento y se perdería el resto. normalize_fences busca dónde acaba de
 # verdad y cambia sus marcas de fuera por ~~~ (también válidas en Markdown), que un ``` de dentro no cierra.
-# La misma regla está en index.html (normalizeFences) para que el chat lo muestre igual.
+# La misma regla está en web/static/js/render.js (normalizeFences) para que el chat lo muestre igual.
 FENCE_LINE = re.compile(r"^[ \t]*```(?P<lang>[\w#+.-]*)[^\n]*$", re.M)
 DOC_LANGS = {"markdown", "md"}
 
