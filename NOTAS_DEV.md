@@ -793,3 +793,37 @@ Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por
 **Primer test de la regla de la flecha** (`tests/test_arquitectura.py`): `logic/` no puede importar las capas de fuera (`app/`, `controllers/`, `views/`) ni nada que toque el mundo (carpeta del proyecto, IA, base de datos, procesos, red). Si un día alguien hace que la lógica lea un archivo «solo por esta vez», el test falla y lo explica. Cuando existan `domain/` y `effects/`, sus reglas se añaden al mismo test.
 
 **Concepto: separar lo puro de los efectos.** Ahora se ve de un vistazo que leer la respuesta del modelo (lo más delicado y lo que más tests tiene) es lógica pura: texto que entra, cambios que salen. Lo que toca el disco cabe en 144 líneas, y es lo único que necesita una carpeta para probarse.
+
+## Reorganizar Grasp por roles (paso 5: cada pieza a su carpeta, y la flecha comprobada)
+
+**El problema:** después de partir las piezas grandes, `models/` seguía mezclando de todo: conceptos (conversación, perfiles), decisiones (analizar código, leer respuestas) y efectos (SQLite, la IA, los archivos). El nombre «modelo» del MVC no decía qué podía usar cada archivo, así que nada impedía que una decisión leyera el disco «solo por esta vez».
+
+**Qué se ha hecho:** cada archivo está ahora en la carpeta de su rol (con `git mv`, para que Git conserve su historia):
+
+| Carpeta | Qué hay | Puede importar |
+|---|---|---|
+| `domain/` | Conversación, cambio de archivo, perfiles, documentos del proyecto, catálogo de modelos | Solo la librería estándar |
+| `logic/` | Todo lo que decide: contexto del tutor, leer respuestas, calcular cambios, analizar código, dibujar el mapa, avisos | `domain/`, `prompts/` |
+| `prompts/` | Los textos para el modelo | Nada |
+| `effects/` | Carpeta del proyecto, SQLite, ajustes, fotos del paso, tests, clientes de IA | `domain/` |
+| `app/` | Los casos de uso (servicios) y cómo se conectan | Todo lo anterior |
+| `web/` | Las rutas HTTP y la página | `app/`, `domain/` y los errores de `effects/` |
+| `assembly.py` | El montaje: crea lo real y lo conecta | Todo |
+
+**Mover no bastaba: hubo que partir cinco piezas** que mezclaban roles. Es la parte interesante, porque cada una es un ejemplo de lo que el manual llama «el test del import»:
+
+1. **El mapa de arquitectura** dibujaba (lógica), describía con IA (coordinación), guardaba en SQLite (efecto) y escribía el archivo (efecto). Ahora son cuatro piezas: `logic/map_render.py`, `app/describer.py`, `effects/description_cache.py` y `effects/architecture_map.py`.
+2. **Analizar el código** leía los archivos dentro. Ahora `analyze` recibe los textos ya leídos (`effects/project_files.py` los lee). Es el patrón más útil de todos: **la lógica recibe datos, no la forma de conseguirlos**.
+3. **Calcular los cambios propuestos** (`plan_changes`) leía cada archivo y decidía cómo encajar el texto nuevo. Ahora `logic/change_plan.py` decide con los textos que le pasan, y `app/proposals.py` une las dos mitades. Las funciones de siempre (`plan_changes`, `apply_replacements`) siguen existiendo con la misma firma, así que los tests no cambiaron lo que comprueban.
+4. **Elegir el perfil** miraba la carpeta desde el dominio: no rompía la regla de la librería estándar (usa `pathlib`), pero era un efecto disfrazado. Ahora está en `effects/profile_detection.py`; el dominio solo describe los perfiles.
+5. **El resumen de un cambio** (`FileChange.summary`) usaba `python_merge`, que es lógica, desde el dominio. Ahora es `change_summary(change)` en la lógica.
+
+**Adiós a la fachada:** `controllers/chat.py` ya no existe. La web llama directamente a los servicios, que recibe en `create_app(services, ...)`, y los tests usan `build_services(...)` con un cliente de IA falso. Importar el servidor ya no crea nada (antes abría la base de datos y arrancaba un hilo nada más importarlo): todo se crea en `assembly.py`. El plan decía montar en `__main__.py`, pero ese archivo abre la ventana con pywebview, que en Docker no existe; por eso el montaje va aparte y Docker arranca `uvicorn grasp.assembly:create_app --factory`.
+
+**El índice que faltaba:** la tabla `messages` tenía una clave foránea (`conversation_id`) sin índice, así que abrir una conversación recorría todos los mensajes de todas las conversaciones. Era el ejemplo de `DISEÑO.md`; ahora tiene su índice, y un test pregunta a SQLite cómo va a buscar (`EXPLAIN QUERY PLAN`) para comprobar que lo usa.
+
+**La regla de la flecha, comprobada** (`tests/test_arquitectura.py`, 8 tests): una regla por carpeta, más «nadie importa el montaje» y el índice. El test encontró un último fallo que se me había pasado: la web leía la configuración por su cuenta para saber qué direcciones admite. Ahora se la pasa el montaje.
+
+**Comprobado a mano:** además de los 255 tests, se arrancó la aplicación montada con uvicorn (con una carpeta de datos temporal): la página, los estáticos, las conversaciones, abrir carpeta, el estado del modelo y el rechazo de peticiones con un `Host` ajeno (400). Falta probar `Grasp.exe` (PyInstaller): la ruta de los estáticos ha cambiado a `web/static` en `build_exe.ps1` y `Grasp.spec`.
+
+**Concepto: inversión de dependencias, versión práctica.** Las piezas importantes (dominio y lógica) no dependen de las que tocan el mundo: es al revés. Así se pueden probar sin disco ni IA, y cambiar SQLite o el cliente de IA no obliga a tocar las decisiones.

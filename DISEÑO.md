@@ -57,8 +57,9 @@ Cada pieza está en su carpeta por lo que **es**, no por el tema. La flecha apun
 | `prompts/` | (Textos) | Todos los textos para el modelo: la personalidad de Grasp en un solo sitio | Nada |
 | `effects/` | Efectos | Toca el mundo: carpeta del proyecto, SQLite, ajustes, fotos del paso, tests, clientes de IA | `domain/` |
 | `app/` | Coordinación | Casos de uso: une lógica y efectos para cada operación | Todo lo anterior |
-| `web/` | Frontera | FastAPI y la página: traduce peticiones a casos de uso y errores a respuestas | `app/`, `domain/` |
-| `__main__.py` | Montaje | Crea las piezas, las conecta y abre la ventana | Todo |
+| `web/` | Frontera | FastAPI y la página: traduce peticiones a casos de uso y errores a respuestas | `app/`, `domain/` y los errores de `effects/` |
+| `assembly.py` | Montaje | Crea las piezas reales a partir de la configuración y las conecta | Todo |
+| `__main__.py` | Arranque | Prepara Ollama, arranca el servidor montado y abre la ventana | `assembly.py` |
 
 ```mermaid
 flowchart LR
@@ -69,6 +70,8 @@ flowchart LR
   logic --> prompts
   effects --> domain
 ```
+
+El montaje está en `assembly.py` y no en `__main__.py` porque `__main__.py` abre la ventana (pywebview), que en Docker no existe: Docker arranca `uvicorn grasp.assembly:create_app --factory`. `tests/test_arquitectura.py` comprueba esta tabla.
 
 ## Fichas de clase
 
@@ -145,6 +148,7 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 - Rol: efectos
 - Responsabilidad: lee y escribe `REQUISITOS.md`, `DISEÑO.md` y `ARQUITECTURA.md` en la carpeta del proyecto.
 - Colabora con: Workspace
+- Notas: de momento lo hacen `Session` (leer) y `effects/architecture_map.py` (el mapa); se separa cuando llegue `DISEÑO.md`.
 
 ## Datos
 
@@ -239,7 +243,7 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Partir `ChatController` en `Session`, `ChatService`, `ProposalService` y `ProjectService`
   - Comprueba: dados los tests actuales, cuando se ejecutan, entonces pasan sin cambiar lo que comprueban
 - [x] Partir `code_edit.py`: leer la respuesta, fusionar Markdown, nombres, y aplicar o deshacer
-- [ ] Mover cada pieza a su carpeta por rol, montar en `__main__.py` y añadir el índice de `messages`
+- [x] Mover cada pieza a su carpeta por rol, montar en `assembly.py` y añadir el índice de `messages`
   - Comprueba: dado un archivo de `domain/`, cuando importa algo que no es de la librería estándar ni de `domain/`, entonces el test falla
 - [ ] Partir el JavaScript de `index.html` en módulos
 - [ ] Explorar: diagramas `erDiagram`, `sequenceDiagram`, `stateDiagram` y `flowchart` de Mermaid en la ventana de Grasp

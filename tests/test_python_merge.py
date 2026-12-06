@@ -1,7 +1,7 @@
-from grasp.models import python_merge
-from grasp.models.code_edit import plan_changes
-from grasp.models.file_change import FileEdit
-from grasp.models.workspace import Workspace
+from grasp.logic import python_merge
+from grasp.app.proposals import plan_changes
+from grasp.domain.file_change import FileEdit
+from grasp.effects.workspace import Workspace
 
 ORIGINAL = '''\
 import json
@@ -100,8 +100,8 @@ def test_resumen_de_cambios_por_nombre():
 
 
 def test_la_propuesta_trae_resumen_contadores_y_aviso_de_eliminado(tmp_path):
-    from grasp.controllers.chat import ChatController
-    from grasp.models.conversation_store import ConversationStore
+    from grasp.app.services import build_services
+    from grasp.effects.conversation_store import ConversationStore
 
     class Fake:
         model = "fake:7b"
@@ -109,13 +109,13 @@ def test_la_propuesta_trae_resumen_contadores_y_aviso_de_eliminado(tmp_path):
             yield "archivo: banco.py\n```python\n" + ORIGINAL.replace("def exportar(banco):\n    return json.dumps(banco.cuentas)\n", "") + "```\n"
 
     (tmp_path / "banco.py").write_text(ORIGINAL, encoding="utf-8")
-    controller = ChatController(Fake(), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(tmp_path))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "quita exportar", ["banco.py"], edit=True))
-    change = controller.get_proposal(conv.id)["changes"][0]
+    controller = build_services(Fake(), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(tmp_path))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "quita exportar", ["banco.py"], edit=True))
+    change = controller.proposals.get(conv.id)["changes"][0]
     assert change["summary"] == ["Eliminado: `exportar`"] and change["removed"] >= 2 and change["added"] == 0
-    assert any("Se elimina código entero" in w for w in controller.get_proposal(conv.id)["warnings"])
+    assert any("Se elimina código entero" in w for w in controller.proposals.get(conv.id)["warnings"])
 
 
 def test_archivo_completo_con_una_funcion_quitada_no_es_fragmento():

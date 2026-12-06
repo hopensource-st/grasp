@@ -10,7 +10,7 @@ import urllib.request
 from collections.abc import Iterator
 from dataclasses import asdict
 
-from grasp.models.conversation import Message
+from grasp.domain.conversation import Message
 
 # Infomaniak (Suiza): la dirección lleva el número de producto, que Grasp averigua con la clave
 INFOMANIAK = "https://api.infomaniak.com"

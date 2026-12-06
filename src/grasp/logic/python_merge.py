@@ -9,6 +9,8 @@ import ast
 import re
 import textwrap
 
+from grasp.domain.file_change import FileChange
+
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
@@ -186,3 +188,10 @@ def _source(node: ast.stmt, lines: list[str]) -> str:
 
 def _replace(old_node: ast.stmt, text: str) -> tuple[int, int, str]:
     return _start(old_node) - 1, old_node.end_lineno, text
+
+
+def change_summary(change: FileChange) -> list[str]:
+    """Qué funciones/clases/métodos se añaden, cambian o eliminan (calculado, no lo dice el modelo)."""
+    if change.new is None:
+        return ["Archivo borrado"]
+    return describe_changes(change.old, change.new) if change.path.endswith(".py") else []

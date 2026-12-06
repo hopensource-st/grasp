@@ -4,7 +4,7 @@ from pathlib import Path
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 # Si se define, fija el modelo y Grasp no pregunta cuál usar (útil en Docker o para probar otros).
-# Si no, el usuario elige al primer arranque entre los de models/model_catalog.py.
+# Si no, el usuario elige al primer arranque entre los de domain/model_catalog.py.
 MODEL_OVERRIDE = os.environ.get("GRASP_MODEL") or None
 # Sustituyen los modelos que se ofrecen como "Ligero", "Potente" y "Teoría y datos" (nombres exactos de Ollama).
 MODEL_LIGHT = os.environ.get("GRASP_MODEL_LIGERO") or None

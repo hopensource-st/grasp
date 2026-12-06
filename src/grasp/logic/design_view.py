@@ -9,7 +9,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from grasp.models.study_plan import (ARCHITECTURE, CLASSES, PSEUDOCODE, XML_RESOURCES, Stage, _plain, all_stages,
+from grasp.logic.study_plan import (ARCHITECTURE, CLASSES, PSEUDOCODE, XML_RESOURCES, Stage, _plain, all_stages,
                                      headings)
 
 FIELD = re.compile(r"^[ \t]*[-*][ \t]+\**(?P<key>[^:*]+?)\**[ \t]*:[ \t]*(?P<value>.*)$")

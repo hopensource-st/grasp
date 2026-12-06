@@ -8,8 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
-from grasp.models.project_profile import ProjectProfile
-from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.domain.project_profile import ProjectProfile
 
 
 @dataclass
@@ -32,18 +31,10 @@ class Violation:
                 f"{self.reason}")
 
 
-def analyze(workspace: Workspace, profile: ProjectProfile) -> list[FileInfo]:
-    """Analiza los archivos de código de la carpeta abierta según su perfil."""
-    sources = {}
-    for path in workspace.list_files():
-        if path.endswith(profile.source_suffixes):
-            try:
-                text = workspace.read(path)
-            except WorkspaceError:
-                continue
-            if path.endswith("__init__.py") and not text.strip():
-                continue  # los __init__.py vacíos no aportan nada al mapa
-            sources[path] = text
+def analyze(files: dict[str, str], profile: ProjectProfile) -> list[FileInfo]:
+    """Analiza el código del proyecto según su perfil. files: ruta → texto (lo lee effects/project_files.py)."""
+    sources = {path: text for path, text in files.items() if path.endswith(profile.source_suffixes)
+               and not (path.endswith("__init__.py") and not text.strip())}  # los __init__.py vacíos no aportan
     infos = {p: FileInfo(p, profile.classify(p, text)) for p, text in sources.items()}
     _analyze_python({p: t for p, t in sources.items() if p.endswith(".py")}, infos)
     _analyze_java({p: t for p, t in sources.items() if p.endswith((".java", ".kt"))}, infos)
@@ -51,20 +42,6 @@ def analyze(workspace: Workspace, profile: ProjectProfile) -> list[FileInfo]:
     if any(p.endswith(".xml") for p in sources):  # solo Android mete los XML en el mapa
         _analyze_android_xml(sources, infos)
     return list(infos.values())
-
-
-def source_signature(workspace: Workspace, profile: ProjectProfile) -> tuple:
-    """Huella barata del código: ruta, fecha de modificación y tamaño de cada archivo de código.
-    Si cambia (archivo nuevo, borrado o editado), hay que actualizar el mapa."""
-    signature = []
-    for path in workspace.list_files():
-        if path.endswith(profile.source_suffixes):
-            try:
-                st = (workspace.root / path).stat()
-            except OSError:  # borrado justo ahora
-                continue
-            signature.append((path, st.st_mtime_ns, st.st_size))
-    return tuple(signature)
 
 
 def find_violations(files: list[FileInfo], profile: ProjectProfile) -> list[Violation]:

@@ -1,7 +1,7 @@
 from grasp.logic.merging import replace_once
 from grasp.logic.reply_parser import parse_edits, split_replacements
-from grasp.models.code_edit import apply_replacements
-from grasp.models.workspace import Workspace
+from grasp.app.proposals import apply_replacements
+from grasp.effects.workspace import Workspace
 
 JS = 'function pintar() {\n  lista();\n  boton.style.background = "#888";\n}\n\nfunction otra() {}\n'
 

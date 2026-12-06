@@ -3,14 +3,18 @@ import threading
 from collections.abc import Iterator
 
 from grasp.app.session import Session
-from grasp.models.architecture_map import FileDescriber, map_status, render_map, write_map
-from grasp.models.code_edit import write_file
-from grasp.models.code_structure import analyze, find_violations, source_signature
-from grasp.models.design_view import render_design
-from grasp.models.project_profile import ANDROID
-from grasp.models.study_plan import REQUIREMENTS_FILE, current_index, mark_done, parse_steps
-from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
-from grasp.models.workspace import WorkspaceError
+from grasp.app.describer import FileDescriber
+from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.effects.architecture_map import map_status, write_map
+from grasp.logic.map_render import render_map
+from grasp.effects.code_edit import write_file
+from grasp.effects.project_files import read_sources, source_signature
+from grasp.logic.code_structure import analyze, find_violations
+from grasp.logic.design_view import render_design
+from grasp.domain.project_profile import ANDROID
+from grasp.logic.study_plan import current_index, mark_done, parse_steps
+from grasp.effects.test_runner import FAILED, NO_TESTS, TestResult, run_tests
+from grasp.effects.workspace import Workspace, WorkspaceError
 
 
 class ProjectService:
@@ -20,8 +24,14 @@ class ProjectService:
         self._map_lock = threading.Lock()
         self._map_signature: tuple | None = None  # huella del código cuando se generó el mapa
 
-    def workspace_opened(self) -> None:
+    def open_workspace(self, path: str) -> Workspace:
+        """Lanza WorkspaceError si la carpeta no existe."""
+        workspace = self.session.open(path)
         self._map_signature = None  # al abrir, comprobar si el código cambió mientras Grasp estaba cerrado
+        return workspace
+
+    def close_workspace(self) -> None:
+        self.session.close()
 
     # --- plan de implementación (pasos de REQUISITOS.md) ---
 
@@ -62,7 +72,7 @@ class ProjectService:
         return self.progress()
 
     def design_view(self) -> str | None:
-        """«Ver diseño»: REQUISITOS.md dibujado y explicado (models/design_view.py). None si no hay."""
+        """«Ver diseño»: REQUISITOS.md dibujado y explicado (logic/design_view.py). None si no hay."""
         document = self.session.read_requirements()
         return render_design(document, self.session.profile is ANDROID) if document is not None else None
 
@@ -83,7 +93,7 @@ class ProjectService:
         try:
             profile = self.session.profile
             signature = source_signature(workspace, profile)  # antes de leer: si algo cambia durante, se repetirá
-            files = analyze(workspace, profile)
+            files = analyze(read_sources(workspace, profile), profile)
             if not files:
                 yield f"*No he encontrado archivos de código ({', '.join(profile.source_suffixes)}) en la carpeta.*"
                 return

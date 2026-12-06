@@ -11,7 +11,7 @@ import re
 import unicodedata
 from pathlib import PurePosixPath
 
-from grasp.models.conversation import Message
+from grasp.domain.conversation import Message
 from grasp.prompts.project import SELECT_PROMPT
 
 # Palabras demasiado comunes para indicar de qué archivo se habla

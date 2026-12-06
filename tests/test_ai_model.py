@@ -1,6 +1,6 @@
-from grasp.controllers.ai_model import AIModelController
-from grasp.models.model_catalog import DEFAULT_OPTIONS, build_options, recommended_option
-from grasp.models.settings import Settings
+from grasp.app.ai_model import AIModelController
+from grasp.domain.model_catalog import DEFAULT_OPTIONS, build_options, recommended_option
+from grasp.effects.settings import Settings
 
 LIGHT, POWERFUL = DEFAULT_OPTIONS[0].id, DEFAULT_OPTIONS[1].id
 

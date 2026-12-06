@@ -1,7 +1,8 @@
-from grasp.controllers.chat import ChatController
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.data_question import is_data_question
-from grasp.models.project_profile import DATOS, MVC, detect_profile
+from grasp.app.services import build_services
+from grasp.effects.conversation_store import ConversationStore
+from grasp.logic.data_question import is_data_question
+from grasp.effects.profile_detection import detect_profile
+from grasp.domain.project_profile import DATOS, MVC
 
 
 def test_reconoce_preguntas_de_datos():
@@ -47,11 +48,11 @@ def _system(client) -> list[str]:
 
 def test_pregunta_de_datos_lleva_su_guion_sin_carpeta(tmp_path):
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    conv = controller.create()
-    "".join(controller.send(conv.id, "¿Qué prueba uso para ver si la media de dos grupos difiere?"))
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "¿Qué prueba uso para ver si la media de dos grupos difiere?"))
     assert "MODO DATOS" in _system(client)[-1]  # al final, como los demás guiones
-    "".join(controller.send(conv.id, "¿Cómo separo el controlador de la vista?"))
+    "".join(controller.chat.send(conv.id, "¿Cómo separo el controlador de la vista?"))
     assert not any("MODO DATOS" in s for s in _system(client))
 
 
@@ -60,9 +61,9 @@ def test_proyecto_de_datos_sin_requisitos_no_empuja_el_proceso(tmp_path):
     project.mkdir()
     (project / "eda.ipynb").write_text("{}", encoding="utf-8")
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(project))
-    "".join(controller.send(controller.create().id, "¿Cómo comparo estos dos grupos?"))
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(project))
+    "".join(controller.chat.send(controller.store.create().id, "¿Cómo comparo estos dos grupos?"))
     system = _system(client)
     assert "MODO DATOS" in system[-1]  # en un proyecto de datos, aunque no diga palabras de datos
     assert not any("FASE ACTUAL: REQUISITOS" in s for s in system)

@@ -22,4 +22,4 @@ build-backend = "setuptools.build_meta"
 version = {attr = "grasp.__version__"}
 
 [tool.setuptools.package-data]
-"grasp.views" = ["static/*", "static/fonts/*", "static/katex/*", "static/katex/fonts/*"]
+"grasp.web" = ["static/*", "static/fonts/*", "static/katex/*", "static/katex/fonts/*"]

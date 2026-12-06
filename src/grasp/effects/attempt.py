@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.effects.workspace import Workspace, WorkspaceError
 
 def snapshot(workspace: Workspace, suffixes: tuple[str, ...]) -> dict[str, str]:
     """Contenido actual de los archivos de código del proyecto."""

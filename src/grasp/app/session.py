@@ -1,11 +1,12 @@
 """El proyecto abierto: carpeta, perfil y foto del código al empezar el paso. Lo comparten los demás servicios."""
 from pathlib import Path
 
-from grasp.models.architecture_map import read_map
-from grasp.models.attempt import load_snapshot, save_snapshot, snapshot, snapshot_file
-from grasp.models.project_profile import ProjectProfile, detect_profile
-from grasp.models.study_plan import REQUIREMENTS_FILE
-from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.effects.architecture_map import read_map
+from grasp.effects.attempt import load_snapshot, save_snapshot, snapshot, snapshot_file
+from grasp.effects.profile_detection import detect_profile
+from grasp.domain.project_profile import ProjectProfile
+from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.effects.workspace import Workspace, WorkspaceError
 
 
 class Session:

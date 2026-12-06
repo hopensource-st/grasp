@@ -6,16 +6,15 @@ from grasp.app.proposals import ProposalService
 from grasp.app.session import Session
 from grasp.logic import tutor_context
 from grasp.logic.tutor_context import EDIT, REVIEW, TUTOR, Situation
-from grasp.models import python_merge
-from grasp.models.architecture_map import MAP_FILE
-from grasp.models.attempt import changes_since, snapshot
-from grasp.models.code_checks import check_change
-from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.error_trace import Trace, excerpt, find_trace
-from grasp.models.file_selector import FileSelector
-from grasp.models.study_plan import REQUIREMENTS_FILE
-from grasp.models.workspace import WorkspaceError
+from grasp.logic import python_merge
+from grasp.effects.attempt import changes_since, snapshot
+from grasp.logic.code_checks import check_change
+from grasp.domain.conversation import Conversation, MemoryPlan, Message, estimate_tokens
+from grasp.effects.conversation_store import ConversationStore
+from grasp.logic.error_trace import Trace, excerpt, find_trace
+from grasp.app.file_selector import FileSelector
+from grasp.domain.documents import MAP_FILE, REQUIREMENTS_FILE
+from grasp.effects.workspace import WorkspaceError
 from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
 
 

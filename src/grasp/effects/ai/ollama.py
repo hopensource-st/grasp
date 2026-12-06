@@ -3,7 +3,7 @@ import urllib.request
 from collections.abc import Iterator
 from dataclasses import asdict
 
-from grasp.models.conversation import Message
+from grasp.domain.conversation import Message
 
 
 class OllamaClient:

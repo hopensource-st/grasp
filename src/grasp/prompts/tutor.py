@@ -58,7 +58,7 @@ confirmarlo (un print del valor, un punto de parada en el depurador).
 **Pista**: qué tiene que cambiar, sin escribir el código corregido. Solo si lo pide después, dale el código.\
 """
 
-# Pregunta de análisis de datos o estadística (models/data_question.py) o proyecto de datos: la persona analiza,
+# Pregunta de análisis de datos o estadística (logic/data_question.py) o proyecto de datos: la persona analiza,
 # el tutor le da criterio teórico y cómo implementarlo
 DATA_INSTRUCTIONS = """\
 MODO DATOS: pregunta de análisis de datos o estadística. La persona analiza sus datos; tú le das el criterio \

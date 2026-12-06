@@ -57,9 +57,9 @@ def test_markdown_solo_con_la_seccion_nueva_no_borra_las_demas():
 
 
 def test_editar_requisitos_con_una_seccion_conserva_el_resto(tmp_path):
-    from grasp.models.code_edit import plan_changes
-    from grasp.models.file_change import FileEdit
-    from grasp.models.workspace import Workspace
+    from grasp.app.proposals import plan_changes
+    from grasp.domain.file_change import FileEdit
+    from grasp.effects.workspace import Workspace
     (tmp_path / "REQUISITOS.md").write_text(DOC, encoding="utf-8")
     changes, errors = plan_changes(Workspace(tmp_path), [FileEdit("REQUISITOS.md", "## Arquitectura\nMVC.\n")],
                                    seen=["REQUISITOS.md"])

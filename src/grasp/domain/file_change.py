@@ -3,8 +3,6 @@ y un trozo BUSCAR/REEMPLAZAR (Replacement). Solo datos y lo que se calcula de el
 import difflib
 from dataclasses import dataclass
 
-from grasp.models import python_merge
-
 
 @dataclass
 class FileEdit:
@@ -28,12 +26,6 @@ class FileChange:
         """(líneas añadidas, líneas quitadas)."""
         lines = self.diff().splitlines()[2:]
         return (sum(l.startswith("+") for l in lines), sum(l.startswith("-") for l in lines))
-
-    def summary(self) -> list[str]:
-        """Qué funciones/clases/métodos se añaden, cambian o eliminan (calculado, no lo dice el modelo)."""
-        if self.new is None:
-            return ["Archivo borrado"]
-        return python_merge.describe_changes(self.old, self.new) if self.path.endswith(".py") else []
 
 
 @dataclass

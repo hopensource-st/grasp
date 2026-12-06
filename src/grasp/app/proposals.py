@@ -1,14 +1,35 @@
 """Cambios propuestos en el modo Editar: nada se escribe hasta que la persona aprueba, y todo se puede deshacer."""
 from grasp.app.session import Session
-from grasp.models.code_checks import check_change
+from grasp.domain.conversation import Message
+from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.domain.file_change import FileChange, FileEdit, Replacement
+from grasp.effects.code_edit import apply_changes, current_texts, undo_changes
+from grasp.effects.workspace import Workspace, WorkspaceError
+from grasp.logic import change_plan
+from grasp.logic.code_checks import check_change
 from grasp.logic.naming import naming_problem
+from grasp.logic.python_merge import change_summary
 from grasp.logic.reply_parser import parse_edits, requirements_in_text, split_replacements
-from grasp.models.code_edit import apply_changes, apply_replacements, complete_paths, plan_changes, undo_changes
-from grasp.models.file_change import FileChange, FileEdit
-from grasp.models.conversation import Message
-from grasp.models.study_plan import REQUIREMENTS_FILE
-from grasp.models.workspace import Workspace, WorkspaceError
 from grasp.prompts.tutor import QUIZ_INSTRUCTIONS
+
+
+# Las dos mitades juntas: leer el proyecto (effects/code_edit.py) y decidir (logic/change_plan.py)
+
+def apply_replacements(workspace: Workspace, blocks: list[Replacement]) -> tuple[list[FileEdit], list[str]]:
+    """Los archivos como quedan tras los trozos BUSCAR/REEMPLAZAR (en memoria: aún no se escribe nada)."""
+    current, _ = current_texts(workspace, list({b.path for b in blocks if b.path}))
+    return change_plan.replace_blocks(blocks, current)
+
+
+def complete_paths(workspace: Workspace, edits: list[FileEdit], seen: list[str]) -> list[FileEdit]:
+    return change_plan.complete_paths(edits, workspace.list_files(), seen)
+
+
+def plan_changes(workspace: Workspace, edits: list[FileEdit],
+                 seen: list[str] | None = None) -> tuple[list[FileChange], list[str]]:
+    """Calcula el contenido nuevo de cada archivo SIN escribir nada. Devuelve (cambios, errores)."""
+    current, read_errors = current_texts(workspace, [e.path for e in edits])
+    return change_plan.plan(edits, current, read_errors, workspace.list_files(), seen)
 
 
 class ProposalService:
@@ -60,7 +81,7 @@ class ProposalService:
         warnings += [f"El modelo escribió solo una parte de `{c.path}`; Grasp la ha encajado en el archivo. Revisa el resultado."
                      for c in changes if c.merged]
         warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."
-                     for c in changes if c.old for s in c.summary() if s.startswith("Eliminado")]
+                     for c in changes if c.old for s in change_summary(c) if s.startswith("Eliminado")]
         warnings += [f"El modelo ha reescrito `{c.path}` entero: revisa que no haya cambiado líneas que no pediste."
                      for c in changes if c.old and c.new and not c.merged and c.path not in precise_paths
                      and c.old.count("\n") > 80]
@@ -71,7 +92,7 @@ class ProposalService:
             return None
         changes, errors, warnings = self.proposals[conversation_id]
         return {"changes": [{"path": c.path, "new_file": c.old is None, "deleted": c.new is None, "diff": c.diff(),
-                             "added": c.line_counts()[0], "removed": c.line_counts()[1], "summary": c.summary()}
+                             "added": c.line_counts()[0], "removed": c.line_counts()[1], "summary": change_summary(c)}
                             for c in changes],
                 "errors": errors, "warnings": warnings}
 

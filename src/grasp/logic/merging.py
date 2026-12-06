@@ -1,6 +1,6 @@
 """Encajar texto nuevo en el que ya había: secciones de Markdown, trozos BUSCAR/REEMPLAZAR y omisiones.
 
-Lógica pura: recibe textos y devuelve textos. (La fusión de Python está en models/python_merge.py.)
+Lógica pura: recibe textos y devuelve textos. (La fusión de Python está en logic/python_merge.py.)
 """
 import re
 

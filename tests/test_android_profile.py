@@ -1,14 +1,15 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
-from grasp.models.code_checks import check
+from grasp.app.services import build_services
+from grasp.logic.code_checks import check
 from grasp.logic.naming import naming_problem
-from grasp.models.code_structure import analyze, find_violations
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.error_trace import find_trace
-from grasp.models.project_profile import (ANDROID, DATA_LAYER, OTHER, RESOURCES, SCREEN, VIEWMODEL, MVC,
-                                          detect_profile)
-from grasp.models.workspace import Workspace
+from grasp.effects.project_files import read_sources
+from grasp.logic.code_structure import analyze, find_violations
+from grasp.effects.conversation_store import ConversationStore
+from grasp.logic.error_trace import find_trace
+from grasp.effects.profile_detection import detect_profile
+from grasp.domain.project_profile import (ANDROID, DATA_LAYER, OTHER, RESOURCES, SCREEN, VIEWMODEL, MVC)
+from grasp.effects.workspace import Workspace
 
 PKG = "app/src/main/java/com/ejemplo/agenda"
 RES = "app/src/main/res"
@@ -77,7 +78,7 @@ def test_lista_codigo_y_xml_sin_iconos_ni_claves(android_root):
 
 
 def test_capas_de_android(android_root):
-    layers = {f.path.rsplit("/", 1)[-1]: f.layer for f in analyze(_workspace(android_root), ANDROID)}
+    layers = {f.path.rsplit("/", 1)[-1]: f.layer for f in analyze(read_sources(_workspace(android_root), ANDROID), ANDROID)}
     assert layers == {"MainActivity.kt": SCREEN, "ContactosViewModel.kt": VIEWMODEL, "ContactoRepository.kt": DATA_LAYER,
                       "ContactoDao.kt": DATA_LAYER, "Atajo.java": DATA_LAYER, "Utilidades.kt": OTHER,
                       "AndroidManifest.xml": RESOURCES, "activity_main.xml": RESOURCES, "item_contacto.xml": RESOURCES,
@@ -85,7 +86,7 @@ def test_capas_de_android(android_root):
 
 
 def test_conexiones_entre_codigo_y_xml(android_root):
-    files = analyze(_workspace(android_root), ANDROID)
+    files = analyze(read_sources(_workspace(android_root), ANDROID), ANDROID)
     uses = {f.path.rsplit("/", 1)[-1]: {u.rsplit("/", 1)[-1] for u in f.uses} for f in files}
     assert uses["MainActivity.kt"] == {"activity_main.xml", "ContactosViewModel.kt"}  # View Binding y mismo paquete
     assert uses["ContactosViewModel.kt"] == {"ContactoRepository.kt"}  # import de Kotlin, sin ";"
@@ -109,10 +110,10 @@ def test_el_tutor_recibe_las_notas_de_android_y_la_parte_xml(android_root, tmp_p
     (android_root / "REQUISITOS.md").write_text("# Agenda\n## Objetivo\nx\n## Requisitos funcionales\nx\n"
                                                 "## Casos de uso\nx\n## Seguridad\nx\n## Clases\nx\n## Arquitectura\nx\n## Pseudocódigo\nx\n"
                                                 "## Stack tecnológico\nKotlin y Views\n", encoding="utf-8")
-    controller = ChatController(Client(), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(android_root))
-    assert controller.profile is ANDROID
-    "".join(controller.send(controller.create().id, "¿Qué sigue?"))
+    controller = build_services(Client(), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(android_root))
+    assert controller.session.profile is ANDROID
+    "".join(controller.chat.send(controller.store.create().id, "¿Qué sigue?"))
     system = [m.content for m in Client.received if m.role == "system"]
     assert any("Proyecto Android" in s for s in system)
     assert any("RECURSOS XML" in s for s in system)

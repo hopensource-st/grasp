@@ -1,11 +1,14 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
-from grasp.models.architecture_map import FileDescriber, render_map
-from grasp.models.code_structure import analyze, find_violations
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.project_profile import (COMPONENT, DATA, EDITOR, LOGIC, MVC, UI, UNITY, detect_profile)
-from grasp.models.workspace import Workspace
+from grasp.app.services import build_services
+from grasp.app.describer import FileDescriber
+from grasp.logic.map_render import render_map
+from grasp.effects.project_files import read_sources
+from grasp.logic.code_structure import analyze, find_violations
+from grasp.effects.conversation_store import ConversationStore
+from grasp.effects.profile_detection import detect_profile
+from grasp.domain.project_profile import (COMPONENT, DATA, EDITOR, LOGIC, MVC, UI, UNITY)
+from grasp.effects.workspace import Workspace
 
 
 def write(root, files):
@@ -49,14 +52,14 @@ def test_lista_solo_codigo_y_textos_utiles(unity_root):
 
 def test_capas_de_unity(unity_root):
     ws = Workspace(unity_root, UNITY.ignored_dirs, UNITY.listed_suffixes)
-    layers = {f.path.rsplit("/", 1)[-1]: f.layer for f in analyze(ws, UNITY)}
+    layers = {f.path.rsplit("/", 1)[-1]: f.layer for f in analyze(read_sources(ws, UNITY), UNITY)}
     assert layers == {"Player.cs": COMPONENT, "PlayerData.cs": DATA, "Health.cs": LOGIC,
                       "HealthBar.cs": UI, "PlayerEditor.cs": EDITOR, "Cheats.cs": LOGIC}
 
 
 def test_dependencias_por_nombre_de_clase(unity_root):
     ws = Workspace(unity_root, UNITY.ignored_dirs, UNITY.listed_suffixes)
-    uses = {f.path.rsplit("/", 1)[-1]: {u.rsplit("/", 1)[-1] for u in f.uses} for f in analyze(ws, UNITY)}
+    uses = {f.path.rsplit("/", 1)[-1]: {u.rsplit("/", 1)[-1] for u in f.uses} for f in analyze(read_sources(ws, UNITY), UNITY)}
     assert uses["Player.cs"] == {"PlayerData.cs", "Health.cs"}
     assert uses["HealthBar.cs"] == {"Health.cs"}
     assert uses["PlayerEditor.cs"] == {"Player.cs"}  # el Editor sí puede usar el juego
@@ -65,7 +68,7 @@ def test_dependencias_por_nombre_de_clase(unity_root):
 
 def test_el_juego_no_puede_usar_scripts_de_editor(unity_root):
     ws = Workspace(unity_root, UNITY.ignored_dirs, UNITY.listed_suffixes)
-    files = analyze(ws, UNITY)
+    files = analyze(read_sources(ws, UNITY), UNITY)
     violations = find_violations(files, UNITY)
     assert [(v.source.path, v.target.path) for v in violations] == [("Assets/Scripts/Cheats.cs", "Assets/Editor/PlayerEditor.cs")]
     assert "no compilaría" in str(violations[0])
@@ -86,12 +89,12 @@ class FakeClient:
 
 def test_el_tutor_recibe_las_buenas_practicas_de_unity(unity_root, tmp_path):
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
                                 FileDescriber(client, tmp_path / "c.db"))
-    controller.open_workspace(str(unity_root))
-    assert controller.profile is UNITY
-    "".join(controller.send(controller.create().id, "¿Cómo muevo al jugador?"))
+    controller.project.open_workspace(str(unity_root))
+    assert controller.session.profile is UNITY
+    "".join(controller.chat.send(controller.store.create().id, "¿Cómo muevo al jugador?"))
     assert any("MonoBehaviour" in m.content and m.role == "system" for m in client.received[1:])
 
-    "".join(controller.generate_map())
-    assert "## Datos" in controller.read_map()
+    "".join(controller.project.generate_map())
+    assert "## Datos" in controller.session.read_map()

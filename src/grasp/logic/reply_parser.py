@@ -6,7 +6,7 @@ Lógica pura: recibe texto y devuelve FileEdit y Replacement. No lee ni escribe 
 import re
 import textwrap
 
-from grasp.models.file_change import FileEdit, Replacement
+from grasp.domain.file_change import FileEdit, Replacement
 
 
 # La ruta va en la línea anterior al bloque de código. Se aceptan las formas que usan los modelos:

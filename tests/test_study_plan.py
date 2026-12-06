@@ -1,9 +1,9 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.workspace import WorkspaceError
-from grasp.models.study_plan import (CLASSES, FUNCTIONAL, GOAL, PLAN_STAGE, PSEUDOCODE, SECURITY, STACK, USE_CASES,
+from grasp.app.services import build_services
+from grasp.effects.conversation_store import ConversationStore
+from grasp.effects.workspace import WorkspaceError
+from grasp.logic.study_plan import (CLASSES, FUNCTIONAL, GOAL, PLAN_STAGE, PSEUDOCODE, SECURITY, STACK, USE_CASES,
                                      XML_RESOURCES,
                                      current_index, current_stage, edit_note, mark_done, parse_steps, phase_note)
 
@@ -90,27 +90,27 @@ def _controller(tmp_path, plan=PLAN):
     (project / "REQUISITOS.md").write_text(plan, encoding="utf-8")
     (project / "contacto.py").write_text("class Contacto:\n    pass\n", encoding="utf-8")
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(project))
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(project))
     return controller, client, project
 
 
 def test_el_tutor_sabe_en_que_paso_esta(tmp_path):
     controller, client, _ = _controller(tmp_path)
-    "".join(controller.send(controller.create().id, "¿Qué hago ahora?"))
+    "".join(controller.chat.send(controller.store.create().id, "¿Qué hago ahora?"))
     assert any("PASO ACTUAL (2 de 3)" in m.content for m in client.received if m.role == "system")
 
 
 def test_paso_hecho_marca_la_casilla_y_avanza(tmp_path):
     controller, _, project = _controller(tmp_path)
-    assert controller.progress()["current"] == 1
-    assert controller.complete_step()["current"] == 2
+    assert controller.project.progress()["current"] == 1
+    assert controller.project.complete_step()["current"] == 2
     assert "- [x] Guardar en SQLite" in (project / "REQUISITOS.md").read_text(encoding="utf-8")
 
 
 def test_revisar_sin_cambios_no_llama_al_modelo(tmp_path):
     controller, client, _ = _controller(tmp_path)
-    reply = "".join(controller.send(controller.create().id, "Revisa", review=True))
+    reply = "".join(controller.chat.send(controller.store.create().id, "Revisa", review=True))
     assert "No veo cambios" in reply and client.received == []
 
 
@@ -118,15 +118,15 @@ def test_revisar_envia_solo_lo_escrito_desde_el_paso(tmp_path):
     controller, client, project = _controller(tmp_path)
     (project / "contacto.py").write_text("class Contacto:\n    def __init__(self, nombre):\n        self.nombre = nombre\n",
                                          encoding="utf-8")
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Revisa mi clase", ["contacto.py"], review=True))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Revisa mi clase", ["contacto.py"], review=True))
     system = [m.content for m in client.received if m.role == "system"]
     assert "MODO REVISAR" in system[-1]  # las instrucciones, lo último
     assert any("+        self.nombre = nombre" in s for s in system)
-    assert controller.get_proposal(conv.id) is None  # revisar nunca propone cambios
+    assert controller.proposals.get(conv.id) is None  # revisar nunca propone cambios
 
-    controller.complete_step()  # paso nuevo: lo anterior ya no se revisa
-    assert "No veo cambios" in "".join(controller.send(conv.id, "Revisa", review=True))
+    controller.project.complete_step()  # paso nuevo: lo anterior ya no se revisa
+    assert "No veo cambios" in "".join(controller.chat.send(conv.id, "Revisa", review=True))
 
 
 SDD_PLAN = ("- [x] Clase Contacto\n"
@@ -147,7 +147,7 @@ def test_lee_los_criterios_de_cada_paso():
 
 def _sdd_project(tmp_path, monkeypatch, test_code):
     import sys
-    monkeypatch.setattr("grasp.models.test_runner.find_python", lambda root: sys.executable)
+    monkeypatch.setattr("grasp.effects.test_runner.find_python", lambda root: sys.executable)
     controller, _, project = _controller(tmp_path, SDD_PLAN)
     if test_code:
         (project / "test_contacto.py").write_text(test_code, encoding="utf-8")
@@ -156,10 +156,10 @@ def _sdd_project(tmp_path, monkeypatch, test_code):
 
 def test_paso_hecho_bloquea_con_tests_en_rojo(tmp_path, monkeypatch):
     controller, project = _sdd_project(tmp_path, monkeypatch, "def test_email():\n    assert 1 == 2\n")
-    result = controller.run_checks()
+    result = controller.project.run_checks()
     assert result.status == "rojo" and 'test_contacto.py", line 2' in result.output  # traza que error_trace entiende
     with pytest.raises(WorkspaceError, match="no pasan"):
-        controller.complete_step()
+        controller.project.complete_step()
     assert "- [ ] Validar" in (project / "REQUISITOS.md").read_text(encoding="utf-8")
     assert not (project / ".pytest_cache").exists()
 
@@ -167,20 +167,20 @@ def test_paso_hecho_bloquea_con_tests_en_rojo(tmp_path, monkeypatch):
 def test_paso_hecho_bloquea_sin_tests_y_avanza_en_verde(tmp_path, monkeypatch):
     controller, project = _sdd_project(tmp_path, monkeypatch, None)
     with pytest.raises(WorkspaceError, match="no tiene tests"):
-        controller.complete_step()
+        controller.project.complete_step()
     (project / "test_contacto.py").write_text("def test_email():\n    assert True\n", encoding="utf-8")
-    assert controller.run_checks().status == "verde"
-    assert controller.complete_step()["current"] == 2
+    assert controller.project.run_checks().status == "verde"
+    assert controller.project.complete_step()["current"] == 2
 
 
 def test_la_foto_del_paso_sobrevive_a_cerrar_grasp(tmp_path):
     controller, _, project = _controller(tmp_path)
     controller.session.snapshots_dir = tmp_path / "fotos"
-    controller.open_workspace(str(project))  # primera vez: hace la foto y la guarda
+    controller.project.open_workspace(str(project))  # primera vez: hace la foto y la guarda
     (project / "contacto.py").write_text("class Contacto:\n    nombre = ''\n", encoding="utf-8")
-    reopened = ChatController(FakeClient(), ConversationStore(tmp_path / "c.db", "tutor"), 8192,
+    reopened = build_services(FakeClient(), ConversationStore(tmp_path / "c.db", "tutor"), 8192,
                               snapshots_dir=tmp_path / "fotos")
-    reopened.open_workspace(str(project))
+    reopened.project.open_workspace(str(project))
     assert reopened.session.baseline["contacto.py"] == "class Contacto:\n    pass\n"  # la foto de antes, no la de ahora
 
 

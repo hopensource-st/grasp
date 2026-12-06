@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from grasp.models.conversation import Conversation, Message
+from grasp.domain.conversation import Conversation, Message
 
 DEFAULT_TITLE = "Nueva conversación"
 
@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS messages (
     role            TEXT NOT NULL,
     content         TEXT NOT NULL
 );
+-- al abrir una conversación se buscan sus mensajes: sin índice, SQLite recorrería la tabla entera
+CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id);
 """
 
 

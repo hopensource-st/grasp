@@ -1,6 +1,6 @@
 import pytest
 
-from grasp.models.code_checks import added_lines, check, check_change
+from grasp.logic.code_checks import added_lines, check, check_change
 
 from test_study_plan import _controller
 
@@ -61,8 +61,8 @@ def test_solo_mira_las_lineas_nuevas():
 def test_revisar_ensena_los_avisos_y_se_los_pasa_al_modelo(tmp_path):
     controller, client, project = _controller(tmp_path)
     (project / "contacto.py").write_text('class Contacto:\n    pass\n\nCLAVE = "1234"\n', encoding="utf-8")
-    conv = controller.create()
-    reply = "".join(controller.send(conv.id, "Revisa", review=True))
+    conv = controller.store.create()
+    reply = "".join(controller.chat.send(conv.id, "Revisa", review=True))
     assert "Avisos automáticos" in reply and "contacto.py:4" in reply
     assert "contacto.py:4" in [m for m in client.received if m.role == "system"][-1].content
-    assert "Avisos automáticos" in controller.get(conv.id).messages[-1].content  # queda en el historial
+    assert "Avisos automáticos" in controller.store.get(conv.id).messages[-1].content  # queda en el historial

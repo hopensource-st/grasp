@@ -2,9 +2,9 @@
 import pytest
 
 from grasp.logic.tutor_context import EDIT, REVIEW, Situation, build
-from grasp.models.code_checks import Finding
-from grasp.models.conversation import Message
-from grasp.models.project_profile import DATOS, MVC
+from grasp.logic.code_checks import Finding
+from grasp.domain.conversation import Message
+from grasp.domain.project_profile import DATOS, MVC
 
 PLAN = "# Agenda\n\n## Plan de implementación\n- [x] Clase Contacto\n- [ ] Guardar en SQLite\n"
 DESIGN = PLAN + "\n## Clases\n\n### Contacto\n- Responsabilidad: guarda un nombre y un teléfono.\n"

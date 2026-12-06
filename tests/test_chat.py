@@ -1,6 +1,6 @@
-from grasp.controllers.chat import ChatController
-from grasp.models.conversation import Conversation, Message
-from grasp.models.conversation_store import ConversationStore
+from grasp.app.services import build_services
+from grasp.domain.conversation import Conversation, Message
+from grasp.effects.conversation_store import ConversationStore
 
 
 class FakeClient:
@@ -26,13 +26,13 @@ class BrokenClient:
 
 def make(tmp_path, client=None):
     store = ConversationStore(tmp_path / "test.db", "eres un tutor")
-    return ChatController(client or FakeClient(), store, max_context_tokens=8192), store
+    return build_services(client or FakeClient(), store, max_context_tokens=8192), store
 
 
 def test_send_guarda_pregunta_respuesta_y_titulo(tmp_path):
     controller, store = make(tmp_path)
-    conv = controller.create()
-    out = "".join(controller.send(conv.id, "¿Qué es una clase?"))
+    conv = controller.store.create()
+    out = "".join(controller.chat.send(conv.id, "¿Qué es una clase?"))
     assert out == "hola"
     saved = store.get(conv.id)
     assert [(m.role, m.content) for m in saved.messages] == [("user", "¿Qué es una clase?"), ("assistant", "hola")]
@@ -42,48 +42,48 @@ def test_send_guarda_pregunta_respuesta_y_titulo(tmp_path):
 def test_el_modelo_recibe_prompt_e_historial(tmp_path):
     client = FakeClient()
     controller, _ = make(tmp_path, client)
-    conv = controller.create()
-    "".join(controller.send(conv.id, "primera"))
-    "".join(controller.send(conv.id, "segunda"))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "primera"))
+    "".join(controller.chat.send(conv.id, "segunda"))
     assert [m.role for m in client.received] == ["system", "user", "assistant", "user"]
     assert client.received[0].content == "eres un tutor"
 
 
 def test_si_ollama_falla_no_guarda_nada(tmp_path):
     controller, store = make(tmp_path, BrokenClient())
-    conv = controller.create()
-    out = "".join(controller.send(conv.id, "hola"))
+    conv = controller.store.create()
+    out = "".join(controller.chat.send(conv.id, "hola"))
     assert "No puedo hablar con la IA" in out
     assert store.get(conv.id).messages == []
 
 
 def test_conversaciones_independientes_y_borrado(tmp_path):
     controller, _ = make(tmp_path)
-    a, b = controller.create(), controller.create()
-    "".join(controller.send(a.id, "solo en A"))
-    assert controller.get(b.id).messages == []
-    assert controller.delete(a.id)
-    assert controller.get(a.id) is None
-    assert [c["id"] for c in controller.list_conversations()] == [b.id]
-    assert controller.send(a.id, "hola") is None  # conversación que ya no existe
+    a, b = controller.store.create(), controller.store.create()
+    "".join(controller.chat.send(a.id, "solo en A"))
+    assert controller.store.get(b.id).messages == []
+    assert controller.store.delete(a.id)
+    assert controller.store.get(a.id) is None
+    assert [c["id"] for c in controller.store.list()] == [b.id]
+    assert controller.chat.send(a.id, "hola") is None  # conversación que ya no existe
 
 
 def test_vaciar_olvida_mensajes_pero_conserva_la_conversacion(tmp_path):
     controller, _ = make(tmp_path)
-    conv = controller.create()
-    "".join(controller.send(conv.id, "algo que olvidar"))
-    assert controller.clear(conv.id)
-    cleared = controller.get(conv.id)
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "algo que olvidar"))
+    assert controller.store.clear_messages(conv.id)
+    cleared = controller.store.get(conv.id)
     assert cleared.messages == [] and cleared.title == "Nueva conversación"
-    assert not controller.clear(999)
+    assert not controller.store.clear_messages(999)
 
 
 def test_borrar_todas(tmp_path):
     controller, _ = make(tmp_path)
     for _ in range(3):
-        "".join(controller.send(controller.create().id, "hola"))
-    controller.delete_all()
-    assert controller.list_conversations() == []
+        "".join(controller.chat.send(controller.store.create().id, "hola"))
+    controller.store.delete_all()
+    assert controller.store.list() == []
 
 
 def test_context_window_recorta_lo_antiguo_y_conserva_lo_reciente():
@@ -103,6 +103,6 @@ def test_sin_modelo_elegido_avisa_y_no_guarda(tmp_path):
     client = FakeClient()
     client.model = None
     controller, store = make(tmp_path, client)
-    conv = controller.create()
-    assert "elige un modelo" in "".join(controller.send(conv.id, "hola"))
+    conv = controller.store.create()
+    assert "elige un modelo" in "".join(controller.chat.send(conv.id, "hola"))
     assert client.received is None and store.get(conv.id).messages == []

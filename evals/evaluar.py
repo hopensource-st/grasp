@@ -23,11 +23,11 @@ from datetime import datetime
 from pathlib import Path
 
 from grasp import config
-from grasp.controllers.chat import ChatController
+from grasp.app.services import build_services
 from grasp.logic.naming import naming_problem
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.llm_client import OllamaClient
-from grasp.models.model_catalog import DEFAULT_OPTIONS, find_option
+from grasp.effects.conversation_store import ConversationStore
+from grasp.effects.ai.ollama import OllamaClient
+from grasp.domain.model_catalog import DEFAULT_OPTIONS, find_option
 from grasp.prompts.tutor import TUTOR_PROMPT
 
 RESULTS = Path(__file__).parent / "resultados"
@@ -309,14 +309,14 @@ def run_case(case: Case, client: OllamaClient, context_tokens: int) -> Result:
         root = Path(tmp) / "proyecto"
         root.mkdir()
         write(root, case.files)
-        controller = ChatController(client, ConversationStore(Path(tmp) / "c.db", TUTOR_PROMPT), context_tokens)
+        controller = build_services(client, ConversationStore(Path(tmp) / "c.db", TUTOR_PROMPT), context_tokens)
         if case.folder:
-            controller.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
+            controller.project.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
         write(root, case.after_open)
-        conversation = controller.create()
-        reply = "".join(controller.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",
+        conversation = controller.store.create()
+        reply = "".join(controller.chat.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",
                                         review=case.mode == "review"))
-        return Result(reply, controller.get_proposal(conversation.id))
+        return Result(reply, controller.proposals.get(conversation.id))
 
 
 def main() -> int:

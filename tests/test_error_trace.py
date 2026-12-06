@@ -1,4 +1,4 @@
-from grasp.models.error_trace import Frame, excerpt, find_trace
+from grasp.logic.error_trace import Frame, excerpt, find_trace
 
 from test_study_plan import _controller
 
@@ -54,10 +54,10 @@ def test_fragmento_numerado_con_la_linea_marcada():
 def test_el_tutor_recibe_donde_falla_y_el_guion(tmp_path):
     controller, client, project = _controller(tmp_path)
     error = f'Traceback (most recent call last):\n  File "{project / "contacto.py"}", line 2, in <module>\nNameError: name \'x\' is not defined\n'
-    conv = controller.create()
-    reply = "".join(controller.send(conv.id, "Me sale esto:\n" + error))
+    conv = controller.store.create()
+    reply = "".join(controller.chat.send(conv.id, "Me sale esto:\n" + error))
     assert "Error detectado" in reply and "`contacto.py` (línea 2)" in reply
     system = [m.content for m in client.received if m.role == "system"]
     assert "MODO ERROR" in system[-1]
     assert any(">>    2 |     pass" in s for s in system)
-    assert "Error detectado" in controller.get(conv.id).messages[-1].content  # queda en el historial
+    assert "Error detectado" in controller.store.get(conv.id).messages[-1].content  # queda en el historial

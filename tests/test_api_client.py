@@ -1,9 +1,9 @@
 import io
 
-from grasp.controllers.ai_model import AIModelController
-from grasp.models.api_client import AIClient, ApiClient
-from grasp.models.conversation import Message
-from grasp.models.settings import Settings
+from grasp.app.ai_model import AIModelController
+from grasp.effects.ai.api import AIClient, ApiClient
+from grasp.domain.conversation import Message
+from grasp.effects.settings import Settings
 from test_ai_model import FakeOllama
 
 
@@ -102,7 +102,7 @@ def test_lee_la_respuesta_trozo_a_trozo(monkeypatch):
 
 
 def test_los_mensajes_de_sistema_seguidos_van_juntos():
-    from grasp.models.api_client import _plain
+    from grasp.effects.ai.api import _plain
     plain = _plain([Message("system", "tutor"), Message("system", "mapa"), Message("user", "hola")])
     assert [m["role"] for m in plain] == ["system", "user"] and plain[0]["content"] == "tutor\n\nmapa"
 

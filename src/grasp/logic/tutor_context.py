@@ -9,12 +9,13 @@ instrucciones del modo.
 """
 from dataclasses import dataclass
 
-from grasp.models.code_checks import Finding, review_note
-from grasp.models.conversation import Message
-from grasp.models.data_question import is_data_question
-from grasp.models.design_view import parse_cards
-from grasp.models.project_profile import ANDROID, DATOS, ProjectProfile
-from grasp.models.study_plan import REQUIREMENTS_FILE, edit_note, parse_steps, phase_note
+from grasp.logic.code_checks import Finding, review_note
+from grasp.domain.conversation import Message
+from grasp.logic.data_question import is_data_question
+from grasp.logic.design_view import parse_cards
+from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
+from grasp.domain.documents import REQUIREMENTS_FILE
+from grasp.logic.study_plan import edit_note, parse_steps, phase_note
 from grasp.prompts.context import MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
 from grasp.prompts.tutor import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, REVIEW_INSTRUCTIONS

@@ -139,34 +139,51 @@ Requiere Python 3.12 o superior. [Ollama](https://ollama.com) solo hace falta pa
 ### Estructura
 
 ```
-src/grasp/
-├── __main__.py           arranque: prepara Ollama, servidor en segundo plano y ventana
-├── config.py             toda la configuración (ver abajo)
-├── ollama_setup.py       encuentra, arranca o instala Ollama (winget)
-├── models/               MODELO: datos, IA y almacenamiento
+src/grasp/                 cada carpeta por lo que es (su rol); los imports apuntan hacia dentro
+├── __main__.py            arranque: prepara Ollama, servidor en segundo plano y ventana
+├── assembly.py            montaje: crea las piezas reales y las conecta (también para Docker)
+├── config.py              toda la configuración (ver abajo)
+├── domain/                DOMINIO: los conceptos, solo con la librería estándar
 │   ├── conversation.py         Message, Conversation y recorte del contexto
-│   ├── conversation_store.py   guarda las conversaciones en SQLite
-│   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
+│   ├── file_change.py          un cambio de archivo propuesto (FileEdit, FileChange, Replacement)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android): capas, reglas y archivos
-│   ├── code_edit.py            cambios propuestos (archivos o trozos BUSCAR/REEMPLAZAR): comprobar, aplicar y deshacer
-│   ├── python_merge.py         encaja fragmentos de Python (solo lo que cambia) y resume los cambios
-│   ├── file_selector.py        elige qué archivos necesita cada pregunta
-│   ├── data_question.py        reconoce las preguntas de datos y estadística (sin IA)
-│   ├── code_structure.py       análisis sin IA (Python, Java, C#): clases, dependencias e infracciones
-│   ├── architecture_map.py     genera ARQUITECTURA.md (descripciones del modelo, con caché)
-│   ├── study_plan.py           pasos del plan y sus criterios (REQUISITOS.md)
-│   ├── attempt.py              modo Revisar: foto del código al empezar el paso (guardada en disco)
-│   ├── test_runner.py          «Comprobar»: ejecuta los tests del proyecto con pytest
-│   ├── llm_client.py           habla con la API de Ollama (chat y descargas)
-│   ├── api_client.py           IA de internet (APIs compatibles con OpenAI), gasto de tokens y el conmutador Ollama/API
-│   ├── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
-│   ├── settings.py             preferencias guardadas (modelo elegido, clave y modelo de la API)
-│   └── tutor_prompt.py         instrucciones del tutor (su "personalidad")
-├── controllers/          CONTROLADOR
-│   ├── chat.py                 conversaciones, proyecto y mapa
+│   ├── documents.py            los documentos del proyecto (REQUISITOS.md, ARQUITECTURA.md)
+│   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
+├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
+│   ├── tutor_context.py        qué se envía al modelo en cada pregunta, y en qué orden
+│   ├── reply_parser.py         leer la respuesta del modo Editar: archivos, rutas, BUSCAR/REEMPLAZAR
+│   ├── change_plan.py          calcular los cambios a partir de lo que hay en cada archivo
+│   ├── merging.py, python_merge.py   encajar texto nuevo (Markdown, trozos, fragmentos de Python)
+│   ├── naming.py               convenciones de nombres de archivo
+│   ├── code_structure.py       análisis sin IA (Python, Java, Kotlin, C#, XML): clases, dependencias e infracciones
+│   ├── map_render.py           el Markdown de ARQUITECTURA.md
+│   ├── code_checks.py          avisos automáticos (seguridad, diseño) sobre el código nuevo
+│   ├── study_plan.py           partes del diseño, pasos del plan y sus criterios
+│   ├── design_view.py          «Ver diseño»: fichas y diagrama a partir de REQUISITOS.md
+│   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
+├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
+├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio
+│   ├── workspace.py            carpeta de proyecto abierta (rutas seguras)
+│   ├── project_files.py, profile_detection.py   leer el código y elegir el perfil
+│   ├── code_edit.py            leer el texto actual, aplicar y deshacer cambios
+│   ├── architecture_map.py, description_cache.py   leer y escribir el mapa; caché de descripciones
+│   ├── conversation_store.py   conversaciones en SQLite
+│   ├── attempt.py              modo Revisar: foto del código al empezar el paso
+│   ├── test_runner.py          «Comprobar»: ejecuta los tests con pytest
+│   ├── settings.py             preferencias guardadas
+│   └── ai/                     Ollama, IA de internet (compatible con OpenAI) e instalar Ollama
+├── app/                   COORDINACIÓN: los casos de uso, unen lógica y efectos
+│   ├── services.py             conecta los servicios (lo usan el montaje y los tests)
+│   ├── session.py              el proyecto abierto
+│   ├── chat.py                 atender una pregunta
+│   ├── proposals.py            cambios del modo Editar: proponer, aplicar y deshacer
+│   ├── project.py              mapa, plan, «Comprobar» y «Paso hecho»
+│   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
-└── views/                VISTA: rutas web (FastAPI) y la página del chat
+└── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat
 ```
+
+`tests/test_arquitectura.py` comprueba que cada carpeta solo importa lo que le toca.
 
 Las explicaciones de cada decisión están en [`NOTAS_DEV.md`](NOTAS_DEV.md).
 
@@ -193,7 +210,7 @@ Todo se configura en [`src/grasp/config.py`](src/grasp/config.py). Cada valor se
 
 ### Cambiar los modelos que se ofrecen
 
-Los modelos entre los que elige el usuario están en [`src/grasp/models/model_catalog.py`](src/grasp/models/model_catalog.py). Hay que cambiarlos cuando sale un modelo mejor, o cuando uno desaparece del catálogo de Ollama (Grasp mostraría *"No se pudo descargar el modelo"*).
+Los modelos entre los que elige el usuario están en [`src/grasp/domain/model_catalog.py`](src/grasp/domain/model_catalog.py). Hay que cambiarlos cuando sale un modelo mejor, o cuando uno desaparece del catálogo de Ollama (Grasp mostraría *"No se pudo descargar el modelo"*).
 
 **1. Elige el modelo** en <https://ollama.com/library>. Comprueba que:
 - sirve para chatear (versiones `-instruct` o de chat; no `-base` ni de embeddings);
@@ -209,7 +226,7 @@ $env:GRASP_MODEL = "qwen2.5-coder:14b"
 .venv\Scripts\python -m grasp
 ```
 
-Comprueba que sigue las instrucciones del tutor (pregunta antes de dar código, va al grano, responde en español). Si no, ajusta [`tutor_prompt.py`](src/grasp/models/tutor_prompt.py) o elige otro.
+Comprueba que sigue las instrucciones del tutor (pregunta antes de dar código, va al grano, responde en español). Si no, ajusta [`prompts/tutor.py`](src/grasp/prompts/tutor.py) o elige otro.
 
 **3. Ponlo como opción.** Hay dos formas:
 

@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from grasp.prompts.process import (ALL_STEPS_DONE, CRITERIA_HEADER, EDIT_NOTE, EXPLORE_STEP, FINISH_WITH_TESTS,
                                    FINISH_WITHOUT_TESTS, FOCUS, STAGE_NOTE, STEP_HEADER, STEPS_DONE, TESTS_FIRST)
 
-REQUIREMENTS_FILE = "REQUISITOS.md"  # el documento de requisitos y plan del proyecto de la persona
 
 CHECKBOX = re.compile(r"^[ \t]*[-*][ \t]+\[(?P<mark>[ xX])\][ \t]+(?P<text>.+?)[ \t]*$", re.M)
 CRITERION = re.compile(r"^[ \t]+[-*][ \t]+Comprueba:[ \t]*(?P<text>.+?)[ \t]*$", re.M | re.I)  # con sangría

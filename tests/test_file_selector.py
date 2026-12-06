@@ -1,8 +1,8 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.file_selector import FileSelector, match_paths
+from grasp.app.services import build_services
+from grasp.effects.conversation_store import ConversationStore
+from grasp.app.file_selector import FileSelector, match_paths
 
 PATHS = ["models/cuenta.py", "models/cliente.py", "views/cuenta.py", "controllers/banco_controller.py"]
 
@@ -47,29 +47,29 @@ def project(tmp_path):
 
 
 def make(project, tmp_path, client, context_tokens=8192):
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), context_tokens,
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), context_tokens,
                                 selector=FileSelector(client))
-    controller.open_workspace(str(project))
+    controller.project.open_workspace(str(project))
     return controller
 
 
 def test_elige_lee_y_avisa_de_los_archivos(project, tmp_path):
     client = ScriptedClient("models/cuenta.py", "La clase Cuenta guarda el saldo.")
     controller = make(project, tmp_path, client)
-    conv = controller.create()
-    out = "".join(controller.send(conv.id, "¿Qué guarda Cuenta?", auto_files=True))
+    conv = controller.store.create()
+    out = "".join(controller.chat.send(conv.id, "¿Qué guarda Cuenta?", auto_files=True))
     assert out.startswith("*Archivos consultados: `models/cuenta.py`*")
     answer_context = client.calls[1]
     assert any("class Cuenta" in m.content for m in answer_context)
     assert not any("class Cliente" in m.content for m in answer_context)
     # en el historial se guarda la respuesta, no el aviso
-    assert controller.get(conv.id).messages[-1].content == "La clase Cuenta guarda el saldo."
+    assert controller.store.get(conv.id).messages[-1].content == "La clase Cuenta guarda el saldo."
 
 
 def test_pregunta_general_no_lee_archivos(project, tmp_path):
     client = ScriptedClient("ninguno", "La encapsulación oculta los datos.")
     controller = make(project, tmp_path, client)
-    out = "".join(controller.send(controller.create().id, "¿Qué es la encapsulación?", auto_files=True))
+    out = "".join(controller.chat.send(controller.store.create().id, "¿Qué es la encapsulación?", auto_files=True))
     assert "Archivos consultados" not in out
     assert not any("class " in m.content for m in client.calls[1])
 
@@ -77,14 +77,14 @@ def test_pregunta_general_no_lee_archivos(project, tmp_path):
 def test_si_el_usuario_marca_archivos_no_se_elige_nada(project, tmp_path):
     client = ScriptedClient("Respuesta.")
     controller = make(project, tmp_path, client)
-    "".join(controller.send(controller.create().id, "Revisa esto", ["models/cliente.py"], auto_files=True))
+    "".join(controller.chat.send(controller.store.create().id, "Revisa esto", ["models/cliente.py"], auto_files=True))
     assert len(client.calls) == 1  # sin consulta de elección
 
 
 def test_sin_auto_files_no_se_elige_nada(project, tmp_path):
     client = ScriptedClient("Respuesta.")
     controller = make(project, tmp_path, client)
-    "".join(controller.send(controller.create().id, "¿Qué guarda Cuenta?"))
+    "".join(controller.chat.send(controller.store.create().id, "¿Qué guarda Cuenta?"))
     assert len(client.calls) == 1
 
 
@@ -92,7 +92,7 @@ def test_solo_entran_los_que_caben_en_la_memoria(project, tmp_path):
     (project / "models" / "cliente.py").write_text("x = 1\n" * 2000, encoding="utf-8")  # enorme
     client = ScriptedClient("models/cliente.py\nmodels/cuenta.py", "ok")
     controller = make(project, tmp_path, client, context_tokens=2000)
-    out = "".join(controller.send(controller.create().id, "¿Qué hay?", auto_files=True))
+    out = "".join(controller.chat.send(controller.store.create().id, "¿Qué hay?", auto_files=True))
     consulted, warning = out.split("\n\n")[:2]
     assert "`models/cuenta.py`" in consulted and "cliente.py" not in consulted
     assert "No caben" in warning and "`models/cliente.py`" in warning  # se avisa, no se descarta en silencio
@@ -102,9 +102,9 @@ def test_solo_entran_los_que_caben_en_la_memoria(project, tmp_path):
 def test_la_eleccion_tiene_en_cuenta_la_pregunta_anterior(project, tmp_path):
     client = ScriptedClient("models/cuenta.py", "Guarda el saldo.", "models/cuenta.py", "Hecho.")
     controller = make(project, tmp_path, client)
-    conv = controller.create()
-    "".join(controller.send(conv.id, "¿Qué hace Cuenta?", auto_files=True))
-    "".join(controller.send(conv.id, "Y ahora añade un método retirar", auto_files=True))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "¿Qué hace Cuenta?", auto_files=True))
+    "".join(controller.chat.send(conv.id, "Y ahora añade un método retirar", auto_files=True))
     selection_request = client.calls[2][1].content
     assert "¿Qué hace Cuenta?" in selection_request and "retirar" in selection_request
 
@@ -117,7 +117,7 @@ SUMMARY = """\
 
 
 def test_palabras_en_comun_con_la_linea_del_mapa():
-    from grasp.models.file_selector import keyword_match
+    from grasp.app.file_selector import keyword_match
     assert keyword_match("¿Dónde se validan las retiradas del saldo?", SUMMARY, PATHS) == "models/cuenta.py"
     assert keyword_match("¿Cómo funcionan las transferencias?", SUMMARY, PATHS) is None  # 1 palabra no basta
     assert keyword_match("¿Qué es la herencia?", SUMMARY, PATHS) is None
@@ -135,7 +135,7 @@ def test_si_el_modelo_dice_ninguno_no_se_fuerza_nada():
 
 
 def test_reparto_de_memoria():
-    from grasp.models.conversation import MemoryPlan
+    from grasp.domain.conversation import MemoryPlan
     tutor = MemoryPlan(16384, fixed_tokens=1500)
     assert tutor.reply_tokens(4000) == 4096                  # un cuarto para responder
     edit = MemoryPlan(16384, fixed_tokens=1500, edit=True)
@@ -154,7 +154,7 @@ def test_en_modo_editar_ninguno_no_impide_buscar_por_palabras():
 
 
 def test_camelcase_coincide_con_guion_bajo():
-    from grasp.models.file_selector import keyword_match
+    from grasp.app.file_selector import keyword_match
     summary = "- `src/fabula/controllers/chat_controller.py`: Coordina la vista con los modelos.\n- `src/fabula/models/story.py`: Guarda historias."
     paths = ["src/fabula/controllers/chat_controller.py", "src/fabula/models/story.py"]
     assert keyword_match("Añade type hints a los métodos de ChatController", summary, paths) == paths[0]
@@ -163,6 +163,6 @@ def test_camelcase_coincide_con_guion_bajo():
 def test_sin_mapa_el_selector_ve_clases_y_metodos(project, tmp_path):
     client = ScriptedClient("models/cuenta.py", "ok")
     controller = make(project, tmp_path, client)
-    "".join(controller.send(controller.create().id, "¿Qué guarda Cuenta?", auto_files=True))
+    "".join(controller.chat.send(controller.store.create().id, "¿Qué guarda Cuenta?", auto_files=True))
     selection_prompt = client.calls[0][1].content
     assert "- `models/cuenta.py`: Cuenta" in selection_prompt and "- `models/cliente.py`: Cliente" in selection_prompt

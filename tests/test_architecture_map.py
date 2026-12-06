@@ -1,11 +1,15 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
-from grasp.models.architecture_map import MAP_FILE, FileDescriber, render_map, write_map
-from grasp.models.code_structure import analyze, find_violations
-from grasp.models.project_profile import CONTROLLER, MODEL, MVC, OTHER, VIEW
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.app.services import build_services
+from grasp.app.describer import FileDescriber
+from grasp.domain.documents import MAP_FILE
+from grasp.effects.architecture_map import write_map
+from grasp.logic.map_render import render_map
+from grasp.effects.project_files import read_sources
+from grasp.logic.code_structure import analyze, find_violations
+from grasp.domain.project_profile import CONTROLLER, MODEL, MVC, OTHER, VIEW
+from grasp.effects.conversation_store import ConversationStore
+from grasp.effects.workspace import Workspace, WorkspaceError
 
 
 def write(root, files: dict[str, str]):
@@ -55,7 +59,7 @@ def test_detecta_la_capa(path, layer):
 
 
 def test_python_clases_e_imports(python_project):
-    files = by_name(analyze(python_project, MVC))
+    files = by_name(analyze(read_sources(python_project, MVC), MVC))
     assert "__init__.py" not in files  # vacío: no aporta nada
     assert files["usuario.py"].classes == ["Usuario"]
     assert files["usuario_controller.py"].uses == {"src/app/models/usuario.py"}
@@ -64,7 +68,7 @@ def test_python_clases_e_imports(python_project):
 
 
 def test_java_imports_comodin_y_mismo_paquete(java_project):
-    files = by_name(analyze(java_project, MVC))
+    files = by_name(analyze(read_sources(java_project, MVC), MVC))
     assert files["AgendaController.java"].uses == {"src/com/agenda/model/Contacto.java",
                                                    "src/com/agenda/model/Repositorio.java"}
     assert files["Repositorio.java"].uses == {"src/com/agenda/model/Contacto.java"}  # mismo paquete, sin import
@@ -72,14 +76,14 @@ def test_java_imports_comodin_y_mismo_paquete(java_project):
 
 
 def test_detecta_infracciones_mvc(python_project, java_project):
-    violations = find_violations(analyze(python_project, MVC), MVC)
+    violations = find_violations(analyze(read_sources(python_project, MVC), MVC), MVC)
     assert [(v.source.path, v.target.path) for v in violations] == [("src/app/models/factura.py", "src/app/views/pantalla.py")]
     assert "no debería depender de la Vista" in str(violations[0])
-    assert find_violations(analyze(java_project, MVC), MVC) == []
+    assert find_violations(analyze(read_sources(java_project, MVC), MVC), MVC) == []
 
 
 def test_render_map(python_project):
-    files = analyze(python_project, MVC)
+    files = analyze(read_sources(python_project, MVC), MVC)
     md = render_map("py", MVC, files, {f.path: "hace cosas" for f in files}, find_violations(files, MVC))
     assert md.startswith("<!-- Generado por Grasp.")
     assert "## Modelo" in md and "## Vista" in md and "```mermaid" in md
@@ -117,54 +121,54 @@ def test_no_sobrescribe_un_mapa_escrito_a_mano(java_project):
 
 def make_controller(project, tmp_path):
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
                                 FileDescriber(client, tmp_path / "c.db"))
-    controller.open_workspace(str(project.root))
+    controller.project.open_workspace(str(project.root))
     return controller, client
 
 
 def test_sin_permiso_no_se_crea_el_mapa_automaticamente(java_project, tmp_path):
     controller, client = make_controller(java_project, tmp_path)
-    assert controller.map_status() == "none"
-    assert not controller.refresh_map_if_changed()
-    assert controller.read_map() is None and client.calls == 0
+    assert controller.project.map_status() == "none"
+    assert not controller.project.refresh_map_if_changed()
+    assert controller.session.read_map() is None and client.calls == 0
 
 
 def test_mapa_aprobado_se_actualiza_tras_cada_cambio(java_project, tmp_path):
     controller, client = make_controller(java_project, tmp_path)
-    "".join(controller.generate_map())  # primera vez: el usuario lo aprueba
-    assert controller.map_status() == "generated"
-    assert not controller.refresh_map_if_changed()  # nada cambió
+    "".join(controller.project.generate_map())  # primera vez: el usuario lo aprueba
+    assert controller.project.map_status() == "generated"
+    assert not controller.project.refresh_map_if_changed()  # nada cambió
 
     new = java_project.root / "src/com/agenda/model/Grupo.java"
     new.write_text("package com.agenda.model;\npublic class Grupo {}\n", encoding="utf-8")
     calls = client.calls
-    assert controller.refresh_map_if_changed()
-    assert "Grupo.java" in controller.read_map()
+    assert controller.project.refresh_map_if_changed()
+    assert "Grupo.java" in controller.session.read_map()
     assert client.calls == calls + 1  # solo se describe el archivo nuevo
 
     new.unlink()
-    assert controller.refresh_map_if_changed()
-    assert "Grupo.java" not in controller.read_map()
+    assert controller.project.refresh_map_if_changed()
+    assert "Grupo.java" not in controller.session.read_map()
 
 
 def test_mapa_escrito_a_mano_nunca_se_toca(java_project, tmp_path):
     (java_project.root / MAP_FILE).write_text("# Mi mapa\n", encoding="utf-8")
     controller, _ = make_controller(java_project, tmp_path)
-    assert controller.map_status() == "manual"
+    assert controller.project.map_status() == "manual"
     (java_project.root / "src/com/agenda/model/Contacto.java").write_text("package com.agenda.model;\nclass Contacto {int x;}")
-    assert not controller.refresh_map_if_changed()
-    assert controller.read_map() == "# Mi mapa\n"
+    assert not controller.project.refresh_map_if_changed()
+    assert controller.session.read_map() == "# Mi mapa\n"
 
 
 def test_generar_mapa_y_usarlo_como_contexto(java_project, tmp_path):
     client = FakeClient()
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192,
                                 FileDescriber(client, tmp_path / "c.db"))
-    controller.open_workspace(str(java_project.root))
-    progress = "".join(controller.generate_map())
+    controller.project.open_workspace(str(java_project.root))
+    progress = "".join(controller.project.generate_map())
     assert "(4/4)" in progress
-    assert "Contacto.java" in controller.read_map()
+    assert "Contacto.java" in controller.session.read_map()
 
     received = []
 
@@ -173,5 +177,5 @@ def test_generar_mapa_y_usarlo_como_contexto(java_project, tmp_path):
         yield "ok"
 
     client.stream_chat = capture
-    "".join(controller.send(controller.create().id, "¿Qué hace el controlador?"))
+    "".join(controller.chat.send(controller.store.create().id, "¿Qué hace el controlador?"))
     assert received[1].role == "system" and "Mapa de arquitectura" in received[1].content

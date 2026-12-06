@@ -14,9 +14,10 @@ from pathlib import Path
 import uvicorn
 import webview
 
-from grasp import __version__, config, ollama_setup
-from grasp.models.llm_client import OllamaClient
-from grasp.models.settings import Settings
+from grasp import __version__, config
+from grasp.effects.ai import ollama_setup
+from grasp.effects.ai.ollama import OllamaClient
+from grasp.effects.settings import Settings
 
 URL = f"http://{config.HOST}:{config.PORT}"
 
@@ -111,7 +112,9 @@ def main():
     if not ensure_ollama(OllamaClient(config.OLLAMA_URL, None)):
         return
 
-    from grasp.views.web import app  # import directo (no "grasp.views.web:app") para que funcione dentro del .exe
+    from grasp.assembly import create_app  # import directo (no "grasp.assembly:create_app") para que funcione en el .exe
+
+    app = create_app()
 
     server = uvicorn.Server(uvicorn.Config(app, host=config.HOST, port=config.PORT, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()

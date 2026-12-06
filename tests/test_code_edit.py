@@ -1,11 +1,12 @@
 import pytest
 
-from grasp.controllers.chat import ChatController
+from grasp.app.services import build_services
 from grasp.logic.reply_parser import parse_edits
-from grasp.models.code_edit import apply_changes, complete_paths, plan_changes, undo_changes
-from grasp.models.file_change import FileEdit
-from grasp.models.conversation_store import ConversationStore
-from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.app.proposals import complete_paths, plan_changes
+from grasp.effects.code_edit import apply_changes, undo_changes
+from grasp.domain.file_change import FileEdit
+from grasp.effects.conversation_store import ConversationStore
+from grasp.effects.workspace import Workspace, WorkspaceError
 
 CUENTA = "class Cuenta:\n    def __init__(self):\n        self.saldo = 0\n\n    def ingresar(self, x):\n        self.saldo += x\n"
 CUENTA_NUEVA = ("class Cuenta:\n    def __init__(self):\n        self._saldo = 0\n\n    def ingresar(self, cantidad):\n"
@@ -120,37 +121,37 @@ class FakeClient:
 def test_flujo_completo_en_el_controlador(ws, tmp_path):
     (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")  # crea test_cuenta.py: hace falta plan
     client = FakeClient(REPLY)
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
 
-    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    "".join(controller.chat.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
     assert "MODO EDITAR" in [m for m in client.received if m.role == "system"][-1].content
-    proposal = controller.get_proposal(conv.id)
+    proposal = controller.proposals.get(conv.id)
     assert [c["path"] for c in proposal["changes"]] == ["cuenta.py", "test_cuenta.py"]
     assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA  # nada escrito todavía
 
-    assert controller.apply_proposal(conv.id) == ["cuenta.py", "test_cuenta.py"]
-    assert controller.get_proposal(conv.id) is None
+    assert controller.proposals.apply(conv.id) == ["cuenta.py", "test_cuenta.py"]
+    assert controller.proposals.get(conv.id) is None
     assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA_NUEVA
 
-    controller.undo_last()
+    controller.proposals.undo_last()
     assert (ws.root / "cuenta.py").read_text(encoding="utf-8") == CUENTA
     with pytest.raises(WorkspaceError, match="No hay cambios"):
-        controller.undo_last()
+        controller.proposals.undo_last()
 
 
 def test_modo_tutor_no_propone_cambios(ws, tmp_path):
-    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"]))
-    assert controller.get_proposal(conv.id) is None
+    controller = build_services(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"]))
+    assert controller.proposals.get(conv.id) is None
 
 
 def test_editar_sin_carpeta_abierta(tmp_path):
-    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    assert "abre la carpeta" in "".join(controller.send(controller.create().id, "hola", edit=True))
+    controller = build_services(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    assert "abre la carpeta" in "".join(controller.chat.send(controller.store.create().id, "hola", edit=True))
 
 
 def test_ruta_en_una_frase_con_linea_en_blanco():
@@ -191,27 +192,27 @@ def test_bloque_sangrado_dentro_de_una_lista():
     ("main.py", False), ("utils/fechas.py", False),
 ])
 def test_aviso_si_un_archivo_nuevo_no_esta_en_la_carpeta_de_su_capa(path, warns):
-    from grasp.models.project_profile import MVC
+    from grasp.domain.project_profile import MVC
     assert (MVC.misplaced(path) is not None) == warns
 
 
 def test_la_propuesta_avisa_pero_se_puede_aplicar(ws, tmp_path):
     (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")
     reply = "archivo: doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n"
-    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Crea el controlador", edit=True))
-    proposal = controller.get_proposal(conv.id)
+    controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Crea el controlador", edit=True))
+    proposal = controller.proposals.get(conv.id)
     assert "controllers/" in proposal["warnings"][0] and proposal["errors"] == []
-    assert controller.apply_proposal(conv.id) == ["doc_controlador.py"]
+    assert controller.proposals.apply(conv.id) == ["doc_controlador.py"]
 
 
 def test_las_reglas_de_carpetas_llegan_al_modelo_en_modo_editar(ws, tmp_path):
     client = FakeClient("ok")
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    "".join(controller.send(controller.create().id, "Crea el MVC", edit=True))
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    "".join(controller.chat.send(controller.store.create().id, "Crea el MVC", edit=True))
     assert any("controllers/" in m.content for m in client.received if m.role == "system")
 
 
@@ -259,11 +260,11 @@ def test_no_modifica_archivos_que_el_modelo_no_ha_visto(ws):
 
 def test_en_modo_editar_sin_archivos_vistos_no_se_inventan_cambios(ws, tmp_path):
     reply = "archivo: cuenta.py\n```python\nclass Cuenta:\n    def __init__(self, inventado):\n        pass\n```\n"
-    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Cambia el constructor", edit=True))  # sin archivos marcados ni selector
-    proposal = controller.get_proposal(conv.id)
+    controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Cambia el constructor", edit=True))  # sin archivos marcados ni selector
+    proposal = controller.proposals.get(conv.id)
     assert proposal["changes"] == [] and "sin haberlo leído" in proposal["errors"][0]
 
 
@@ -316,13 +317,13 @@ def test_no_borra_lo_que_no_existe(ws):
 
 def test_sin_requisitos_el_modo_editar_pide_el_plan_primero(ws, tmp_path):
     client = FakeClient("ok")
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    "".join(controller.chat.send(controller.store.create().id, "Crea una agenda", edit=True))
     assert "aún no tiene plan" in [m for m in client.received if m.role == "system"][-1].content
 
     (ws.root / "REQUISITOS.md").write_text("# Agenda\nGuardar contactos.\n- [ ] Clase Contacto\n", encoding="utf-8")
-    "".join(controller.send(controller.create().id, "Crea una agenda", edit=True))
+    "".join(controller.chat.send(controller.store.create().id, "Crea una agenda", edit=True))
     system = [m.content for m in client.received if m.role == "system"]
     assert "aún no tiene plan" not in system[-1] and any("Guardar contactos." in s for s in system)
 
@@ -330,21 +331,21 @@ def test_sin_requisitos_el_modo_editar_pide_el_plan_primero(ws, tmp_path):
 def test_sin_plan_no_se_crea_codigo_nuevo_pero_si_el_plan(ws, tmp_path):
     reply = ("archivo: REQUISITOS.md\n```markdown\n# Agenda\n- [ ] Clase Contacto\n```\n\n"
              "archivo: models/contacto.py\n```python\nclass Contacto:\n    pass\n```\n")
-    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Crea una agenda", edit=True))
-    proposal = controller.get_proposal(conv.id)
+    controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Crea una agenda", edit=True))
+    proposal = controller.proposals.get(conv.id)
     assert [c["path"] for c in proposal["changes"]] == ["REQUISITOS.md"]
     assert "models/contacto.py" in proposal["errors"][0]
 
 
 def test_arreglar_un_archivo_existente_no_necesita_plan(ws, tmp_path):
-    controller = ChatController(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
-    assert "cuenta.py" in [c["path"] for c in controller.get_proposal(conv.id)["changes"]]
+    controller = build_services(FakeClient(REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    assert "cuenta.py" in [c["path"] for c in controller.proposals.get(conv.id)["changes"]]
 
 
 def test_ruta_dentro_del_bloque_manda_sobre_el_archivo_compartido():
@@ -360,11 +361,11 @@ def test_borrar_con_la_ruta_en_la_linea_anterior():
 def test_requisitos_escritos_en_el_chat_se_proponen_como_archivo(ws, tmp_path):
     reply = ("**Objetivo:** guardar contactos.\n**Usuarios:** una persona.\n**Requisitos funcionales:** añadir.\n"
              "**Casos de uso:** añadir contacto.\n\n```python\nclass Contacto: ...\n```\n")
-    controller = ChatController(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Crea una agenda", edit=True))
-    proposal = controller.get_proposal(conv.id)
+    controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Crea una agenda", edit=True))
+    proposal = controller.proposals.get(conv.id)
     assert [c["path"] for c in proposal["changes"]] == ["REQUISITOS.md"]
     assert "class Contacto" not in proposal["changes"][0]["diff"]  # el código no va al documento
     assert any("Ruta deducida" in w for w in proposal["warnings"])
@@ -391,22 +392,22 @@ def test_ruta_nueva_cerca_del_bloque_gana_al_archivo_compartido(before):
 
 def test_preguntar_en_tutor_no_descarta_la_propuesta_y_hay_pregunta_de_comprension(ws, tmp_path):
     client = FakeClient(REPLY)
-    controller = ChatController(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
-    controller.open_workspace(str(ws.root))
-    conv = controller.create()
-    "".join(controller.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
-    "".join(controller.send(conv.id, "Explícame esto: self._saldo"))  # «Explícame esto» va en modo Tutor
-    assert controller.get_proposal(conv.id) is not None
+    controller = build_services(client, ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Mejora la clase Cuenta", ["cuenta.py"], edit=True))
+    "".join(controller.chat.send(conv.id, "Explícame esto: self._saldo"))  # «Explícame esto» va en modo Tutor
+    assert controller.proposals.get(conv.id) is not None
 
     client.reply = "¿Por qué conviene que _saldo no se cambie desde fuera?"
-    assert controller.proposal_quiz(conv.id) == client.reply
+    assert controller.proposals.quiz(conv.id, controller.chat.context_tokens) == client.reply
     assert "_saldo" in client.received[-1].content and client.received[0].role == "system"  # el modelo ve el diff
 
 
 def test_sin_propuesta_no_hay_pregunta(tmp_path):
-    controller = ChatController(FakeClient("x"), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller = build_services(FakeClient("x"), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     with pytest.raises(WorkspaceError):
-        controller.proposal_quiz(controller.create().id)
+        controller.proposals.quiz(controller.store.create().id, 8192)
 
 
 def test_ruta_sin_la_carpeta_de_arriba_se_completa_si_el_modelo_leyo_el_archivo(tmp_path):

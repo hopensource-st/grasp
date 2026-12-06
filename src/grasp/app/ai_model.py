@@ -1,10 +1,10 @@
 from collections.abc import Iterator
 from dataclasses import asdict
 
-from grasp.models.api_client import PROVIDERS, AIClient, ApiClient, infomaniak_url
-from grasp.models.llm_client import OllamaClient
-from grasp.models.model_catalog import DEFAULT_OPTIONS, ModelOption, find_option, recommended_option
-from grasp.models.settings import Settings
+from grasp.effects.ai.api import PROVIDERS, AIClient, ApiClient, infomaniak_url
+from grasp.effects.ai.ollama import OllamaClient
+from grasp.domain.model_catalog import DEFAULT_OPTIONS, ModelOption, find_option, recommended_option
+from grasp.effects.settings import Settings
 
 
 class AIModelController:

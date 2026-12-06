@@ -3,6 +3,6 @@
 .venv\Scripts\pyinstaller --onefile --windowed --name Grasp --noconfirm `
   --paths src `
   --icon assets/grasp.ico `
-  --add-data "src/grasp/views/static;grasp/views/static" `
+  --add-data "src/grasp/web/static;grasp/web/static" `
   --collect-submodules uvicorn `
   src/grasp/__main__.py
