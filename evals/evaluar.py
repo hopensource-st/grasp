@@ -28,7 +28,7 @@ from grasp.models.code_edit import naming_problem
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import DEFAULT_OPTIONS, find_option
-from grasp.models.tutor_prompt import TUTOR_PROMPT
+from grasp.prompts.tutor import TUTOR_PROMPT
 
 RESULTS = Path(__file__).parent / "resultados"
 

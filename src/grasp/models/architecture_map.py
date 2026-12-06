@@ -12,13 +12,10 @@ from grasp.models.code_structure import FileInfo, Violation
 from grasp.models.project_profile import ProjectProfile
 from grasp.models.conversation import Message
 from grasp.models.workspace import Workspace, WorkspaceError
+from grasp.prompts.project import DESCRIBE_PROMPT
 
 MAP_FILE = "ARQUITECTURA.md"
 MARKER = "<!-- Generado por Grasp."
-DESCRIBE_PROMPT = ("Resume en UNA frase corta en español (máximo 15 palabras) la responsabilidad de este archivo. "
-                   "Empieza con un verbo en presente y no digas «Este archivo». "
-                   "Ejemplo: «Guarda las conversaciones en una base de datos SQLite.» "
-                   "Responde solo con la frase.")
 MAX_CHARS_TO_DESCRIBE = 8000  # el principio del archivo basta para saber de qué va
 
 

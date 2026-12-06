@@ -1,6 +1,6 @@
 """¿Es una pregunta de análisis de datos o estadística? Sin IA: por sus palabras, como error_trace con los errores.
 
-Si lo es, el tutor responde con el guion de datos (DATA_INSTRUCTIONS en tutor_prompt).
+Si lo es, el tutor responde con el guion de datos (DATA_INSTRUCTIONS en prompts/tutor.py).
 ponytail: lista de palabras fija; una falsa alarma solo cuesta unos tokens. Si se queda corta, ampliar la lista.
 Se dejan fuera palabras que también salen al programar aplicaciones (SQL, consulta, datos, muestra...).
 """

@@ -2,6 +2,8 @@
 
 - "mvc": aplicaciones Python/Java con Modelo-Vista-Controlador.
 - "unity": videojuegos en Unity (C#), con arquitectura por componentes.
+- "datos": análisis de datos (Python, SQL, R).
+- "android": aplicaciones Android (Kotlin/Java), con sus XML (layouts, manifiesto, recursos).
 Grasp elige el perfil solo, mirando la carpeta (detect_profile).
 """
 import re
@@ -158,7 +160,95 @@ DATOS = ProjectProfile(
 DATA_SUFFIXES = (".ipynb", ".r", ".rmd", ".qmd")
 DATA_LIBRARIES = re.compile(r"\b(pandas|polars|scikit-learn|sklearn|statsmodels|scipy)\b", re.I)
 
-PROFILES = (MVC, UNITY, DATOS)
+# --- Aplicaciones Android (Kotlin/Java + XML) ---
+# Arquitectura recomendada por Android: Pantallas → ViewModel → (Dominio) → Datos. Los XML son parte del diseño:
+# sin su layout una pantalla no se ve, y sin declararla en el manifiesto no se puede abrir.
+
+SCREEN, VIEWMODEL, DOMAIN, DATA_LAYER, RESOURCES = "Pantallas", "ViewModel", "Dominio", "Datos", "Recursos XML"
+ANDROID_WORDS = {  # las pantallas y los ViewModel se reconocen por el código: en ui/ también hay estados y temas
+    DOMAIN: ("domain", "dominio", "usecase", "usecases"),
+    DATA_LAYER: ("data", "datos", "repository", "repositories", "db", "database", "dao", "local", "remote",
+                 "network", "api"),
+}
+ANDROID_SCREEN = re.compile(r"(?::|\bextends)\s*[\w.]*(?:Activity|Fragment|Adapter)\b|@Composable\b")
+ANDROID_VIEWMODEL = re.compile(r"(?::|\bextends)\s*(?:Android)?ViewModel\b")
+ANDROID_DATA = re.compile(r"@(?:Entity|Dao|Database)\b")
+LAYOUT_PREFIXES = ("activity_", "fragment_", "item_", "dialog_")
+
+
+def _classify_android(path: str, code: str) -> str:
+    if path.endswith(".xml"):
+        return RESOURCES
+    if ANDROID_SCREEN.search(code):
+        return SCREEN
+    if ANDROID_VIEWMODEL.search(code) or PurePosixPath(path).stem.endswith("ViewModel"):
+        return VIEWMODEL
+    if ANDROID_DATA.search(code):
+        return DATA_LAYER
+    return _words_layer(path, ANDROID_WORDS, OTHER)
+
+
+def _android_misplaced(path: str) -> str | None:
+    p = PurePosixPath(path)
+    if p.suffix == ".xml" and p.name.startswith(LAYOUT_PREFIXES) and p.parent.name.split("-")[0] != "layout":
+        return f"`{path}` parece un layout, pero los layouts van en `app/src/main/res/layout/`; si no, Android no lo encuentra."
+    if p.suffix in (".kt", ".java") and "res" in p.parts:
+        return f"`{path}` es código, pero está dentro de `res/`, que es solo para recursos (XML, imágenes)."
+    return None
+
+
+ANDROID = ProjectProfile(
+    id="android", name="Aplicación Android (Kotlin/Java + XML)",
+    source_suffixes=(".kt", ".java", ".xml"),
+    layers=(SCREEN, VIEWMODEL, DOMAIN, DATA_LAYER, RESOURCES, OTHER),
+    classify=_classify_android,
+    forbidden={
+        (VIEWMODEL, SCREEN): "el ViewModel no debe conocer las pantallas: vive más que la Activity (al girar el móvil "
+                             "se crea otra) y, si la guarda, la deja en memoria (fuga de memoria)",
+        (DATA_LAYER, SCREEN): "los datos no deberían conocer las pantallas",
+        (DATA_LAYER, VIEWMODEL): "los datos no deberían depender del ViewModel: el sentido es Pantalla → ViewModel → Datos",
+        (DOMAIN, SCREEN): "el dominio no debería conocer las pantallas",
+        (DOMAIN, VIEWMODEL): "el dominio no debería depender del ViewModel",
+    },
+    map_intro=("Arquitectura recomendada en Android: **Pantallas** (Activity, Fragment o Compose) → **ViewModel** "
+               "(el estado de la pantalla; sobrevive al girar el móvil) → **Dominio** (opcional: casos de uso) → "
+               "**Datos** (repositorios, Room, red). Los **Recursos XML** dicen cómo se ve cada pantalla (layouts), "
+               "los textos (strings.xml) y qué tiene la app (AndroidManifest.xml)."),
+    tutor_notes=(
+        "Proyecto Android. Arquitectura recomendada: pantallas (Activity/Fragment con layouts XML, o Compose) + "
+        "ViewModel con el estado (StateFlow o LiveData), que sobrevive a girar el móvil; repositorios que esconden de "
+        "dónde vienen los datos (Room, red); dominio solo si hay lógica que compartir. El ViewModel nunca guarda una "
+        "Activity, una View ni un Context. Nada de red ni base de datos en el hilo principal (corrutinas). "
+        "XML: cada pantalla con Views tiene su layout en res/layout/ (activity_x.xml, fragment_x.xml, item_x.xml para "
+        "las filas de una lista); los textos van en res/values/strings.xml, nunca escritos en el layout; cada Activity "
+        "se declara en AndroidManifest.xml; los permisos, solo los necesarios, en el manifiesto, y los peligrosos "
+        "(cámara, ubicación, contactos...) se piden también al usarlos. Con Compose no hay layouts, pero el manifiesto "
+        "y strings.xml siguen. Cuando hables de un XML, di dónde va (ruta) y en qué paso se crea o cambia (cuándo). "
+        "Seguridad: ninguna clave en el código ni en BuildConfig (van dentro del APK), solo HTTPS, android:exported "
+        "explícito y en false salvo la pantalla de inicio, datos sensibles cifrados y nada personal en Log. "
+        "Si no estás seguro de una API de Android, dilo."
+    ),
+    # drawable y mipmap: iconos y fondos; no dicen nada de la arquitectura y llenarían el mapa
+    # ponytail: por nombre de carpeta; los drawable con calificadores raros (drawable-night-v31) sí se listan
+    ignored_dirs=frozenset({".kotlin", ".cxx", "captures", "drawable", "drawable-v24", "drawable-night",
+                            "mipmap-anydpi", "mipmap-anydpi-v26"}),
+    # sin .properties: local.properties suele guardar claves y la ruta del SDK
+    listed_suffixes=(".kt", ".kts", ".gradle", ".java", ".xml", ".toml", ".md", ".json", ".pro"),
+    layout_rules=("Archivos nuevos en app/src/main/: el código en java/<paquete>/ (o kotlin/<paquete>/) por capas "
+                  "(ui/, data/, domain/); cada pantalla con su Activity o Fragment y su ViewModel. Layouts en res/layout/, "
+                  "en minúsculas con guion bajo y empezando por el tipo (activity_main.xml, fragment_detalle.xml, "
+                  "item_contacto.xml); los textos nuevos, en res/values/strings.xml. Si creas una Activity, declárala "
+                  "en AndroidManifest.xml en el mismo cambio. Un archivo .kt o .java por clase principal, con su nombre."),
+    misplaced=_android_misplaced,
+)
+
+
+def _looks_like_android(root: Path) -> bool:
+    """El manifiesto de Android en su sitio: app/src/main/ (lo normal) o src/main/ (proyecto de un solo módulo)."""
+    return (root / "src" / "main" / "AndroidManifest.xml").is_file() or any(root.glob("*/src/main/AndroidManifest.xml"))
+
+
+PROFILES = (MVC, UNITY, DATOS, ANDROID)
 
 
 def _looks_like_data(root: Path) -> bool:
@@ -178,6 +268,8 @@ def detect_profile(root: str | Path) -> ProjectProfile:
     root = Path(root)
     if (root / "Assets").is_dir() and (root / "ProjectSettings").is_dir():
         return UNITY
+    if _looks_like_android(root):
+        return ANDROID
     # sin "models": en datos también existe (src/models/ con los modelos estadísticos, como en cookiecutter-data-science)
     mvc_folders = any((root / d).is_dir() or (root / "src" / d).is_dir()
                       for d in ("controllers", "views", "controladores", "vistas"))

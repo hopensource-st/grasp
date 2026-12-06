@@ -46,8 +46,10 @@ def analyze(workspace: Workspace, profile: ProjectProfile) -> list[FileInfo]:
             sources[path] = text
     infos = {p: FileInfo(p, profile.classify(p, text)) for p, text in sources.items()}
     _analyze_python({p: t for p, t in sources.items() if p.endswith(".py")}, infos)
-    _analyze_java({p: t for p, t in sources.items() if p.endswith(".java")}, infos)
+    _analyze_java({p: t for p, t in sources.items() if p.endswith((".java", ".kt"))}, infos)
     _analyze_csharp({p: t for p, t in sources.items() if p.endswith(".cs")}, infos)
+    if any(p.endswith(".xml") for p in sources):  # solo Android mete los XML en el mapa
+        _analyze_android_xml(sources, infos)
     return list(infos.values())
 
 
@@ -121,31 +123,75 @@ def _analyze_python(sources: dict[str, str], infos: dict[str, FileInfo]) -> None
 # --- Java: expresiones regulares (suficiente para package, import y clases) ---
 # ponytail: regex en vez de un analizador completo (tree-sitter); fallará con código muy rebuscado
 
-JAVA_PACKAGE = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.M)
-JAVA_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+?)(\.\*)?\s*;", re.M)
+# Kotlin se analiza igual: mismo package e import (sin el ";"), y los dos lenguajes se usan entre sí en Android.
+JVM_PACKAGE = re.compile(r"^\s*package\s+([\w.]+)", re.M)
+JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+?)(\.\*)?(?:\s+as\s+\w+)?\s*;?[ \t]*$", re.M)
 JAVA_TYPE = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)")
+KOTLIN_TYPE = re.compile(r"\b(?:class|interface|object)\s+(\w+)")  # data class, enum class, object, fun interface
+
+
+def _jvm_names(path: str, classes: list[str]) -> list[str]:
+    """Nombres por los que otros archivos usan este. Java: el archivo se llama como su clase pública.
+    Kotlin: un archivo puede tener varias clases (o ninguna, solo funciones)."""
+    return classes if path.endswith(".kt") else [PurePosixPath(path).stem]
 
 
 def _analyze_java(sources: dict[str, str], infos: dict[str, FileInfo]) -> None:
+    """Java y Kotlin juntos."""
     packages, by_fqcn = {}, {}
     for path, text in sources.items():
-        m = JAVA_PACKAGE.search(text)
+        m = JVM_PACKAGE.search(text)
         packages[path] = m.group(1) if m else ""
-        stem = PurePosixPath(path).stem
-        by_fqcn[f"{packages[path]}.{stem}".lstrip(".")] = path
-        infos[path].classes = JAVA_TYPE.findall(text)
+        infos[path].classes = (KOTLIN_TYPE if path.endswith(".kt") else JAVA_TYPE).findall(text)
+        for name in _jvm_names(path, infos[path].classes):
+            by_fqcn.setdefault(f"{packages[path]}.{name}".lstrip("."), path)
     for path, text in sources.items():
         info = infos[path]
-        for name, wildcard in JAVA_IMPORT.findall(text):
+        for name, wildcard in JVM_IMPORT.findall(text):
             if wildcard:  # import com.app.model.*;
                 info.uses.update(p for fq, p in by_fqcn.items() if fq.rsplit(".", 1)[0] == name)
             elif name in by_fqcn:
                 info.uses.add(by_fqcn[name])
         # las clases del mismo paquete se usan sin import: buscar su nombre en el código
         for other, pkg in packages.items():
-            stem = PurePosixPath(other).stem
-            if other != path and pkg == packages[path] and re.search(rf"\b{re.escape(stem)}\b", text):
+            if other != path and pkg == packages[path] and any(
+                    re.search(rf"\b{re.escape(n)}\b", text) for n in _jvm_names(other, infos[other].classes)):
                 info.uses.add(other)
+        info.uses.discard(path)
+
+
+# --- Recursos XML de Android ---
+# Código → XML: R.layout.activity_main o ActivityMainBinding (View Binding) usan res/layout/activity_main.xml.
+# XML → XML: @layout/..., @menu/..., @navigation/... (include, menús, navegación).
+# XML → código: android:name=".MainActivity" (manifiesto, navegación) y vistas propias (<com.app.MiVista ...>).
+
+R_REFERENCE = re.compile(r"\bR\.(layout|menu|navigation|xml)\.(\w+)")
+BINDING = re.compile(r"\b([A-Z]\w*?)Binding\b")
+XML_REFERENCE = re.compile(r"@(layout|menu|navigation|xml)/(\w+)")
+XML_CLASS = re.compile(r'\b(?:android:name|class)="([\w.$]+)"|<([a-z]\w*(?:\.\w+)+)[\s/>]')
+
+
+def _analyze_android_xml(sources: dict[str, str], infos: dict[str, FileInfo]) -> None:
+    resources = {}  # ("layout", "activity_main") → ruta. layout-land/ cuenta como layout/
+    for path in sources:
+        p = PurePosixPath(path)
+        if p.suffix == ".xml" and len(p.parts) >= 3 and p.parts[-3] == "res":
+            resources.setdefault((p.parent.name.split("-")[0], p.stem), path)
+    owner = {}  # nombre de clase → archivo
+    for path, info in infos.items():
+        if path.endswith((".kt", ".java")):
+            for name in _jvm_names(path, info.classes):
+                owner.setdefault(name, path)
+    for path, text in sources.items():
+        info = infos[path]
+        if path.endswith(".xml"):
+            refs = XML_REFERENCE.findall(text)
+            names = [re.split(r"[.$]", a or b)[-1] for a, b in XML_CLASS.findall(text)]
+            info.uses.update(owner[n] for n in names if n in owner)
+        else:
+            snake = lambda name: re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()  # ActivityMain → activity_main
+            refs = R_REFERENCE.findall(text) + [("layout", snake(b)) for b in BINDING.findall(text)]
+        info.uses.update(resources[r] for r in refs if r in resources)
         info.uses.discard(path)
 
 

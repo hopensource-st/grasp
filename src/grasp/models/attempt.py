@@ -10,19 +10,6 @@ from pathlib import Path
 
 from grasp.models.workspace import Workspace, WorkspaceError
 
-REVIEW_INSTRUCTIONS = """\
-MODO REVISAR: la persona ha escrito este código ELLA MISMA para el paso actual y quiere aprender a hacerlo bien. \
-Actúa como un profesor que corrige:
-1. Lo que está bien, en una línea (concreto, no un elogio genérico).
-2. El problema MÁS importante, solo uno: primero errores, después seguridad (datos sin validar, contraseñas \
-o claves en el código, SQL montado con texto), después diseño (capas, responsabilidades) y nombres. \
-Cita archivo y línea y nombra el concepto.
-3. Una pista o una pregunta que la lleve a arreglarlo. NO escribas el código corregido.
-Si Grasp ha encontrado avisos automáticos, NUNCA digas que el código está bien: empieza por ellos.
-Si no hay nada importante que corregir, dilo y dile que pulse «Paso hecho».
-"""
-
-
 def snapshot(workspace: Workspace, suffixes: tuple[str, ...]) -> dict[str, str]:
     """Contenido actual de los archivos de código del proyecto."""
     files = {}

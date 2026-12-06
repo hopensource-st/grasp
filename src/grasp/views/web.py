@@ -23,7 +23,7 @@ from grasp.models.file_selector import FileSelector
 from grasp.models.api_client import AIClient
 from grasp.models.llm_client import OllamaClient
 from grasp.models.model_catalog import build_options
-from grasp.models.tutor_prompt import TUTOR_PROMPT
+from grasp.prompts.tutor import TUTOR_PROMPT
 from grasp.models.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"

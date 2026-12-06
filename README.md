@@ -2,7 +2,7 @@
 
 **Tutor de programación para quien está aprendiendo.** Grasp no te escribe el código a la primera: te pregunta, te explica los conceptos y te guía para que lo entiendas tú. Cuando se lo pides, te propone los cambios en tus archivos y solo los aplica si das el visto bueno.
 
-Funciona con cualquier lenguaje (también HTML, CSS y JavaScript), y su especialidad es la **programación orientada a objetos** y la **arquitectura**: MVC en aplicaciones Python y Java, y componentes en videojuegos con Unity (C#). También te ayuda con **análisis de datos y estadística**.
+Funciona con cualquier lenguaje (también HTML, CSS y JavaScript), y su especialidad es la **programación orientada a objetos** y la **arquitectura**: MVC en aplicaciones Python y Java, aplicaciones Android (Kotlin o Java, con sus XML) y componentes en videojuegos con Unity (C#). También te ayuda con **análisis de datos y estadística**.
 
 Puedes usarlo de dos formas:
 
@@ -23,7 +23,8 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 **Aprender**
 - **Te explica lo justo:** el concepto que necesitas (clases, encapsulación, herencia, interfaces, capas MVC…) con un ejemplo corto y una pregunta para que pienses el siguiente paso.
-- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te propone un borrador de requisitos (seguridad incluida) y un plan de pasos pequeños en `REQUISITOS.md`. Tú decides qué se queda.
+- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te propone un borrador de requisitos (seguridad incluida) en `REQUISITOS.md`. Tú decides qué se queda.
+- **Te enseña a diseñar, parte por parte:** fichas de clase, arquitectura, pseudocódigo de los casos de uso (con los puntos de seguridad y lo que puede ir lento), stack, los XML en Android (cuáles, dónde y cuándo) y el plan de pasos. En cada parte, primero piensas tú con una pregunta y después Grasp corrige y completa.
 - **Errores para aprender a depurar:** pega un error y te explica qué significa, dónde está, cómo encontrarlo tú y una pista, sin darte la solución hecha.
 - **Datos y estadística:** te recomienda una técnica y una alternativa, sus supuestos, la fórmula bien dibujada, el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
 
@@ -96,13 +97,13 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 ## Cómo se usa
 
-1. **Abre tu proyecto** con **Abrir carpeta del proyecto**. Grasp detecta qué tipo de proyecto es (aplicación MVC, videojuego Unity o análisis de datos) y adapta sus consejos. Puedes marcar archivos para preguntar por ellos, o dejar que Grasp elija.
+1. **Abre tu proyecto** con **Abrir carpeta del proyecto**. Grasp detecta qué tipo de proyecto es (aplicación MVC, aplicación Android, videojuego Unity o análisis de datos) y adapta sus consejos. Puedes marcar archivos para preguntar por ellos, o dejar que Grasp elija.
 2. **Crea el mapa** con **Crear mapa**. Grasp genera `ARQUITECTURA.md`, que le sirve de resumen de todo tu proyecto.
 3. **Elige el modo** antes de escribir:
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
    - **Editar:** propone cambios en tus archivos. Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el plan:** si empiezas algo nuevo, Grasp te propone `REQUISITOS.md` con los requisitos, el diseño y los pasos. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**.
+4. **Sigue el plan:** si empiezas algo nuevo, Grasp te propone `REQUISITOS.md` con los requisitos y después te guía por el diseño, parte por parte, hasta los pasos. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**.
 
 **Ideas para empezar:**
 - *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
@@ -146,7 +147,7 @@ src/grasp/
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── conversation_store.py   guarda las conversaciones en SQLite
 │   ├── workspace.py            carpeta de proyecto abierta (solo lectura, rutas seguras)
-│   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos): capas, reglas y archivos
+│   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android): capas, reglas y archivos
 │   ├── code_edit.py            cambios propuestos (archivos o trozos BUSCAR/REEMPLAZAR): comprobar, aplicar y deshacer
 │   ├── python_merge.py         encaja fragmentos de Python (solo lo que cambia) y resume los cambios
 │   ├── file_selector.py        elige qué archivos necesita cada pregunta

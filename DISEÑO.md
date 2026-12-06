@@ -1,0 +1,266 @@
+# Diseño de Grasp
+
+Cómo se construye lo que pide [REQUISITOS.md](REQUISITOS.md). Escrito con el mismo proceso que Grasp enseña: contratos, arquitectura, roles, fichas, datos, inmersión en lo difícil, cuellos de botella, decisiones y plan.
+
+## Contratos
+
+Lo que entra y sale de Grasp, antes de decidir cómo se hace por dentro.
+
+### API local (la página habla con el servidor)
+
+| Grupo | Operaciones | Qué entra y qué sale |
+|---|---|---|
+| Modelo de IA | `GET/POST /model`, `POST /model/api`, `POST /model/api/models` | El modelo elegido, la clave y la lista de modelos de una IA de internet |
+| Conversaciones | `GET/POST/DELETE /conversations`, `GET/DELETE /conversations/{id}`, `DELETE /conversations/{id}/messages`, `GET /conversations/{id}/usage` | Conversaciones y mensajes guardados; el gasto de tokens de la última respuesta |
+| Chat | `POST /conversations/{id}/chat` | Pregunta, modo (tutor, revisar, editar) y archivos → respuesta trozo a trozo |
+| Proyecto | `GET/POST/DELETE /workspace`, `GET/POST /workspace/map`, `POST /workspace/check`, `POST /workspace/plan/step-done` | Carpeta abierta, perfil y archivos; el mapa; resultado de los tests; avanzar de paso |
+| Propuestas | `GET/DELETE /conversations/{id}/proposal`, `POST .../proposal/quiz`, `POST .../proposal/apply`, `POST /changes/undo` | Cambios propuestos con su diff; pregunta de comprensión; aplicar y deshacer |
+| **Diseño (nuevo)** | `GET /design` | Diseño leído de `DISEÑO.md`: elementos, diagramas en Mermaid con su «cómo se lee» y avisos |
+| | `POST /design/elements`, `DELETE /design/elements/{tipo}/{nombre}` | Una operación del editor (añadir o cambiar una ficha, relación, tabla, paso…) → diseño actualizado o error con el motivo |
+| | `POST /design/scale` | Usuarios y acciones al día → peticiones por segundo (media y pico) y datos al año |
+| | `POST /design/brief/{funcionalidad}` | El encargo para la IA de la persona, en texto |
+| | `POST /design/review` | Avisos de código que no respeta el diseño |
+
+### Contrato con la IA
+
+`AIClient`: `stream_chat(mensajes) → trozos de texto`, `model`, `context_tokens`, `last_usage`. Dos implementaciones reales: Ollama (local) y la API compatible con OpenAI (internet). Es el único contrato con varias implementaciones, y por eso el único que se escribe como interfaz.
+
+## Arquitectura de alto nivel
+
+```mermaid
+flowchart LR
+  persona((Persona)) --> ventana[Ventana Grasp.exe<br/>pywebview]
+  ventana --> pagina[Página<br/>HTML + JS en módulos]
+  pagina -->|HTTP local| web[web/<br/>FastAPI]
+  web --> app[app/<br/>casos de uso]
+  app --> logic[logic/<br/>decide]
+  logic --> domain[domain/<br/>conceptos]
+  app --> effects[effects/]
+  effects --> sqlite[(SQLite<br/>grasp.db)]
+  effects --> carpeta[(Carpeta del proyecto<br/>código, REQUISITOS.md, DISEÑO.md)]
+  effects --> ia[Ollama o IA de internet]
+  effects --> pytest[pytest del proyecto]
+```
+
+Un solo proceso en el ordenador de la persona. No hay servidor compartido ni base de datos externa: la escala (una persona) no lo pide.
+
+**Stack:** Python 3.12+ con FastAPI (API local con respuestas trozo a trozo; alternativa: Flask, sin streaming tan cómodo); pywebview (ventana de escritorio con WebView2 sin empaquetar un navegador; alternativa: Electron, mucho más pesado); SQLite (incluido en Python; alternativa: archivos JSON, sin consultas); Mermaid, marked, KaTeX y DOMPurify incluidos en la carpeta, para funcionar sin internet; PyInstaller para el `.exe`.
+
+## Roles y carpetas
+
+Cada pieza está en su carpeta por lo que **es**, no por el tema. La flecha apunta hacia dentro: `domain/` no conoce a nadie.
+
+| Carpeta | Rol | Qué va | Puede importar |
+|---|---|---|---|
+| `domain/` | Dominio | Conceptos con sus reglas: conversación, proceso y partes, requisitos, diseño, propuesta de cambios, perfiles, avisos | Solo la librería estándar y `domain/` |
+| `logic/` | Lógica | Decide sin tocar el exterior: qué se envía al modelo, leer su respuesta, analizar código, evaluar el diseño, dibujar diagramas | `domain/`, `prompts/` |
+| `prompts/` | (Textos) | Todos los textos para el modelo: la personalidad de Grasp en un solo sitio | Nada |
+| `effects/` | Efectos | Toca el mundo: carpeta del proyecto, SQLite, ajustes, fotos del paso, tests, clientes de IA | `domain/` |
+| `app/` | Coordinación | Casos de uso: une lógica y efectos para cada operación | Todo lo anterior |
+| `web/` | Frontera | FastAPI y la página: traduce peticiones a casos de uso y errores a respuestas | `app/`, `domain/` |
+| `__main__.py` | Montaje | Crea las piezas, las conecta y abre la ventana | Todo |
+
+```mermaid
+flowchart LR
+  web --> app
+  app --> logic
+  app --> effects
+  logic --> domain
+  logic --> prompts
+  effects --> domain
+```
+
+## Fichas de clase
+
+Las piezas principales de la estructura nueva (los tipos pequeños del dominio se ven en el código).
+
+### Session
+- Rol: coordinación
+- Responsabilidad: recuerda el proyecto abierto (carpeta, perfil, foto del paso) y da acceso a sus documentos.
+- Colabora con: Workspace, ProjectProfile, DocsStore, Snapshots
+- Invariantes: sin carpeta abierta no hay perfil ni foto.
+
+### ChatService
+- Rol: coordinación
+- Responsabilidad: atiende una pregunta: pide el contexto, habla con la IA y guarda la conversación.
+- Colabora con: TutorContext, AIClient, ConversationStore, FileSelector, ProposalService
+
+### TutorContext
+- Rol: lógica
+- Responsabilidad: decide qué mensajes se envían al modelo (modo, parte del proceso, secciones del diseño, archivos) sin pasarse de su memoria.
+- Métodos: build(pregunta, modo, documentos, archivos, memoria): mensajes en orden
+- Colabora con: MemoryPlan, Process, Design
+- Invariantes: el total estimado nunca pasa de la memoria del modelo menos la reserva de la respuesta.
+
+### ProposalService
+- Rol: coordinación
+- Responsabilidad: convierte la respuesta del modo Editar en cambios propuestos, los aplica con permiso y los deshace.
+- Colabora con: ReplyParser, ChangePlan, Workspace
+- Invariantes: un cambio de código toca como mucho 10 líneas por archivo y no crea archivos de código; los documentos de diseño y los tests no tienen ese límite.
+
+### ReplyParser
+- Rol: lógica
+- Responsabilidad: lee en la respuesta del modelo qué archivos cambiar y cómo (bloques con ruta, BUSCAR/REEMPLAZAR, secciones de Markdown).
+- Colabora con: nadie
+
+### ProjectService
+- Rol: coordinación
+- Responsabilidad: mapa de arquitectura, plan de pasos, «Comprobar» y «Paso hecho».
+- Colabora con: Session, CodeStructure, FileDescriber, TestRunner
+
+### DesignService
+- Rol: coordinación
+- Responsabilidad: aplica una operación del editor al diseño, lo guarda y devuelve diagramas y avisos.
+- Colabora con: Design, DesignChecks, Diagrams, DocsStore
+
+### Design
+- Rol: dominio
+- Responsabilidad: el contenido de `DISEÑO.md` como tipos: contratos, sistema, fichas, relaciones, secuencias, estados, datos, decisiones y plan; se lee y se escribe sin perder nada.
+- Métodos: parse(texto): Design, render(): texto, apply(operación): Design
+- Colabora con: nadie
+- Invariantes: cada ficha tiene un nombre único; una relación une fichas que existen; una multiplicidad es `1`, `0..1`, `*`, `1..*` o `n..m`; leer y volver a escribir deja el documento igual.
+
+### Process
+- Rol: dominio
+- Responsabilidad: las partes del proceso (nivel sistema y nivel objetos, ciclo completo o corto) y en cuál está el proyecto según sus documentos.
+- Colabora con: Design
+
+### DesignChecks
+- Rol: lógica
+- Responsabilidad: avisos que se calculan sobre el diseño: cohesión, acoplamiento, ciclos, herencia, interfaces con una sola implementación, clases sin invariante, tablas sin clave, normalización, índices.
+- Colabora con: Design
+
+### Diagrams
+- Rol: lógica
+- Responsabilidad: convierte el diseño en Mermaid (fichas, clases, entidad-relación) y añade a cada diagrama su «cómo se lee».
+- Colabora con: Design
+
+### AIClient
+- Rol: efectos (contrato)
+- Responsabilidad: envía mensajes al modelo y devuelve la respuesta trozo a trozo.
+- Colabora con: nadie
+- Invariantes: si la IA no responde, lanza `OSError` con el motivo; nunca devuelve una respuesta vacía como si fuera buena.
+
+### DocsStore
+- Rol: efectos
+- Responsabilidad: lee y escribe `REQUISITOS.md`, `DISEÑO.md` y `ARQUITECTURA.md` en la carpeta del proyecto.
+- Colabora con: Workspace
+
+## Datos
+
+Lo que Grasp guarda, en su carpeta de datos (`%LOCALAPPDATA%\Grasp`):
+
+```mermaid
+erDiagram
+  conversations ||--o{ messages : tiene
+  conversations {
+    INTEGER id PK
+    TEXT title "NOT NULL"
+    TEXT updated_at "NOT NULL"
+  }
+  messages {
+    INTEGER id PK
+    INTEGER conversation_id FK "NOT NULL"
+    TEXT role "NOT NULL"
+    TEXT content "NOT NULL"
+  }
+  descriptions {
+    TEXT root PK
+    TEXT path PK
+    TEXT hash
+    TEXT text
+  }
+```
+
+- **Relacional (SQLite):** las conversaciones se leen siempre por conversación y en orden, y las descripciones por (carpeta, archivo): consultas simples con claves claras.
+- **Pendiente del propio Grasp:** `messages.conversation_id` no tiene índice; cada vez que se abre una conversación se recorre la tabla entera. Es el aviso «clave foránea sin índice» que Grasp enseñará; se añade el índice en la reorganización.
+- **Archivos:** `settings.json` (modelo y clave de API), `window.json` (ventana), `fotos/` (código al empezar cada paso). En el proyecto: `REQUISITOS.md`, `DISEÑO.md` y `ARQUITECTURA.md`, legibles y editables a mano.
+
+## Inmersión 1: que todo quepa en la memoria del modelo
+
+**El problema:** cada mensaje lleva las instrucciones, la parte del proceso, `REQUISITOS.md`, el mapa y los archivos. Con `DISEÑO.md`, todo eso crece con el proyecto, y el modelo local tiene 9216 tokens.
+
+**Solución:** `TutorContext` elige por secciones, sin IA:
+1. Siempre: instrucciones, parte actual del proceso e **índice del diseño** (nombre y responsabilidad de cada ficha, decisiones del proyecto): pocas líneas.
+2. Entera, solo la sección de la parte actual, y las fichas que la pregunta nombra o que usan los archivos elegidos.
+3. El mapa entero si cabe; si no, solo las líneas de los archivos relevantes.
+4. Después, los archivos, mientras quepan (como ahora).
+
+**Compromiso:** el modelo puede no ver algo del diseño que importaba. Se acepta porque la alternativa (mandarlo todo) no cabe; el índice le dice qué existe, y las instrucciones le piden que diga qué sección le falta.
+
+**Comprobación:** con un `DISEÑO.md` de 30 fichas, preguntar por una envía su ficha entera y del resto solo el índice; el total nunca pasa de la memoria.
+
+## Inmersión 2: `DISEÑO.md` de ida y vuelta
+
+**El problema:** el editor escribe `DISEÑO.md` y la persona también puede editarlo a mano; ninguno puede borrar lo del otro.
+
+**Solución:** formato fijo y legible. Las fichas van como `### Nombre` con sus campos (`- Rol:`, `- Responsabilidad:`, `- Atributos:`, `- Métodos:`, `- Colabora con:`, `- Invariantes:`); las relaciones y las tablas, como tablas de Markdown; las secuencias, los estados y el sistema, como bloques Mermaid (ya son texto estándar y legible). `Design.parse` guarda tal cual todo lo que no reconoce (secciones nuevas, notas, párrafos), y `render` lo vuelve a poner en su sitio.
+
+**Compromiso:** dentro de una ficha, el editor reescribe sus campos en orden fijo; el texto libre de una ficha se conserva como «Notas».
+
+**Comprobación:** leer y volver a escribir cualquier `DISEÑO.md` lo deja igual; añadir una relación entre fichas que no existen da un error que explica por qué.
+
+## Cuellos de botella
+
+Qué se rompe primero si algo crece 10 veces:
+
+- **Documentos 10 veces más grandes:** no caben en la memoria del modelo. Lo resuelve la inmersión 1.
+- **Proyecto de 20.000 archivos:** la lista se corta en 2000 y el primer mapa hace una llamada a la IA por archivo (lento la primera vez). Si hace falta: describir solo el código, en segundo plano y en lotes.
+- **Conversaciones muy largas:** ya se recorta lo antiguo; lo antiguo se olvida. Mejora pendiente: resumirlo.
+- **Página:** `index.html` tiene 994 líneas; el editor la duplicaría. Se parte en módulos de JavaScript.
+
+## Decisiones del proyecto
+
+Las convenciones que mantienen Grasp coherente (integridad conceptual). Cualquier cambio se comprueba contra ellas.
+
+- **Lo calculable, sin IA:** diagramas, avisos, cuentas de escala, rutas, fases. La IA explica y pregunta; no decide lo que se puede calcular.
+- **Los documentos del proyecto son la fuente de verdad:** `REQUISITOS.md` (qué), `DISEÑO.md` (cómo y plan), `ARQUITECTURA.md` (lo que hay). Grasp no guarda el diseño en otro sitio.
+- **El plan vive en `DISEÑO.md`;** en proyectos antiguos se lee de `REQUISITOS.md`.
+- **Nada sin permiso:** lo que propone la IA se aprueba antes de escribirse. El editor de diseño guarda directamente, porque es la propia persona quien edita.
+- **Los textos para el modelo solo en `prompts/`.**
+- **Interfaces solo con dos implementaciones reales** (hoy, `AIClient`). Nada «por si acaso».
+- **`domain/` solo importa la librería estándar,** y un test lo comprueba.
+- **Errores:** el código nuevo lanza errores con nombre y motivo (nunca `None` para «no encontrado»); la frontera los convierte en respuestas HTTP con un mensaje que se puede enseñar.
+- **Nombres:** el código en inglés; los textos, los comentarios y la documentación en español de España, sin emojis.
+- **Sin dependencias nuevas sin un motivo escrito;** el JavaScript va en módulos, sin compilación.
+
+## Plan de implementación
+
+Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad son los tests.
+
+- [x] Perfil Android: Kotlin, Java y XML en el mapa, enlaces entre layouts, código y manifiesto, avisos y nombres
+  - Comprueba: dado un proyecto con `app/src/main/AndroidManifest.xml`, cuando se abre, entonces el perfil es Android y los XML están en el mapa
+- [x] Requisitos y diseño por partes, deducidas de las secciones del documento
+  - Comprueba: dado un documento con «## Objetivo», cuando se calcula la parte actual, entonces es «Requisitos funcionales»
+- [x] Juntar los textos para el modelo en `prompts/`
+  - Comprueba: dado el código de Grasp, cuando se buscan instrucciones al modelo fuera de `prompts/`, entonces no hay ninguna
+- [ ] Sacar de `_stream` el contexto del tutor a `logic/tutor_context.py`, como lógica pura
+  - Comprueba: dados un modo, una parte del proceso y unos documentos, cuando se monta el contexto, entonces salen los mismos mensajes que antes
+- [ ] Partir `ChatController` en `Session`, `ChatService`, `ProposalService` y `ProjectService`
+  - Comprueba: dados los tests actuales, cuando se ejecutan, entonces pasan sin cambiar lo que comprueban
+- [ ] Partir `code_edit.py`: leer la respuesta, fusionar Markdown, nombres, y aplicar o deshacer
+- [ ] Mover cada pieza a su carpeta por rol, montar en `__main__.py` y añadir el índice de `messages`
+  - Comprueba: dado un archivo de `domain/`, cuando importa algo que no es de la librería estándar ni de `domain/`, entonces el test falla
+- [ ] Partir el JavaScript de `index.html` en módulos
+- [ ] Explorar: diagramas `erDiagram`, `sequenceDiagram`, `stateDiagram` y `flowchart` de Mermaid en la ventana de Grasp
+- [ ] `Design`: `DISEÑO.md` como tipos, de ida y vuelta
+  - Comprueba: dado un `DISEÑO.md`, cuando se lee y se vuelve a escribir, entonces queda igual
+  - Comprueba: dada una relación con una ficha que no existe, cuando se añade, entonces da un error que lo explica
+- [ ] `Process`: las nueve partes en dos niveles, ciclo completo o corto, y plan leído de `DISEÑO.md`
+  - Comprueba: dado un proyecto local de una persona, cuando llega la parte de escala, entonces se pide una sola línea
+- [ ] Contexto por secciones (inmersión 1)
+  - Comprueba: dado un `DISEÑO.md` de 30 fichas, cuando se pregunta por una, entonces va su ficha entera y del resto solo el índice
+- [ ] «Ver diseño»: fichas, clases, secuencia, estados, entidad-relación, sistema y API, cada uno con su «cómo se lee»
+- [ ] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento
+  - Comprueba: dada una ficha nueva en el formulario, cuando se guarda, entonces aparece en el diagrama y en `DISEÑO.md`
+- [ ] Calculadora de escala
+  - Comprueba: dados 1000 usuarios con 20 acciones al día, cuando se calcula, entonces salen unas 0,23 peticiones por segundo de media
+- [ ] Avisos del diseño y del modelo de datos (y diagrama entidad-relación a partir de los `.sql` del proyecto)
+  - Comprueba: dada una tabla sin clave primaria, cuando se evalúa, entonces sale el aviso con su porqué
+- [ ] Perfil por roles y test del import en los proyectos de la persona; avisos del manual en el código
+- [ ] Decisiones del proyecto y «leer el diseño antes de proponer»
+- [ ] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
+- [ ] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
+  - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo
+- [ ] Encargo para tu IA y revisión contra el diseño
+- [ ] Guía de consulta a partir del manual

@@ -4,20 +4,24 @@ from pathlib import Path, PurePosixPath
 
 from grasp.models.architecture_map import MAP_FILE, FileDescriber, map_status, read_map, render_map, write_map
 from grasp.models import python_merge
-from grasp.models.code_edit import (EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS, FileChange, FileEdit, apply_changes,
+from grasp.models.code_edit import (FileChange, FileEdit, apply_changes,
                                     apply_replacements, complete_paths, naming_problem, split_replacements, parse_edits, plan_changes, requirements_in_text, undo_changes, write_file)
 from grasp.models.code_structure import analyze, find_violations, source_signature
 from grasp.models.conversation import Conversation, MemoryPlan, Message, estimate_tokens
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.file_selector import FileSelector
 from grasp.models.llm_client import OllamaClient
-from grasp.models.project_profile import DATOS, ProjectProfile, detect_profile
+from grasp.models.project_profile import ANDROID, DATOS, ProjectProfile, detect_profile
 from grasp.models.data_question import is_data_question
-from grasp.models.study_plan import current_index, mark_done, parse_steps, phase_note
+from grasp.models.design_view import parse_cards, render_design, undesigned_classes
+from grasp.models.study_plan import REQUIREMENTS_FILE, current_index, edit_note, mark_done, parse_steps, phase_note
 from grasp.models.test_runner import FAILED, NO_TESTS, TestResult, run_tests
-from grasp.models.tutor_prompt import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, NO_PLAN_EDIT_NOTE, QUIZ_INSTRUCTIONS, REQUIREMENTS_FILE
+from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, MAP_HEADER, OWN_DIFF_HEADER, REQUIREMENTS_HEADER
+from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
+from grasp.prompts.tutor import (DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, QUIZ_INSTRUCTIONS,
+                                 REVIEW_INSTRUCTIONS)
 from grasp.models.error_trace import Trace, excerpt, find_trace
-from grasp.models.attempt import (REVIEW_INSTRUCTIONS, changes_since, load_snapshot, save_snapshot, snapshot,
+from grasp.models.attempt import (changes_since, load_snapshot, save_snapshot, snapshot,
                                   snapshot_file)
 from grasp.models.code_checks import check_change, review_note
 from grasp.models.workspace import Workspace, WorkspaceError
@@ -131,6 +135,11 @@ class ChatController:
         self._take_baseline()
         return self.progress()
 
+    def design_view(self) -> str | None:
+        """«Ver diseño»: REQUISITOS.md dibujado y explicado (models/design_view.py). None si no hay."""
+        document = self._read_requirements()
+        return render_design(document, self.profile is ANDROID) if document is not None else None
+
     def close_workspace(self) -> None:
         self.workspace = None
         self.profile = None
@@ -193,8 +202,7 @@ class ChatController:
         """Mensaje con el contenido actual de los archivos elegidos. Lanza WorkspaceError."""
         if self.workspace is None:
             raise WorkspaceError("No hay ninguna carpeta de proyecto abierta.")
-        parts = ["Archivos del proyecto del usuario (contenido actual). Úsalos para responder "
-                 "y cita el archivo cuando hables de él:"]
+        parts = [FILES_HEADER]
         for rel in files:
             lang = PurePosixPath(rel).suffix.lstrip(".")
             parts.append(f"### {rel}\n```{lang}\n{self.workspace.read(rel)}\n```")
@@ -249,13 +257,12 @@ class ChatController:
             context.append(Message("system", self.profile.tutor_notes))
         project_map = self.read_map()
         if project_map:  # el mapa va siempre: es el resumen de todo el proyecto
-            context.append(Message("system", "Mapa de arquitectura del proyecto del usuario "
-                                             "(resumen de todos sus archivos y conexiones):\n\n" + project_map))
+            context.append(Message("system", MAP_HEADER + project_map))
         requirements = self._read_requirements()
         if requirements:  # el plan acordado va siempre, como el mapa: el código debe seguirlo
-            context.append(Message("system", f"Documento de requisitos y diseño acordado ({REQUIREMENTS_FILE}):\n\n"
-                                             + requirements))
+            context.append(Message("system", REQUIREMENTS_HEADER.format(file=REQUIREMENTS_FILE) + requirements))
         has_plan = bool(parse_steps(requirements or ""))
+        xml = self.profile is ANDROID  # en Android, el diseño incluye los recursos XML
         # en Revisar va el diff, y con un error, el trozo donde falla: no hacen falta archivos enteros
         files = [] if review or (trace and trace.frames) else [f for f in files if f not in (MAP_FILE, REQUIREMENTS_FILE)]
         mode_instructions = None
@@ -264,7 +271,9 @@ class ChatController:
         if edit:
             mode_instructions = (REPLACE_INSTRUCTIONS if precise else EDIT_INSTRUCTIONS) + self.profile.layout_rules
             if not has_plan:
-                mode_instructions += "\n" + NO_PLAN_EDIT_NOTE
+                mode_instructions += "\n" + edit_note(requirements, xml)
+            elif parse_cards(requirements):  # hay diseño: el cambio parte de él y lo mantiene al día
+                mode_instructions += "\n" + DESIGN_FIRST_NOTE
         elif review:
             mode_instructions = REVIEW_INSTRUCTIONS + ("\n" + review_note(findings) if findings else "")
         elif trace:
@@ -274,15 +283,14 @@ class ChatController:
         # en qué fase o paso estáis: va casi al final, que es a lo que más caso hacen los modelos pequeños.
         # En un proyecto de datos sin REQUISITOS.md no se empuja el proceso: quien analiza viene a por consejo
         wants_phase = self.workspace and not (edit and not has_plan) and not (self.profile is DATOS and requirements is None)
-        phase = Message("system", phase_note(requirements)) if wants_phase else None
+        phase = Message("system", phase_note(requirements, xml)) if wants_phase else None
         fixed = [Message("system", conversation.system_prompt), *context, *([phase] if phase else []),
                  *([Message("system", mode_instructions)] if mode_instructions else [])]
         memory = MemoryPlan(self.context_tokens, sum(estimate_tokens(m.content) for m in fixed), edit)
 
         own = None  # lo que prepara Grasp en lugar de archivos: el diff (Revisar) o dónde falla (error)
         if review:
-            own = Message("system", "Lo que ha escrito la persona desde que empezó el paso (diff):\n\n"
-                                    f"```diff\n{attempt}\n```")
+            own = Message("system", OWN_DIFF_HEADER + f"```diff\n{attempt}\n```")
             if not memory.fits(estimate_tokens(own.content)):
                 yield ("*Has cambiado demasiado código para revisarlo de una vez. Pide la revisión más a menudo, "
                        "con cambios más pequeños.*")
@@ -375,8 +383,7 @@ class ChatController:
     def _error_message(self, trace: Trace) -> Message:
         """Los trozos del proyecto donde ha fallado, con la línea marcada. Unas 17 líneas por sitio:
         cabe siempre en la memoria y es justo lo que hay que mirar."""
-        parts = [f"Error que ha pegado la persona: {trace.error}\n"
-                 "Sitios de su proyecto donde ha pasado (el primero es el más cercano al error; >> marca la línea):"]
+        parts = [ERROR_HEADER.format(error=trace.error)]
         for frame in trace.frames:
             try:
                 code = self.workspace.read(frame.path)

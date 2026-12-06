@@ -2,7 +2,7 @@
 
 Cada aviso dice qué pasa, por qué importa y qué concepto aprender. Solo se mira el código nuevo
 (added_lines): no tiene sentido corregir en cada paso lo que ya estaba.
-ponytail: reglas sencillas (ast en Python, expresiones regulares en Java/C#); habrá falsos positivos raros
+ponytail: reglas sencillas (ast en Python, expresiones regulares en Java, Kotlin, C# y XML de Android); habrá falsos positivos raros
 y fallos que no ve. Si se queda corto, usar bandit/ruff, que ya hacen esto a fondo.
 """
 import ast
@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from grasp.prompts.context import FINDINGS_HEADER
+
 SECURITY, CLEAN, DESIGN = "Seguridad", "Limpieza", "Diseño"
 SECRET_NAME = re.compile(r"(passw|contrase|clave|secret|token|api_?key)", re.I)
 MODEL_FOLDERS = {"model", "models", "modelo", "modelos", "domain"}
@@ -18,7 +20,7 @@ MAX_FUNCTION_LINES = 40
 
 MESSAGES = {
     "secret": (SECURITY, "contraseña o clave escrita en el código: cualquiera que lea el código (o el repositorio) "
-                         "la ve. Léela de una variable de entorno (`os.environ`) o de un archivo que no se suba a Git."),
+                         "la ve. Léela de una variable de entorno (en Python, `os.environ`) o de un archivo que no se suba a Git."),
     "sql": (SECURITY, "consulta SQL montada pegando texto: si el dato viene del usuario, puede cambiar la consulta "
                       "(inyección SQL). Usa parámetros: `execute(\"... WHERE id = ?\", (id,))`."),
     "eval": (SECURITY, "`eval`/`exec` ejecutan texto como código: con datos del usuario, puede ejecutar cualquier cosa. "
@@ -35,6 +37,13 @@ MESSAGES = {
                                "Usa `None` y créalo dentro: `if x is None: x = []`."),
     "long_function": (CLEAN, f"función de más de {MAX_FUNCTION_LINES} líneas: seguramente hace varias cosas. "
                              "Divídela en funciones con un nombre que diga qué hace cada una."),
+    "cleartext": (SECURITY, "`usesCleartextTraffic=\"true\"` deja que la app use HTTP sin cifrar: quien esté en la misma "
+                            "wifi puede leer o cambiar lo que envía. Usa solo HTTPS; si un servidor concreto no lo tiene, "
+                            "permítelo solo para él en `res/xml/network_security_config.xml`."),
+    "debuggable": (SECURITY, "`android:debuggable=\"true\"` deja depurar la app ya instalada y leer sus datos. Quítalo: "
+                             "Android Studio ya lo activa solo en las versiones de prueba."),
+    "hardcoded_text": (CLEAN, "texto escrito directamente en el XML: va en `res/values/strings.xml` y se usa con "
+                              "`@string/nombre`. Así cada texto está en un solo sitio y la app se puede traducir."),
     "io_in_model": (DESIGN, "`print`/`input` en el Modelo: hablar con el usuario es trabajo de la Vista. "
                             "El Modelo devuelve datos o lanza excepciones; la Vista los muestra."),
 }
@@ -60,7 +69,9 @@ def added_lines(old: str | None, new: str) -> set[int]:
 def check(path: str, code: str, lines: set[int] | None = None) -> list[Finding]:
     """Problemas encontrados en `code`. lines: si se da, solo los que empiezan en esas líneas."""
     suffix = PurePosixPath(path).suffix
-    found = _check_python(path, code) if suffix == ".py" else _check_c_like(path, code) if suffix in (".java", ".cs") else []
+    found = (_check_python(path, code) if suffix == ".py"
+             else _check_patterns(path, code, C_LIKE) if suffix in (".java", ".kt", ".cs")
+             else _check_patterns(path, code, ANDROID_XML) if suffix == ".xml" else [])
     return sorted({f for f in found if lines is None or f.line in lines}, key=lambda f: f.line)
 
 
@@ -120,21 +131,26 @@ def _check_python(path: str, code: str) -> list[Finding]:
     return found
 
 
-C_LIKE = {
+C_LIKE = {  # Java, Kotlin y C#
     "secret": re.compile(r"\b\w*(?:passw|contrase|clave|secret|token|api_?key)\w*\s*=\s*\"[^\"]+\"", re.I),
-    "sql": re.compile(r"\"[^\"\n]*\b(?:select|insert|update|delete)\b[^\"\n]*\"\s*\+", re.I),
+    # "..." + id (Java, C#) o "...$id" / "...${id}" (plantillas de Kotlin)
+    "sql": re.compile(r"\"[^\"\n]*\b(?:select|insert|update|delete)\b[^\"\n]*(?:\"\s*\+|\$\{?\w)", re.I),
     "empty_catch": re.compile(r"catch\s*(?:\([^)]*\))?\s*\{\s*\}"),
 }
 
+ANDROID_XML = {  # manifiesto y layouts
+    "cleartext": re.compile(r'android:usesCleartextTraffic\s*=\s*"true"'),
+    "debuggable": re.compile(r'android:debuggable\s*=\s*"true"'),
+    "hardcoded_text": re.compile(r'android:(?:text|hint|contentDescription)\s*=\s*"(?!@)[^"]+"'),
+}
 
-def _check_c_like(path: str, code: str) -> list[Finding]:
+
+def _check_patterns(path: str, code: str, patterns: dict[str, re.Pattern]) -> list[Finding]:
     return [Finding(path, code.count("\n", 0, m.start()) + 1, kind)
-            for kind, pattern in C_LIKE.items() for m in pattern.finditer(code)]
+            for kind, pattern in patterns.items() for m in pattern.finditer(code)]
 
 
 def review_note(findings: list[Finding]) -> str:
     """Mensaje para el modelo en el modo Revisar."""
     lines = "\n".join(f"- {f.path}:{f.line}: {MESSAGES[f.kind][1]}" for f in findings)
-    return ("Grasp ha encontrado automáticamente estos problemas en el código nuevo (la persona ya los ve). "
-            "Si alguno es de seguridad, ese es el problema más importante: explica el riesgo con un ejemplo "
-            "sencillo de cómo se aprovecharía y da una pista para arreglarlo.\n" + lines)
+    return FINDINGS_HEADER + lines

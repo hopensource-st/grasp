@@ -3,7 +3,9 @@ import pytest
 from grasp.controllers.chat import ChatController
 from grasp.models.conversation_store import ConversationStore
 from grasp.models.workspace import WorkspaceError
-from grasp.models.study_plan import DESIGN_PHASE, REQUIREMENTS_PHASE, current_index, mark_done, parse_steps, phase_note
+from grasp.models.study_plan import (CLASSES, FUNCTIONAL, GOAL, PLAN_STAGE, PSEUDOCODE, SECURITY, STACK, USE_CASES,
+                                     XML_RESOURCES,
+                                     current_index, current_stage, edit_note, mark_done, parse_steps, phase_note)
 
 PLAN = "# Agenda\n\n## Plan de implementación\n- [x] Clase Contacto\n- [ ] Guardar en SQLite\n* [ ] Vista de consola\n"
 
@@ -20,10 +22,55 @@ def test_marcar_solo_toca_esa_casilla():
     assert mark_done(PLAN, 1) == PLAN.replace("- [ ] Guardar", "- [x] Guardar")
 
 
+REQS = "# Agenda\n## Objetivo\nx\n## Usuarios\nx\n## Requisitos funcionales\nx\n## Casos de uso\nx\n## Seguridad\nx\n"
+
+
 def test_sin_plan_o_terminado():
-    assert phase_note(None) == REQUIREMENTS_PHASE  # sin REQUISITOS.md
-    assert phase_note("# Agenda\n") == DESIGN_PHASE  # con requisitos pero sin pasos
+    assert "FASE ACTUAL: REQUISITOS, parte 1 de 4: OBJETIVO" in phase_note(None)  # sin REQUISITOS.md
+    assert "FASE ACTUAL: DISEÑO, parte 1 de 5: CLASES" in phase_note(REQS)  # requisitos sin pasos
     assert current_index(parse_steps("- [x] a\n- [X] b\n")) is None
+
+
+def test_los_requisitos_van_por_partes():
+    assert current_stage(None) is GOAL and current_stage("# Agenda\n## Objetivo\nx\n") is FUNCTIONAL
+    doc = "# Agenda\n## Objetivo\nx\n## Requisitos no funcionales\nx\n"
+    assert current_stage(doc) is FUNCTIONAL  # «no funcionales» no cuenta como «funcionales»
+    doc += "## Requisitos funcionales\nx\n"
+    assert current_stage(doc) is USE_CASES
+    assert current_stage(doc + "## Casos de uso\nx\n") is SECURITY
+    note = phase_note(doc)
+    assert "REQUISITOS, parte 3 de 4: CASOS DE USO" in note and "Hechas: Objetivo, Requisitos funcionales" in note
+    assert "NO escribas tú la solución todavía" in note
+
+
+def test_el_diseno_va_por_partes_segun_las_secciones():
+    doc = REQS
+    assert current_stage(doc) is CLASSES
+    doc += "## Clases\n### Contacto\n- Responsabilidad: x\n## Arquitectura\nMVC\n"
+    assert current_stage(doc) is PSEUDOCODE
+    doc += "## Pseudocodigo\nsin tilde también vale\n## Stack\nPython\n"
+    assert current_stage(doc) is PLAN_STAGE
+    assert current_stage(doc, xml=True) is XML_RESOURCES  # Android: antes del plan, los XML
+    note = phase_note(doc, xml=True)
+    assert "parte 5 de 6: RECURSOS XML" in note and "AndroidManifest.xml" in note
+    assert "Hechas: Clases, Arquitectura, Pseudocódigo, Stack tecnológico" in note
+
+
+def test_cada_parte_pregunta_antes_de_proponer():
+    note = phase_note(REQS)
+    assert "UNA pregunta" in note and "NO escribas tú la solución todavía" in note
+    assert "Responsabilidad:" in note and "Colabora con:" in note  # el formato de la ficha
+    assert "Recursos XML" not in note  # sin Android, no hay parte de XML
+    design = REQS + "## Clases\n## Arquitectura\n## Pseudocódigo\n"
+    assert "Kotlin o Java" in phase_note(design, xml=True)
+    assert current_stage(design) is STACK
+
+
+def test_modo_editar_sin_plan_guarda_solo_la_parte_actual():
+    first = edit_note(None)
+    assert "# Nombre de la aplicación\n## Objetivo" in first and "## Seguridad" not in first
+    note = edit_note(REQS + "## Clases\nx\n")
+    assert "aún no tiene plan" in note and "«Arquitectura»" in note and "```markdown\n## Arquitectura" in note
 
 
 class FakeClient:

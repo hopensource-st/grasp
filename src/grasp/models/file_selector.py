@@ -12,13 +12,7 @@ import unicodedata
 from pathlib import PurePosixPath
 
 from grasp.models.conversation import Message
-
-SELECT_PROMPT = """\
-Eres un buscador de archivos. Con el resumen del proyecto y la petición del usuario, responde SOLO con las rutas \
-de los archivos que hay que leer para responder: entre 1 y {max_files}, el más relacionado primero, una por línea, \
-tal cual aparecen en el resumen.
-- Si la petición trata de cómo funciona, qué hace o cómo cambiar algo de ESTE proyecto, elige siempre al menos uno.
-- Responde "ninguno" solo si es teoría general sin relación con el proyecto (por ejemplo: "¿qué es la herencia?")."""
+from grasp.prompts.project import SELECT_PROMPT
 
 # Palabras demasiado comunes para indicar de qué archivo se habla
 STOPWORDS = {"como", "cuando", "donde", "desde", "entre", "sobre", "para", "porque", "este", "esta", "estos",

@@ -659,3 +659,78 @@ Haciendo las capturas del README con `qwen2.5-coder:14b` y un proyecto de ejempl
 | Antes de `plan_changes`, no dentro | Así el aviso «Ruta deducida» de la tarjeta sale igual que en las demás rutas que deduce Grasp |
 
 **Capturas** (`docs/capturas/`): conversación real con el modelo local, no inventada. Se hicieron con Playwright manejando Edge sin interfaz, sobre una agenda de contactos de ejemplo con un fallo de diseño a propósito (validar el teléfono en la vista).
+
+---
+
+## Diseño guiado por partes y proyectos Android (con sus XML)
+
+**El problema, contado por la usuaria.** Dos cosas: (1) en sus proyectos de Android, Grasp no leía los XML (layouts, manifiesto), así que no podía ayudar con la mitad de una app; (2) en la fase de diseño soltaba de golpe arquitectura, stack y plan, en vez de ayudar a pensar el diseño. Como la IA ya escribe mucho código, lo que más importa aprender es **diseñar** arquitecturas bien pensadas, eficaces y seguras.
+
+### El diseño, de parte en parte
+
+Antes, la nota `DESIGN_PHASE` pedía las tres cosas a la vez. Ahora el diseño tiene partes (`DESIGN_STAGES` en `models/study_plan.py`) y al modelo solo le llega **la parte actual**:
+
+1. **Clases**: una ficha por clase (tarjeta de clase UML): responsabilidad, atributos, métodos y con quién colabora.
+2. **Arquitectura**: en qué capa va cada ficha, diagrama Mermaid `classDiagram`, dónde se valida la entrada.
+3. **Pseudocódigo**: los casos de uso principales paso a paso, con `// SEGURIDAD` en cada punto de control y `// COSTE` en lo que puede ir lento.
+4. **Stack tecnológico**: cada elección con su porqué y una alternativa (en Android, además Kotlin o Java y Views o Compose).
+5. **Recursos XML** (solo Android): tabla con cada XML, **dónde** va, para qué y **cuándo** (en qué paso) se crea; y los permisos del manifiesto con su porqué.
+6. **Plan de implementación**: los pasos con sus criterios «Comprueba:», como antes. En Android, cada paso dice qué XML crea o cambia.
+
+En cada parte el tutor sigue tres turnos: explica qué es y hace **una pregunta** a la persona (sin dar la solución); cuando responde, le dice qué está bien, qué falta y por qué, y escribe la versión completa; al final, la persona la guarda en `REQUISITOS.md` desde el modo Editar.
+
+| Decisión | Por qué |
+|----------|---------|
+| La parte actual se deduce de las secciones `## ` de `REQUISITOS.md` | Es cálculo, no opinión del modelo: si existe `## Clases`, esa parte está hecha. Igual que los pasos del plan se leen de sus casillas. Sin guardar estado aparte |
+| Se compara sin tildes y por la primera palabra | Los modelos escriben «Pseudocodigo» o «## Stack» a secas; debe contar igual |
+| Al modelo solo le llega la parte actual | Es lo que evita que lo suelte todo de golpe, y gasta menos tokens que la nota antigua |
+| Primero pregunta, después propone | Diseñar se aprende pensando la propuesta propia y viendo qué le falta, no leyendo una ya hecha. Si la persona pide «hazlo tú», se lo da |
+| Pseudocódigo antes del stack | Primero la lógica, sin atarse a un lenguaje; después con qué se construye; y los XML después del stack, porque con Compose no hay layouts |
+| Seguridad y coste marcados dentro del pseudocódigo | Así se piensan en el sitio exacto del flujo donde ocurren, no como una lista aparte que se olvida |
+| En modo Editar sin plan, solo la sección de la parte actual (`edit_note`) | Grasp ya sabe encajar una sección suelta en el documento (`merge_markdown`); el modelo no reescribe todo ni se inventa las partes siguientes |
+
+### Perfil Android
+
+`ANDROID` en `models/project_profile.py`. Se detecta si hay `app/src/main/AndroidManifest.xml` (o `src/main/AndroidManifest.xml`).
+
+| Decisión | Por qué |
+|----------|---------|
+| `.xml` entra en el mapa, como el código | Era la causa del problema: el selector de archivos solo elige entre los archivos del mapa, y los XML no estaban |
+| Capas: Pantallas → ViewModel → Dominio → Datos, más Recursos XML | Es la arquitectura que recomienda Android. Las pantallas y los ViewModel se reconocen por el código (`: AppCompatActivity`, `@Composable`, `: ViewModel()`), no por la carpeta: en `ui/` también hay estados y temas que no son pantallas |
+| Regla: el ViewModel no puede usar una pantalla | Es el error de diseño típico en Android: el ViewModel vive más que la Activity (al girar el móvil se crea otra) y, si la guarda, la deja en memoria |
+| Enlaces XML ↔ código | `R.layout.activity_main` o `ActivityMainBinding` → el layout; `android:name=".MainActivity"` en el manifiesto → la Activity; `@layout/...` entre XML. Así el mapa enseña qué layout es de qué pantalla |
+| Kotlin con el mismo analizador que Java | Mismo `package` e `import` (sin `;`), y en Android los dos lenguajes se usan entre sí. En Kotlin un archivo puede tener varias clases, así que se buscan por el nombre de clase y no por el del archivo |
+| No se listan `drawable/`, `mipmap-anydpi*/` ni `local.properties` | Los iconos no dicen nada de la arquitectura y llenarían el mapa; `local.properties` suele guardar claves |
+| Avisos sin IA nuevos | En Kotlin, claves en el código y SQL con `"...$id"`. En XML, `usesCleartextTraffic="true"` (HTTP sin cifrar), `debuggable="true"` y textos escritos en el layout en vez de `strings.xml` |
+| Nombres | Kotlin en PascalCase; los recursos de `res/` en minúsculas y guion bajo (con mayúsculas la app no compila); un layout fuera de `res/layout/` avisa |
+| Trazas de Kotlin | `at ...(MainActivity.kt:25)` se reconoce igual que las de Java |
+
+**Pendiente (`ponytail:`):** «Comprobar» no ejecuta los tests de Gradle (solo pytest). Los `drawable` con calificadores raros (`drawable-night-v31`) sí se listan. Kotlin se analiza con expresiones regulares: una palabra `class` en un comentario puede contar como clase.
+
+**Preguntas abiertas:** ¿el tutor respeta el «una pregunta y espera» con el modelo local de 14b, o se adelanta? ¿Las fichas de clase ayudan a pensar o se rellenan por rellenar? ¿Falta una parte de «modelo de datos» (tablas de la base de datos) entre las clases y la arquitectura?
+
+*Versión 0.6.0*
+
+## Reorganizar Grasp por roles (paso 1: los textos para el modelo, juntos)
+
+**El problema:** Grasp se diseñó a sí mismo con su método nuevo ([REQUISITOS.md](REQUISITOS.md) y [DISEÑO.md](DISEÑO.md)), y la evaluación salió regular: los textos que se envían al modelo estaban repartidos en ocho archivos, mezclados con la lógica. Para cambiar cómo enseña Grasp había que buscar por todo el código.
+
+**Qué se ha hecho:** todos esos textos están ahora en `src/grasp/prompts/`, uno por asunto:
+
+| Archivo | Qué guarda |
+|---|---|
+| `tutor.py` | La personalidad de Grasp y los guiones de cada modo (antes `models/tutor_prompt.py`, más el de Revisar) |
+| `process.py` | Cómo acompaña cada parte del diseño y cada paso del plan (plantillas con `{campos}`) |
+| `editing.py` | Cómo tiene que escribir el modelo los cambios en el modo Editar |
+| `project.py` | Las consultas cortas: qué archivos leer y qué hace cada uno |
+| `context.py` | Los encabezados de cada bloque del contexto («Mapa de arquitectura…», «Archivos del proyecto…») |
+
+Los textos se han copiado **literalmente**: Grasp envía lo mismo que antes. Por eso los 235 tests siguen en verde sin cambiarlos. Es una **refactorización**: cambia dónde está el código, no lo que hace.
+
+**Dos tests nuevos** (`tests/test_prompts.py`) convierten la decisión en regla: ninguna constante con nombre de texto para el modelo (`..._INSTRUCTIONS`, `..._PROMPT`, `..._NOTE`, `..._HEADER`) fuera de `prompts/`, y `prompts/` no importa nada. Una decisión que solo está escrita se olvida; una que comprueba un test, no.
+
+**Lo que queda fuera, a propósito:**
+- lo que lee la persona (avisos, el «cómo se lee» de los diagramas): va junto a su código, porque no es para el modelo;
+- las definiciones de cada parte del diseño (objetivo, pregunta, formato) y los consejos de cada perfil: se rehacen en el paso `Process` y en el de perfiles por roles. Moverlas ahora sería hacer el trabajo dos veces.
+
+**Concepto: separación de responsabilidades.** «Qué decimos al modelo» y «cuándo lo decimos» son dos motivos distintos para cambiar un archivo. Juntos en el mismo sitio, cada cambio de redacción obligaba a tocar lógica (y al revés).

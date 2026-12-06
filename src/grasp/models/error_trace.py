@@ -1,7 +1,7 @@
 """Errores pegados en el chat: reconocer la traza, encontrar el sitio en el proyecto y enseñar a depurar.
 
 Sin IA: la traza dice el tipo de error y en qué archivo y línea pasó. Grasp busca esas líneas en el proyecto
-y se las da al modelo, que explica el error con un guion fijo (DEBUG_INSTRUCTIONS en tutor_prompt).
+y se las da al modelo, que explica el error con un guion fijo (DEBUG_INSTRUCTIONS en prompts/tutor.py).
 """
 import re
 from dataclasses import dataclass
@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 
 FRAME_PATTERNS = (
     re.compile(r'File "(?P<path>[^"]+)", line (?P<line>\d+)'),             # Python
-    re.compile(r"\bat [\w.$<>]+\((?P<path>[\w$]+\.java):(?P<line>\d+)\)"),  # Java
+    re.compile(r"\bat [\w.$<>]+\((?P<path>[\w$]+\.(?:java|kt)):(?P<line>\d+)\)"),  # Java y Kotlin (Android)
     re.compile(r"\bin (?P<path>\S+\.cs):line (?P<line>\d+)"),                # C# (.NET y Unity)
     re.compile(r"\((?:at )?(?P<path>[\w./\\-]+\.cs):(?P<line>\d+)\)"),       # Unity: (at Assets/x.cs:12)
 )
