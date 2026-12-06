@@ -88,7 +88,7 @@ class ChatService:
         situation = Situation(
             profile=profile, mode=EDIT if edit else REVIEW if review else TUTOR,
             has_workspace=workspace is not None, requirements=requirements, design=design, cycle=cycle,
-            project_map=project_map,
+            project_map=project_map, files=tuple(files), memory_tokens=self.context_tokens,
             question=text, debugging=trace is not None, findings=tuple(findings),
             # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
             precise=getattr(self.client, "remote", None) is not None)

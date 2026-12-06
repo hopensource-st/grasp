@@ -188,13 +188,15 @@ erDiagram
 
 **Solución:** `TutorContext` elige por secciones, sin IA:
 1. Siempre: instrucciones, parte actual del proceso e **índice del diseño** (nombre y responsabilidad de cada ficha, decisiones del proyecto): pocas líneas.
-2. Entera, solo la sección de la parte actual, y las fichas que la pregunta nombra o que usan los archivos elegidos.
-3. El mapa entero si cabe; si no, solo las líneas de los archivos relevantes.
+2. Enteras, la sección de la parte actual si ya existe (el plan, por ejemplo), la de la parte anterior (de la que parte lo que se está haciendo: las fichas salen de los contratos), las decisiones, y las fichas que la pregunta nombra o que corresponden a los archivos marcados. Del resto, el título de cada sección.
+3. El mapa entero si cabe; si no, la lista de archivos sin el diagrama; si tampoco, solo los archivos relevantes.
 4. Después, los archivos, mientras quepan (como ahora).
 
 **Compromiso:** el modelo puede no ver algo del diseño que importaba. Se acepta porque la alternativa (mandarlo todo) no cabe; el índice le dice qué existe, y las instrucciones le piden que diga qué sección le falta.
 
 **Comprobación:** con un `DISEÑO.md` de 30 fichas, preguntar por una envía su ficha entera y del resto solo el índice; el total nunca pasa de la memoria.
+
+**Cómo quedó:** `logic/document_context.py`, lógica pura. Los documentos pueden ocupar hasta 1/4 de la memoria del modelo y el mapa hasta 1/8; si no caben enteros, se resumen por secciones y, como último recurso, se cortan con un aviso. Los documentos de Grasp (unos 9.800 tokens enteros, más que toda la memoria del modelo local) pasan a ocupar unos 2.300.
 
 ## Inmersión 2: `DISEÑO.md` de ida y vuelta
 
@@ -223,7 +225,7 @@ Qué se rompe primero si algo crece 10 veces:
 - **Documentos 10 veces más grandes:** no caben en la memoria del modelo. Lo resuelve la inmersión 1.
 - **Proyecto de 20.000 archivos:** la lista se corta en 2000 y el primer mapa hace una llamada a la IA por archivo (lento la primera vez). Si hace falta: describir solo el código, en segundo plano y en lotes.
 - **Conversaciones muy largas:** ya se recorta lo antiguo; lo antiguo se olvida. Mejora pendiente: resumirlo.
-- **Página:** `index.html` tiene 994 líneas; el editor la duplicaría. Se parte en módulos de JavaScript.
+- **Página:** `index.html` tenía 994 líneas y el editor la habría duplicado. Ya está partida en módulos de JavaScript.
 
 ## Decisiones del proyecto
 
@@ -270,7 +272,7 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] `Process`: las nueve partes en dos niveles, ciclo completo o corto, y plan leído de `DISEÑO.md`
   - Decisiones: el alcance lo dice la línea «- Alcance: local, una persona» de Aclarar; el ciclo (paso del plan, funcionalidad nueva o cambio pequeño) se elige en un selector junto al modo, que solo sale con plan; en los proyectos del proceso antiguo, sus secciones cuentan por su equivalente («## Clases» son las fichas, «## Pseudocódigo» la secuencia) y el plan se sigue leyendo de `REQUISITOS.md` si está allí
   - Comprueba: dado un proyecto local de una persona, cuando llega la parte de escala, entonces se pide una sola línea
-- [ ] Contexto por secciones (inmersión 1)
+- [x] Contexto por secciones (inmersión 1)
   - Comprueba: dado un `DISEÑO.md` de 30 fichas, cuando se pregunta por una, entonces va su ficha entera y del resto solo el índice
 - [ ] «Ver diseño»: fichas, clases, secuencia, estados, entidad-relación, sistema y API, cada uno con su «cómo se lee»
 - [ ] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento

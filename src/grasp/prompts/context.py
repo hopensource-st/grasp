@@ -7,6 +7,13 @@ MAP_HEADER = "Mapa de arquitectura del proyecto del usuario (resumen de todos su
 
 REQUIREMENTS_HEADER = "Documento de requisitos y diseño acordado ({file}):\n\n"
 
+# Cuando los documentos o el mapa no caben enteros (logic/document_context.py)
+CONDENSED_NOTE = ("(No cabe entero en tu memoria: van enteras la sección de la parte actual y las fichas de las que "
+                  "se habla; las demás secciones, solo su título o el índice de fichas. Si necesitas ver una entera "
+                  "para responder bien, dile a la persona cuál.)\n\n")
+MAP_CONDENSED_NOTE = "(Resumido para que quepa: solo la lista de archivos, o los que importan ahora.)\n\n"
+CUT_NOTE = "[... cortado aquí para que quepa en tu memoria]"
+
 OWN_DIFF_HEADER = "Lo que ha escrito la persona desde que empezó el paso (diff):\n\n"
 
 ERROR_HEADER = ("Error que ha pegado la persona: {error}\n"

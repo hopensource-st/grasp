@@ -153,6 +153,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 ├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
 │   ├── tutor_context.py        qué se envía al modelo en cada pregunta, y en qué orden
+│   ├── document_context.py     qué parte de los documentos y del mapa cabe en la memoria del modelo
 │   ├── reply_parser.py         leer la respuesta del modo Editar: archivos, rutas, BUSCAR/REEMPLAZAR
 │   ├── change_plan.py          calcular los cambios a partir de lo que hay en cada archivo
 │   ├── merging.py, python_merge.py   encajar texto nuevo (Markdown, trozos, fragmentos de Python)

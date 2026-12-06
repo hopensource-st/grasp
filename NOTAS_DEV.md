@@ -924,3 +924,20 @@ Separar estructura y textos es la misma idea que en la reorganización: lo que c
 **Comprobado:** los tests recorren el proceso entero sección a sección, el caso local (la escala en una línea, que era la comprobación del plan), Android, un proyecto del proceso antiguo, el plan en `DISEÑO.md` con «Paso hecho» y los dos ciclos. El selector se probó en Chrome: solo sale con plan y la pregunta lleva el ciclo elegido.
 
 **Lo que queda para pasos siguientes:** los dos documentos se envían enteros al modelo (el siguiente paso es enviar solo las secciones que hagan falta), y «Ver diseño» todavía usa el dibujo antiguo.
+
+## Contexto por secciones: que los documentos quepan en la memoria del modelo
+
+**El problema, con números:** en cada pregunta, Grasp manda al modelo las instrucciones, la parte del proceso, `REQUISITOS.md`, `DISEÑO.md`, el mapa y los archivos. El modelo local «Potente» tiene 9.216 tokens de memoria. Los propios documentos de Grasp ocupan unos 9.800: **más que toda la memoria**. Con un proyecto de verdad, el modelo habría olvidado el principio del mensaje, que es justo donde están las instrucciones.
+
+**La solución, sin IA y de menos a más recorte** (`logic/document_context.py`):
+1. Si caben enteros en lo que les toca (1/4 de la memoria para los documentos, 1/8 para el mapa), van enteros. En un proyecto pequeño no se pierde nada.
+2. Si no, **por secciones**. Van enteras la sección de la parte actual si ya existe (el plan, por ejemplo), la de la parte anterior, las decisiones del proyecto y las fichas de las que se habla, es decir, las que nombra la pregunta o las de los archivos marcados (`contacto.py` es la ficha `Contacto`). Del resto va el título de cada sección («## Contratos (resumida)») y, de las fichas, su **índice**: «- Session: recuerda el proyecto abierto...». El modelo sabe qué existe aunque no lo vea entero, y el aviso le pide que diga qué sección le falta.
+3. Si aún no cabe, **se corta** con un aviso. Pase lo que pase, nunca se pasa de lo que le toca.
+
+El mapa sigue la misma escalera: entero, después la lista de archivos sin el diagrama y, al final, solo los archivos relevantes.
+
+**Un fallo de razonamiento que pillaron los tests:** el diseño decía «entera, la sección de la parte actual». Pero la parte actual es, por definición, **la primera cuya sección falta**. Mientras se diseña, esa regla no mandaba nada. Lo que el modelo necesita entero es la parte **anterior**, la que acaba de hacerse y sobre la que construye: las fichas salen de los contratos y la arquitectura de los requisitos. DISEÑO.md ya lo cuenta así.
+
+**Por qué es lógica pura:** `tutor_context.build` solo recibe textos y números (la memoria, la pregunta, los archivos marcados) y devuelve mensajes. Así se puede probar con un `DISEÑO.md` inventado de 30 fichas, sin modelo, sin carpeta y en milisegundos. Es la comprobación que pedía el plan: preguntar por «Ficha17» manda su ficha entera, del resto solo el índice, y el total no pasa de 2.304 tokens.
+
+**El resultado con los documentos de Grasp:** de unos 9.800 tokens a unos 2.300, con la ficha que se pregunta entera.

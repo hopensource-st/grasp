@@ -7,21 +7,24 @@ El orden importa: los modelos pequeños hacen más caso a lo último que leen. P
 requisitos) va primero, después lo que prepara Grasp (archivos, diff o trozo del error), y al final la fase y las
 instrucciones del modo.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from grasp.logic.code_checks import Finding, review_note
-from grasp.domain.conversation import Message
+from grasp.domain.conversation import Message, estimate_tokens
 from grasp.logic.data_question import is_data_question
 from grasp.logic.design_view import parse_cards
+from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import CYCLES, STEP
+from grasp.domain.process import CYCLES, PLAN, STEP, current_part, full_cycle, plain
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
-from grasp.prompts.context import MAP_HEADER, REQUIREMENTS_HEADER
+from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
 from grasp.prompts.tutor import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, REVIEW_INSTRUCTIONS
 
 TUTOR, EDIT, REVIEW = "tutor", "edit", "review"
+DOCUMENTS_SHARE, MAP_SHARE = 4, 8  # REQUISITOS.md y DISEÑO.md, hasta 1/4 de la memoria; el mapa, hasta 1/8
 
 
 @dataclass(frozen=True)
@@ -38,12 +41,18 @@ class Situation:
     debugging: bool = False             # la persona ha pegado un error
     findings: tuple[Finding, ...] = ()  # avisos automáticos (modo Revisar)
     precise: bool = False               # modelo grande (API): ediciones BUSCAR/REEMPLAZAR
+    files: tuple[str, ...] = ()         # archivos que ha marcado la persona: sus fichas van enteras
+    memory_tokens: int | None = None    # memoria del modelo; None: sin límite (los documentos van enteros)
 
     def __post_init__(self):
         if self.mode not in (TUTOR, EDIT, REVIEW):
             raise ValueError(f"Modo desconocido: {self.mode!r}")
         if self.cycle not in CYCLES:
             raise ValueError(f"Ciclo desconocido: {self.cycle!r}")
+
+    def share(self, fraction: int) -> int | None:
+        """La parte de la memoria del modelo que toca (1/fraction), o None si no hay límite."""
+        return self.memory_tokens // fraction if self.memory_tokens else None
 
     @property
     def has_plan(self) -> bool:
@@ -99,17 +108,45 @@ def wants_phase(s: Situation) -> bool:
             and not (s.profile is DATOS and s.requirements is None and s.design is None))
 
 
+def _keep_section(s: Situation) -> Callable[[str], bool]:
+    """Las secciones que van enteras aunque no quepa todo: la de la parte actual si ya existe (el plan, si lo hay),
+    la de la anterior (la parte actual se construye sobre ella: las fichas salen de los contratos) y las decisiones
+    del proyecto, que todo cambio debe respetar."""
+    cycle = full_cycle(s.profile is ANDROID)
+    part = PLAN if s.has_plan else current_part(s.requirements, s.design, s.profile is ANDROID)
+    parts = [part] + ([cycle[cycle.index(part) - 1]] if cycle.index(part) > 0 else [])
+    return lambda heading: (any(p.done_in({plain(heading)}) for p in parts)
+                            or plain(heading).startswith("decisiones"))
+
+
+def _relevant_card(s: Situation) -> Callable[[str], bool]:
+    """Las fichas que van enteras: las que nombra la pregunta o las de los archivos marcados (contacto.py ↔ Contacto)."""
+    asked = words(s.question)
+    return lambda name: plain(name) in asked or any(path_matches(f, {plain(name)}) for f in s.files)
+
+
+def _relevant_path(s: Situation) -> Callable[[str], bool]:
+    """Los archivos del mapa que importan ahora: los marcados y los que nombra la pregunta."""
+    asked = words(s.question)
+    return lambda path: path in s.files or path_matches(path, asked)
+
+
 def build(s: Situation) -> TutorContext:
     context = []
     if s.has_workspace and s.profile.tutor_notes:  # p. ej. buenas prácticas de Unity
         context.append(Message("system", s.profile.tutor_notes))
+    # lo acordado va siempre, como el mapa: el código debe seguirlo. Si no caben enteros, por secciones
+    documents = [(name, text) for name, text in ((REQUIREMENTS_FILE, s.requirements), (DESIGN_FILE, s.design)) if text]
+    budget = s.share(DOCUMENTS_SHARE)
+    if budget is not None:  # los encabezados y el aviso también ocupan
+        budget -= sum(estimate_tokens(REQUIREMENTS_HEADER.format(file=name) + CONDENSED_NOTE) for name, _ in documents)
+    documents, condensed = fit_documents(documents, budget, _keep_section(s), _relevant_card(s))
     if s.project_map:  # el mapa va siempre: es el resumen de todo el proyecto
-        context.append(Message("system", MAP_HEADER + s.project_map))
-    # lo acordado va siempre, como el mapa: el código debe seguirlo
-    # ponytail: enteros; cuando crezcan, solo las secciones que hagan falta (inmersión 1 de DISEÑO.md)
-    for name, text in ((REQUIREMENTS_FILE, s.requirements), (DESIGN_FILE, s.design)):
-        if text:
-            context.append(Message("system", REQUIREMENTS_HEADER.format(file=name) + text))
+        text, map_condensed = fit_map(s.project_map, s.share(MAP_SHARE), _relevant_path(s))
+        context.append(Message("system", MAP_HEADER + (MAP_CONDENSED_NOTE if map_condensed else "") + text))
+    for name, text in documents:
+        context.append(Message("system", REQUIREMENTS_HEADER.format(file=name) + (CONDENSED_NOTE if condensed else "")
+                               + text))
     phase = (Message("system", phase_note(s.requirements, s.design, s.profile is ANDROID, s.cycle))
              if wants_phase(s) else None)
     instructions = mode_instructions(s)
