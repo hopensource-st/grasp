@@ -1180,3 +1180,30 @@ En Chrome, con un proyecto de prueba (una suma que restaba):
 - tras arreglarlo, «Coincide» y salto al paso 6;
 - el checklist marca tres puntos solo y señala el error tragado;
 - «Cerrar de todas formas» cierra el paso.
+
+## Modo Editar: documentos, tests y arreglos de hasta 10 líneas
+
+**El cambio de rumbo:** Grasp enseña a diseñar y a pensar. Si la IA escribe el código grande, la persona aprueba diferencias que no ha pensado y no aprende. Por eso el modo Editar queda para lo que no sustituye ese trabajo:
+- **documentos y tests, sin límite:** son diseño y comprobación;
+- **en el código, solo arreglos de hasta 10 líneas por archivo;**
+- **ningún archivo de código nuevo:** un archivo nuevo es diseño hecho código, y lo escribe la persona.
+
+La regla ya estaba escrita como invariante en la ficha de `ProposalService` de DISEÑO.md. Ahora se cumple.
+
+**Cómo se cuenta** (`logic/edit_limits.py`): las líneas nuevas o cambiadas, o las borradas si son más. Se cuenta sobre el archivo como queda, no sobre lo que escribió el modelo. Así da igual que mande la clase entera (Grasp la encaja) o solo el trozo BUSCAR/REEMPLAZAR. Borrar un archivo de código cuenta todas sus líneas.
+
+**Qué es un test:** lo que está en `tests/` o `test/`, `test_*.py`, `*_test.py`, y `*Test.java`, `*Tests.kt` o `.cs`. La misma función (`is_test`) la usan los avisos de clases sin ficha, que antes tenían su propia copia de la regla.
+
+**Lo que se pasa, se quita solo eso:** el archivo grande sale como error con su número de líneas y el motivo, y el resto de la propuesta (los documentos, los tests, los arreglos pequeños) se puede aplicar. El error invita a escribirlo y pedir «Revisar mi intento». En el paso siguiente se añadirá el encargo para tu IA.
+
+**Por qué se comprueba sin IA, si el modelo ya recibe la regla:** se le dice (`EDIT_LIMIT_NOTE`: si lo pedido necesita más, que diga qué clases y métodos habría que escribir según el diseño), pero un modelo pequeño no siempre obedece. La regla que cuenta es la de Grasp.
+
+**Un test que cambió de sentido:** `test_la_propuesta_avisa_pero_se_puede_aplicar` comprobaba que Editar creaba un controlador nuevo, con su aviso de carpeta. Ahora se llama `test_editar_no_crea_archivos_de_codigo_pero_si_tests`. Con una propuesta de un controlador nuevo y un test nuevo, el controlador sale como error y el test se aplica.
+
+**Comprobado:** 4 tests nuevos:
+- contar líneas, también al borrar;
+- un cambio de 30 líneas no se aplica y se ofrece escribirlo (el «Comprueba» del plan);
+- documentos y tests sin límite, y nada de código nuevo;
+- el modelo recibe el límite.
+
+En Chrome no hay nada nuevo que ver sin un modelo que proponga cambios: el recorrido completo (respuesta del modelo, propuesta, aplicar) lo cubre el test de integración.

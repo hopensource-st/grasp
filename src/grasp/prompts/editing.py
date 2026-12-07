@@ -38,6 +38,15 @@ borrar: models/contacto_antiguo.py
 """
 
 
+# El límite del modo Editar (logic/edit_limits.py): Grasp no aplica lo que se pasa, así que se le dice antes
+EDIT_LIMIT_NOTE = """\
+LÍMITE: documentos y tests, sin límite; en el código, solo arreglos de hasta {lines} líneas por archivo, y NO crees \
+archivos de código nuevos (los ejemplos de formato no cuentan). Grasp no aplica lo que se pase. Si lo pedido \
+necesita más, no lo escribas: di qué clases y métodos habría que escribir según el diseño, y que lo escriba la \
+persona y pida «Revisar mi intento».\
+"""
+
+
 # --- Ediciones precisas (modelos grandes, por API): solo el trozo que cambia ---
 # Los modelos grandes copian el texto exacto de forma fiable: en vez del archivo (o la clase) entero, escriben
 # qué líneas hay ahora y cómo quedan. Gastan muchos menos tokens y no pueden cambiar lo que no se pidió.
@@ -56,7 +65,7 @@ cómo quedan esas líneas
 >>>>>>> REEMPLAZAR
 
 Varios trozos: un bloque por trozo, en el orden del archivo. Para quitar líneas, deja vacío lo de REEMPLAZAR.
-3. Archivo nuevo: "archivo: ruta" y debajo el archivo entero en un bloque de código.
+3. Archivo nuevo (solo documentos y tests): "archivo: ruta" y debajo el archivo entero en un bloque de código.
 4. Borrar un archivo: una línea "borrar: ruta" y por qué.
 Solo archivos que te han compartido o que aparecen en el mapa, con su ruta exacta.
 """

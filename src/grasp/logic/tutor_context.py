@@ -20,7 +20,8 @@ from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.domain.process import CYCLES, PLAN, STEP, current_part, full_cycle, plain
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
-from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
+from grasp.logic.edit_limits import MAX_LINES
+from grasp.prompts.editing import EDIT_INSTRUCTIONS, EDIT_LIMIT_NOTE, REPLACE_INSTRUCTIONS
 from grasp.domain.debugging import STEPS as DEBUG_STEPS
 from grasp.prompts.tutor import (DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DEBUG_STEP_INSTRUCTIONS, DESIGN_FIRST_NOTE,
                                  REVIEW_INSTRUCTIONS)
@@ -91,7 +92,8 @@ class TutorContext:
 def mode_instructions(s: Situation) -> str | None:
     """El guion del modo. Editar y Revisar tienen el suyo; en Tutor, un error pegado o una pregunta de datos."""
     if s.mode == EDIT:
-        text = (REPLACE_INSTRUCTIONS if s.precise else EDIT_INSTRUCTIONS) + s.profile.layout_rules
+        text = ((REPLACE_INSTRUCTIONS if s.precise else EDIT_INSTRUCTIONS) + s.profile.layout_rules + "\n"
+                + EDIT_LIMIT_NOTE.format(lines=MAX_LINES))
         if not s.has_plan:
             return text + "\n" + edit_note(s.requirements, s.design, s.profile is ANDROID)
         if Design.parse(s.documents).cards:  # hay diseño: el cambio parte de él y lo mantiene al día

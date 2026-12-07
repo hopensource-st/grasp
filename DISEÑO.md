@@ -307,7 +307,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - `domain/decisions.py` (la sección como tipos, de ida y vuelta), pestaña «Decisiones» con su formulario, «Aceptar con un motivo» en cada aviso (se guarda como decisión y el aviso pasa a «Aceptados»), el tutor nombra las decisiones que afectan a un cambio y no las contradice en silencio, y `logic/proposal_checks.py` avisa sin IA de clases sin ficha y de dependencias al revés en las propuestas
 - [x] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
   - Predicción obligatoria con tres atajos y comparación con el resultado; checklist de cierre al pulsar «Paso hecho» (`logic/closing_checklist.py`: tests, test del import, errores tragados y nombres comprobados sin IA; avisa pero deja cerrar); con los tests en rojo, barra de depuración en seis pasos (`domain/debugging.py`) y el tutor ayuda solo en el paso actual
-- [ ] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
+- [x] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
+  - `logic/edit_limits.py` (sin IA): por archivo de código, como mucho 10 líneas cambiadas y ningún archivo nuevo; documentos y tests sin límite. Lo que se pasa se quita de la propuesta con su motivo (el resto se puede aplicar) y se invita a escribirlo y pedir «Revisar mi intento»; el modelo recibe el límite (`EDIT_LIMIT_NOTE`). El encargo llega en el paso siguiente
   - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo
 - [ ] Encargo para tu IA y revisión contra el diseño
 - [ ] Guía de consulta a partir del manual

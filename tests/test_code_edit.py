@@ -196,16 +196,17 @@ def test_aviso_si_un_archivo_nuevo_no_esta_en_la_carpeta_de_su_capa(path, warns)
     assert (MVC.misplaced(path) is not None) == warns
 
 
-def test_la_propuesta_avisa_pero_se_puede_aplicar(ws, tmp_path):
+def test_editar_no_crea_archivos_de_codigo_pero_si_tests(ws, tmp_path):
     (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")
-    reply = "archivo: doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n"
+    reply = ("archivo: controllers/doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n\n"
+             "archivo: tests/test_doc.py\n```python\ndef test_doc():\n    assert True\n```\n")
     controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     controller.project.open_workspace(str(ws.root))
     conv = controller.store.create()
     "".join(controller.chat.send(conv.id, "Crea el controlador", edit=True))
     proposal = controller.proposals.get(conv.id)
-    assert "controllers/" in proposal["warnings"][0] and proposal["errors"] == []
-    assert controller.proposals.apply(conv.id) == ["doc_controlador.py"]
+    assert "archivo de código nuevo" in proposal["errors"][0] and "«Revisar mi intento»" in proposal["errors"][0]
+    assert controller.proposals.apply(conv.id) == ["tests/test_doc.py"]
 
 
 def test_las_reglas_de_carpetas_llegan_al_modelo_en_modo_editar(ws, tmp_path):

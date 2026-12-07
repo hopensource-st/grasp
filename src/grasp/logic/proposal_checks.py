@@ -5,14 +5,11 @@ dependen de él:
 - una clase nueva que no tiene ficha en el diseño (el diseño y el código empiezan a separarse);
 - un import nuevo que va contra las reglas de dependencias del perfil (la regla de las flechas).
 """
-import re
-
 from grasp.domain.file_change import FileChange
 from grasp.domain.process import plain
 from grasp.domain.project_profile import ProjectProfile
 from grasp.logic.code_structure import analyze, find_violations
-
-TEST_FILE = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.py$|[^/]*Test\.java$)")
+from grasp.logic.edit_limits import is_test
 
 
 def _classes(path: str, text: str | None, profile: ProjectProfile) -> set[str]:
@@ -29,7 +26,7 @@ def classes_without_card(changes: list[FileChange], card_names: list[str], profi
     known = {plain(n) for n in card_names}
     out = []
     for c in changes:
-        if not c.new or not c.path.endswith(profile.source_suffixes) or TEST_FILE.search(c.path):
+        if not c.new or not c.path.endswith(profile.source_suffixes) or is_test(c.path):
             continue
         for name in sorted(_classes(c.path, c.new, profile) - _classes(c.path, c.old, profile)):
             if plain(name) not in known:
