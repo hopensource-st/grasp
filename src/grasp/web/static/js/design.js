@@ -1,13 +1,49 @@
-// «Ver diseño»: un panel con una pestaña por vista (fichas, clases, secuencia...), cada una con su «cómo se lee».
-// Lo dibuja el servidor sin IA (logic/diagrams.py); aquí solo se enseña. El editor de diseño crecerá sobre este panel.
-import { $, api } from "./dom.js";
+// «Ver diseño» y el editor de diseño: un panel con una pestaña por vista (fichas, clases, secuencia...), cada una con
+// su «cómo se lee», y formularios para cambiar fichas y relaciones. Mientras se rellena un formulario, el diagrama de
+// clases se redibuja al lado sin guardar nada. El servidor dibuja y comprueba (app/design.py); aquí solo se enseña.
+import { $ } from "./dom.js";
 import { drawDiagrams, render } from "./render.js";
 
-let views = [], current = "fichas";
+const ROLES = {
+  dominio: "Los conceptos del problema y sus reglas. No depende de nada: ni de la pantalla ni del disco.",
+  lógica: "Decide: calcula y elige a partir del dominio, sin tocar el disco ni la red.",
+  coordinación: "Une las piezas para cumplir un caso de uso: pide a la lógica, guarda con los efectos.",
+  frontera: "Habla con la persona o con otros sistemas: pantallas, rutas, mensajes.",
+  efectos: "Toca el mundo de fuera: disco, red, base de datos.",
+};
+const KINDS = {
+  usa: "A necesita a B para hacer su trabajo. Si B cambia, A puede romperse.",
+  tiene: "B forma parte de A, pero puede existir sin A (una agenda tiene etiquetas que otras también usan).",
+  contiene: "B no existe sin A: si se borra A, se borra B (una agenda contiene sus contactos).",
+  "hereda de": "A es un tipo de B: lo que vale para B vale para A.",
+  implementa: "A cumple el contrato (la interfaz) B: se puede usar A donde se espera B.",
+};
+
+let data = null, current = "fichas", editing = false, timer = null;
+
+const plain = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const roleOf = (card) => plain(card?.role).split(/\W+/)[0] || "";
+const findCard = (name) => data.cards.find((c) => plain(c.name) === plain(name));
+
+async function call(method, url, body) {
+  const resp = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json.detail || "No se ha podido hacer.");
+  return json;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c != null));
+  return node;
+}
+
+// --- las vistas ---
 
 function showView(key) {
   current = key;
-  const view = views.find((v) => v.key === key) || views[0];
+  editing = false;
+  const view = data.views.find((v) => v.key === key) || data.views[0];
   for (const tab of $("designTabs").children) {
     const on = tab.dataset.key === view.key;
     tab.setAttribute("aria-selected", on);
@@ -17,36 +53,201 @@ function showView(key) {
   body.innerHTML = render(view.body || "*" + view.empty + "*") + '<hr><div class="how"></div>';
   body.querySelector(".how").innerHTML = render(view.how);
   body.scrollTop = 0;
-  drawDiagrams(body);
+  if (view.key === "fichas") {  // un botón «Editar» en cada ficha (salen en el mismo orden que data.cards)
+    body.querySelectorAll("h3").forEach((h, i) => {
+      const card = data.cards[i];
+      if (card) h.append(el("button", { type: "button", className: "ghost edit", textContent: "Editar", onclick: () => cardForm(card) }));
+    });
+  }
+  drawDiagrams(body).then(() => clickableClasses(body));
+}
+
+// Pulsar una clase del diagrama abre su ficha
+function clickableClasses(container) {
+  for (const node of container.querySelectorAll(".mermaid svg g.node")) {
+    const card = data.cards.find((c) => new RegExp("-" + c.name.replace(/[^\p{L}\p{N}_]+/gu, "_") + "-\\d+$", "u").test(node.id));
+    if (!card) continue;
+    node.style.cursor = "pointer";
+    node.addEventListener("click", () => cardForm(card));
+  }
+}
+
+function showData(result) {
+  data = result;
+  $("designTabs").replaceChildren(...data.views.map((v) => el("button", {
+    type: "button", className: "ghost" + (v.body ? "" : " empty"), textContent: v.title,
+    onclick: () => showView(v.key),
+  }, )));
+  [...$("designTabs").children].forEach((tab, i) => { tab.dataset.key = data.views[i].key; tab.setAttribute("role", "tab"); });
+  $("designProblems").hidden = !data.problems.length;
+  $("designProblems").replaceChildren(...data.problems.map((p) => el("li", { textContent: p })));
+  $("designUndo").disabled = !data.can_undo;
+  $("designNewRelation").disabled = data.cards.length < 2;
 }
 
 export async function openDesign() {
-  let data;
   try {
-    data = await (await api("GET", "/design")).json();
+    showData(await call("GET", "/design"));
   } catch (err) {
     return;  // sin carpeta abierta el botón no se ve; si falla la red, no se abre
   }
-  views = data.views;
-  $("designTabs").replaceChildren(...views.map((v) => {
-    const tab = document.createElement("button");
-    tab.type = "button"; tab.className = "ghost"; tab.textContent = v.title; tab.dataset.key = v.key;
-    tab.setAttribute("role", "tab");
-    if (!v.body) tab.classList.add("empty");  // vacía: se ve, pero más apagada
-    tab.onclick = () => showView(v.key);
-    return tab;
-  }));
-  const problems = $("designProblems");
-  problems.hidden = !data.problems.length;
-  problems.replaceChildren(...data.problems.map((p) => { const li = document.createElement("li"); li.textContent = p; return li; }));
   $("designPanel").hidden = false;
   showView(current);
   document.body.classList.remove("menu");
 }
 
-function closeDesign() { $("designPanel").hidden = true; }
+function closeDesign() { $("designPanel").hidden = true; editing = false; }
+
+// --- el editor: un formulario a la izquierda y el diagrama de clases, en directo, a la derecha ---
+
+function editor(title, form, explain) {
+  editing = true;
+  const preview = el("div", { className: "design-preview" });
+  $("designBody").replaceChildren(el("div", { className: "design-edit" },
+    el("div", {}, el("h3", { textContent: title }), form), el("div", {}, el("h3", { textContent: "Así quedaría" }), preview)));
+  $("designBody").scrollTop = 0;
+  const update = () => {
+    explain();
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const op = form.collect();
+      const result = await call("POST", "/design/preview", op).catch(() => null);
+      if (!result || !editing) return;
+      form.querySelector(".form-error").textContent = result.error ? "Aún no se puede guardar: " + result.error : "";
+      preview.innerHTML = render(result.views.find((v) => v.key === "clases").body || "*Aún no hay fichas.*");
+      drawDiagrams(preview);
+    }, 300);
+  };
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  form.addEventListener("submit", (e) => { e.preventDefault(); save(form, form.collect()); });
+  update();
+  form.querySelector("input, select")?.focus();
+}
+
+async function save(form, op) {
+  try {
+    showData(await call("POST", "/design/elements", op));
+    showView(op.type === "relacion" ? "clases" : current === "clases" ? "clases" : "fichas");
+  } catch (err) {
+    form.querySelector(".form-error").textContent = err.message;
+  }
+}
+
+function field(label, input, help) {
+  return el("label", { className: "field" }, el("span", { textContent: label }), input,
+    help ? el("small", { textContent: help }) : null);
+}
+
+const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
+function buttons(form, removeOp) {
+  return el("div", { className: "form-buttons" },
+    el("button", { type: "submit", textContent: "Guardar" }),
+    el("button", { type: "button", className: "ghost", textContent: "Cancelar", onclick: () => showView(current) }),
+    removeOp ? el("button", { type: "button", className: "ghost danger", textContent: "Quitar", onclick: () => save(form, removeOp()) }) : null);
+}
+
+function cardForm(card) {
+  const form = el("form", { className: "design-form" });
+  const name = el("input", { value: card?.name || "", required: true, placeholder: "Contacto" });
+  const role = el("select", {}, el("option", { value: "", textContent: "sin rol" }),
+    ...Object.keys(ROLES).map((r) => el("option", { value: r, textContent: r })));
+  if (card?.role && ![...role.options].some((o) => plain(o.value) === roleOf(card))) role.append(el("option", { value: card.role, textContent: card.role }));
+  role.value = [...role.options].find((o) => plain(o.value) === roleOf(card))?.value || card?.role || "";
+  const roleHelp = el("small");
+  const responsibility = el("input", { value: card?.responsibility || "", required: true, placeholder: "guarda los datos de una persona y comprueba que son válidos." });
+  const attributes = el("textarea", { value: (card?.attributes || []).join("\n"), rows: 3, placeholder: "nombre (texto)\nteléfono (texto)" });
+  const methods = el("textarea", { value: (card?.methods || []).join("\n"), rows: 3, placeholder: "validar(): falla si el teléfono no tiene 9 cifras" });
+  const others = data.cards.filter((c) => c !== card);
+  const extra = (card?.collaborators || []).filter((n) => !others.some((c) => plain(c.name) === plain(n)));
+  const collaborators = el("div", { className: "checks" }, ...[...others.map((c) => c.name), ...extra].map((n) =>
+    el("label", {}, el("input", { type: "checkbox", value: n, checked: (card?.collaborators || []).some((x) => plain(x) === plain(n)) }), " " + n)));
+  if (!others.length && !extra.length) collaborators.append(el("small", { textContent: "Aún no hay otras fichas." }));
+  const invariants = el("textarea", { value: card?.invariants || "", rows: 2, placeholder: "el nombre nunca está vacío." });
+  const notes = el("textarea", { value: card?.notes || "", rows: 2 });
+  const hints = el("ul", { className: "hints" });
+
+  form.append(
+    field("Nombre", name, "En singular y con mayúscula: Contacto, VistaAgenda."),
+    el("label", { className: "field" }, el("span", { textContent: "Rol" }), role, roleHelp),
+    field("Responsabilidad", responsibility, "Su único trabajo, en una frase."),
+    field("Atributos", attributes, "Lo que sabe. Uno por línea."),
+    field("Métodos", methods, "Lo que sabe hacer. Uno por línea, con paréntesis y, si quieres, qué devuelve o cuándo falla."),
+    el("div", { className: "field" }, el("span", { textContent: "Colabora con" }), collaborators, el("small", { textContent: "A quién necesita para hacer su trabajo." })),
+    field("Invariantes", invariants, "Lo que siempre tiene que ser verdad. La clase se encarga de que no se rompa."),
+    field("Notas", notes),
+    hints, el("p", { className: "form-error" }), buttons(form, card && (() => ({ type: "ficha", name: card.name, remove: true }))));
+
+  form.collect = () => ({
+    type: "ficha", name: name.value, old_name: card?.name || "", role: role.value, responsibility: responsibility.value,
+    attributes: lines(attributes.value), methods: lines(methods.value), invariants: invariants.value, notes: notes.value,
+    collaborators: [...collaborators.querySelectorAll("input:checked")].map((c) => c.value),
+  });
+
+  // pistas sin IA, mientras se escribe
+  const explain = () => {
+    roleHelp.textContent = ROLES[role.value] || "Dónde vive la clase. Las flechas entre roles van hacia el dominio.";
+    const op = form.collect(), out = [];
+    if (/\s/.test(op.name.trim())) out.push("Un nombre de clase va junto: «VistaAgenda», no «Vista agenda».");
+    else if (op.name && op.name[0] !== op.name[0].toUpperCase()) out.push("Los nombres de clase empiezan por mayúscula.");
+    if (/\by\b/i.test(op.responsibility)) out.push("Si para contar su trabajo hace falta una «y», quizá sean dos clases.");
+    for (const m of op.methods) if (!m.includes("(")) out.push(`«${m}» no parece un método: los métodos llevan paréntesis, como validar().`);
+    if (op.collaborators.length >= 5) out.push("Necesita a muchas clases: puede que tenga demasiado trabajo.");
+    if (plain(op.role) === "dominio") {
+      for (const n of op.collaborators) {
+        const other = findCard(n);
+        if (other && ["efectos", "frontera", "coordinacion", "logica"].includes(roleOf(other)))
+          out.push(`El dominio no debería necesitar a «${other.name}» (${other.role}): las flechas van hacia el dominio, no al revés.`);
+      }
+    }
+    hints.replaceChildren(...out.map((h) => el("li", { textContent: h })));
+  };
+  editor(card ? "Ficha " + card.name : "Nueva ficha", form, explain);
+}
+
+function relationForm() {
+  const form = el("form", { className: "design-form" });
+  const names = data.cards.map((c) => c.name);
+  const select = (value) => { const s = el("select", {}, ...names.map((n) => el("option", { value: n, textContent: n }))); s.value = value; return s; };
+  const origin = select(names[0]), target = select(names[1]);
+  const kind = el("select", {}, ...Object.keys(KINDS).map((k) => el("option", { value: k, textContent: k })));
+  const kindHelp = el("small");
+  const multiplicity = el("input", { placeholder: "1 a *" });
+  const existing = el("ul", { className: "relations" }, ...data.relations.map((r) => el("li", {},
+    `${r.origin} ${r.kind} ${r.target}${r.multiplicity ? " (" + r.multiplicity + ")" : ""} `,
+    el("button", { type: "button", className: "ghost danger", textContent: "Quitar", onclick: () => save(form, { type: "relacion", ...r, remove: true }) }))));
+
+  form.append(
+    field("Desde", origin),
+    el("label", { className: "field" }, el("span", { textContent: "Relación" }), kind, kindHelp),
+    field("Hacia", target),
+    field("Multiplicidad", multiplicity, "Opcional. Cuántos hay en cada extremo: «1 a *» es uno a muchos; «0..1 a 1» es ninguno o uno a uno."),
+    el("p", { className: "form-error" }), buttons(form, null),
+    data.relations.length ? el("div", { className: "field" }, el("span", { textContent: "Relaciones que ya hay" }), existing) : null);
+
+  form.collect = () => ({ type: "relacion", origin: origin.value, kind: kind.value, target: target.value, multiplicity: multiplicity.value });
+  const explain = () => { kindHelp.textContent = KINDS[kind.value].replace(/\b[AB]\b/g, (x) => (x === "A" ? origin.value : target.value)); };
+  editor("Nueva relación", form, explain);
+}
+
+async function undo() {
+  try {
+    showData(await call("POST", "/design/undo"));
+    showView(current);
+  } catch (err) {
+    $("designProblems").hidden = false;
+    $("designProblems").replaceChildren(el("li", { textContent: err.message }));
+  }
+}
 
 $("viewDesign").onclick = openDesign;
 $("designClose").onclick = closeDesign;
+$("designNewCard").onclick = () => cardForm(null);
+$("designNewRelation").onclick = relationForm;
+$("designUndo").onclick = undo;
 $("designPanel").addEventListener("click", (e) => { if (e.target === $("designPanel")) closeDesign(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("designPanel").hidden) closeDesign(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("designPanel").hidden) return;
+  if (editing) showView(current); else closeDesign();  // Escape cierra primero el formulario, después el panel
+});

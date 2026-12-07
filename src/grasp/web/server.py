@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from grasp.app.ai_model import AIModelController
 from grasp.app.services import Services
+from grasp.domain.design import DesignError
 from grasp.effects.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
@@ -45,6 +46,25 @@ class Question(BaseModel):
     mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
     cycle: Literal["paso", "funcionalidad", "cambio"] = "paso"  # con plan: el paso, algo nuevo o un cambio pequeño
+
+
+class Element(BaseModel):
+    """Una operación del editor de diseño: una ficha o una relación (app/design.py)."""
+    type: Literal["ficha", "relacion"]
+    name: str = ""
+    old_name: str = ""  # si se renombra la ficha
+    role: str = ""
+    responsibility: str = ""
+    attributes: list[str] = []
+    methods: list[str] = []
+    collaborators: list[str] = []
+    invariants: str = ""
+    notes: str = ""
+    origin: str = ""
+    kind: str = ""
+    target: str = ""
+    multiplicity: str = ""
+    remove: bool = False  # quitarla en vez de añadirla o cambiarla
 
 
 class Folder(BaseModel):
@@ -159,12 +179,27 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     def generate_map():
         return StreamingResponse(services.project.generate_map(), media_type="text/plain; charset=utf-8")
 
+    def design_call(action):
+        try:
+            return action()
+        except (WorkspaceError, DesignError) as e:
+            raise HTTPException(400, str(e))
+
     @app.get("/design")
     def get_design():
-        try:
-            return services.design.view()
-        except WorkspaceError as e:
-            raise HTTPException(400, str(e))
+        return design_call(services.design.view)
+
+    @app.post("/design/preview")
+    def preview_design(e: Element):
+        return design_call(lambda: services.design.preview(e.model_dump(), e.remove))
+
+    @app.post("/design/elements")
+    def save_design(e: Element):
+        return design_call(lambda: services.design.save(e.model_dump(), e.remove))
+
+    @app.post("/design/undo")
+    def undo_design():
+        return design_call(services.design.undo)
 
     @app.post("/conversations/{conversation_id}/chat")
     def chat(conversation_id: int, q: Question):

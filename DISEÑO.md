@@ -16,7 +16,7 @@ Lo que entra y sale de Grasp, antes de decidir cómo se hace por dentro.
 | Proyecto | `GET/POST/DELETE /workspace`, `GET/POST /workspace/map`, `POST /workspace/check`, `POST /workspace/plan/step-done` | Carpeta abierta, perfil y archivos; el mapa; resultado de los tests; avanzar de paso |
 | Propuestas | `GET/DELETE /conversations/{id}/proposal`, `POST .../proposal/quiz`, `POST .../proposal/apply`, `POST /changes/undo` | Cambios propuestos con su diff; pregunta de comprensión; aplicar y deshacer |
 | **Diseño (nuevo)** | `GET /design` | Diseño leído de `DISEÑO.md`: elementos, diagramas en Mermaid con su «cómo se lee» y avisos |
-| | `POST /design/elements`, `DELETE /design/elements/{tipo}/{nombre}` | Una operación del editor (añadir o cambiar una ficha, relación, tabla, paso…) → diseño actualizado o error con el motivo |
+| | `POST /design/elements` (con `remove` para quitar), `POST /design/preview`, `POST /design/undo` | Una operación del editor (añadir, cambiar o quitar una ficha o una relación) → diseño actualizado o error con el motivo; la vista previa no guarda; deshacer, el último cambio. Quitar va por `POST` y no por `DELETE` porque una relación no tiene nombre: se identifica por sus cuatro campos |
 | | `POST /design/scale` | Usuarios y acciones al día → peticiones por segundo (media y pico) y datos al año |
 | | `POST /design/brief/{funcionalidad}` | El encargo para la IA de la persona, en texto |
 | | `POST /design/review` | Avisos de código que no respeta el diseño |
@@ -114,7 +114,10 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 ### DesignService
 - Rol: coordinación
 - Responsabilidad: aplica una operación del editor al diseño, lo guarda y devuelve diagramas y avisos.
+- Métodos: view(): vistas, preview(operación): vistas sin guardar, save(operación): vistas, undo(): vistas
 - Colabora con: Design, DesignChecks, Diagrams, DocsStore
+- Invariantes: si una operación no vale, no se escribe nada; cada operación se aplica sobre el documento recién leído; solo se deshace si nadie ha tocado el documento después.
+- Notas: en un proyecto del proceso antiguo, el primer cambio pasa las fichas y relaciones de REQUISITOS.md a DISEÑO.md con su texto tal cual, y deja una línea que dice adónde han ido.
 
 ### Design
 - Rol: dominio
@@ -280,7 +283,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dado un `DISEÑO.md` de 30 fichas, cuando se pregunta por una, entonces va su ficha entera y del resto solo el índice
 - [x] «Ver diseño»: fichas, clases, secuencia, estados, entidad-relación, sistema y API, cada uno con su «cómo se lee»
   - `logic/diagrams.py` (sustituye a `design_view.py`, que no tenía botón), `app/design.py` con `GET /design`, y un panel con pestañas en la página, base del editor
-- [ ] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento
+- [x] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento
+  - Fase A: fichas y relaciones. Las tablas de datos y las secuencias, en una fase posterior (hay que leer y escribir Mermaid)
   - Comprueba: dada una ficha nueva en el formulario, cuando se guarda, entonces aparece en el diagrama y en `DISEÑO.md`
 - [ ] Calculadora de escala
   - Comprueba: dados 1000 usuarios con 20 acciones al día, cuando se calcula, entonces salen unas 0,23 peticiones por segundo de media

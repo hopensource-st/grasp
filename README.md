@@ -181,7 +181,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── chat.py                 atender una pregunta
 │   ├── proposals.py            cambios del modo Editar: proponer, aplicar y deshacer
 │   ├── project.py              mapa, plan, «Comprobar» y «Paso hecho»
-│   ├── design.py               «Ver diseño» (y, con el editor, cambiarlo)
+│   ├── design.py               «Ver diseño» y el editor: guardar, vista previa y deshacer
 │   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat

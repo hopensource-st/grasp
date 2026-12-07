@@ -968,3 +968,34 @@ El mapa sigue la misma escalera: entero, después la lista de archivos sin el di
 - Las fichas de Grasp con rol «coordinación» salían sueltas, fuera de los grupos. Ahora cualquier rol escrito tiene su grupo.
 
 **Comprobado:** tests de cada flecha, de los símbolos que Mermaid no admite, de las vistas vacías, de un proyecto del proceso antiguo (su pseudocódigo sale en «Secuencia») y del servicio con sus avisos. En Chrome, con una copia de los documentos de Grasp, se dibujan las siete pestañas, incluido el diagrama de clases con sus cuatro grupos.
+
+## El editor de diseño (fase A: fichas y relaciones)
+
+**Qué hace:** en el panel «Ver diseño» hay tres botones: «Nueva ficha», «Nueva relación» y «Deshacer». Cada ficha tiene además su «Editar», y pulsar una clase del diagrama también abre su ficha. El formulario va a la izquierda y el diagrama de clases, **en directo**, a la derecha: mientras escribes, Grasp calcula cómo quedaría sin guardar nada (`POST /design/preview`). Solo «Guardar» escribe `DISEÑO.md`.
+
+**Las decisiones, y por qué:**
+- **Solo fichas y relaciones.** Son lo que el dominio (`Design`) ya sabe leer y escribir sin perder nada. Las tablas de datos y las secuencias viven en bloques Mermaid; editarlas exige enseñar al dominio a leer ese lenguaje, y eso es un paso aparte.
+- **Releer antes de aplicar.** Cada operación va por nombre («cambia la ficha Agenda») y se aplica sobre el documento recién leído del disco. Así, si la persona escribe a mano en `DISEÑO.md` con el panel abierto, no se pierde. Además, `apply_changes` comprueba que el archivo no ha cambiado entre la lectura y la escritura: o se escribe todo, o nada.
+- **Las fichas de los proyectos antiguos pasan a `DISEÑO.md`.** En el proceso antiguo estaban en `REQUISITOS.md`. La primera vez que se edita algo, se mueven todas **con su texto tal cual** (`Design.taking_cards` y `with_moved`), y en su sitio queda una línea que dice adónde han ido. Así hay un único sitio donde viven las fichas.
+- **«Deshacer» el último cambio.** Se guardan los textos de antes y de después (los mismos `FileChange` que usa el modo Editar). Si el documento se ha tocado a mano después, no deshace nada, porque se perdería ese trabajo. Tampoco deshace si se ha cambiado de carpeta.
+- **Un error no escribe nada.** Las reglas están en el dominio («una relación une dos fichas que existen», «no se puede borrar una ficha que está en una relación») y el motivo llega a la persona tal cual, escrito para ella.
+
+**Pistas sin IA mientras se escribe**, porque enseñar es el objetivo:
+- una «y» en la responsabilidad: «quizá sean dos clases»;
+- un método sin paréntesis;
+- más de cuatro colaboradores: «puede que tenga demasiado trabajo»;
+- una clase de dominio que necesita a una de efectos o de frontera: «las flechas van hacia el dominio, no al revés»;
+- debajo del rol, qué significa ese rol; debajo del tipo de relación, su significado con los nombres de las dos fichas, por ejemplo «Contacto no existe sin Agenda: si se borra Agenda, se borra Contacto».
+
+**Un detalle de rutas:** el contrato decía `DELETE /design/elements/{tipo}/{nombre}`, pero una relación no tiene nombre (se identifica por sus cuatro campos). Quitar va por el mismo `POST /design/elements` con `remove: true`. El contrato de DISEÑO.md ya lo cuenta así.
+
+**Comprobado:** 9 tests del servicio:
+- crea el documento y respeta lo escrito a mano;
+- conserva los saltos de línea de Windows;
+- un error no escribe nada;
+- la vista previa no guarda;
+- relaciones y quitar;
+- deshacer, incluido el caso en que se negaría;
+- el traslado desde un proyecto antiguo, y que no repite relaciones.
+
+En Chrome, con un proyecto de prueba del proceso antiguo: crear una ficha (con sus pistas y la vista en directo), crear una relación, pulsar una clase del diagrama, Escape y «Deshacer».

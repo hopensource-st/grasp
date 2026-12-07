@@ -308,18 +308,14 @@ class Design:
         if old_name and _plain(old_name) != _plain(name) and self.card(name):
             raise DesignError(f"Ya hay una ficha «{name}»: cada ficha tiene un nombre único.")
         new = replace(card, name=name, source=None)
-        if existing:
-            design = replace(self, blocks=tuple(new if b is existing else b for b in self.blocks))
-            if existing.name != name:  # renombrar: las relaciones siguen apuntando a la ficha
-                rename = lambda n: name if _plain(n) == _plain(existing.name) else n  # noqa: E731
-                design = design._with_relations(tuple(replace(r, origin=rename(r.origin), target=rename(r.target))
-                                                      for r in design.relations))
-            return design
-        cards = [i for i, b in enumerate(self.blocks) if isinstance(b, Card)]
-        if cards:
-            at = cards[-1] + 1
-            return replace(self, blocks=self.blocks[:at] + (self._raw("\n"), new) + self.blocks[at:])
-        return replace(self, blocks=self.blocks + (self._raw(self._gap() + CARDS_SECTION), new))
+        if not existing:
+            return self._add_card(new)
+        design = replace(self, blocks=tuple(new if b is existing else b for b in self.blocks))
+        if existing.name != name:  # renombrar: las relaciones siguen apuntando a la ficha
+            rename = lambda n: name if _plain(n) == _plain(existing.name) else n  # noqa: E731
+            design = design._with_relations(tuple(replace(r, origin=rename(r.origin), target=rename(r.target))
+                                                  for r in design.relations))
+        return design
 
     def without_card(self, name: str) -> "Design":
         card = self.card(name)
@@ -342,7 +338,35 @@ class Design:
             raise DesignError("Esa relación no está en el diseño.")
         return self._with_relations(tuple(r for r in self.relations if r != relation))
 
+    def taking_cards(self, note: str) -> tuple["Design", tuple[Card, ...], tuple[Relation, ...]]:
+        """Saca las fichas y las relaciones (para llevarlas a otro documento): (lo que queda, fichas, relaciones).
+        Donde estaba la primera ficha queda `note`, para que quien lea el documento sepa adónde han ido."""
+        moving = {id(b) for b in self.blocks if isinstance(b, (Card, RelationTable))}
+        if not moving:
+            return self, (), ()
+        first = next(i for i, b in enumerate(self.blocks) if id(b) in moving)
+        kept = tuple(self._raw(note + "\n") if i == first else b for i, b in enumerate(self.blocks)
+                     if i == first or id(b) not in moving)
+        return replace(self, blocks=kept), self.cards, self.relations
+
+    def with_moved(self, cards: tuple[Card, ...], relations: tuple[Relation, ...]) -> "Design":
+        """Añade fichas y relaciones que vienen de otro documento. Las fichas conservan su texto tal cual; una
+        relación que ya estaba no se repite. No comprueba nada: lo escrito a mano que no cumpla sale en problems()."""
+        design = self
+        for card in cards:
+            text = card.source.replace("\r\n", "\n").replace("\n", self.newline) if card.source is not None else None
+            design = design._add_card(replace(card, source=text))
+        return design._with_relations(design.relations + tuple(r for r in relations if r not in design.relations))
+
     # --- piezas internas ---
+
+    def _add_card(self, card: Card) -> "Design":
+        """La ficha, detrás de la última que haya, o en una sección «## Fichas de clase» nueva al final."""
+        cards = [i for i, b in enumerate(self.blocks) if isinstance(b, Card)]
+        if cards:
+            at = cards[-1] + 1
+            return replace(self, blocks=self.blocks[:at] + (self._raw("\n"), card) + self.blocks[at:])
+        return replace(self, blocks=self.blocks + (self._raw(self._gap() + CARDS_SECTION), card))
 
     def _check_relation(self, r: Relation) -> None:
         for name in (r.origin, r.target):
