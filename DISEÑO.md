@@ -245,7 +245,7 @@ Qué se rompe primero si algo crece 10 veces:
 
 ## Decisiones del proyecto
 
-Las convenciones que mantienen Grasp coherente (integridad conceptual). Cualquier cambio se comprueba contra ellas.
+Las convenciones que mantienen Grasp coherente (integridad conceptual). Cualquier cambio se comprueba contra ellas. Cada una puede llevar su motivo y lo que cuesta («Motivo: … Cuesta: …»); un aviso que se acepta a sabiendas se escribe aquí como «Aviso aceptado», con su motivo.
 
 - **Lo calculable, sin IA:** diagramas, avisos, cuentas de escala, rutas, fases. La IA explica y pregunta; no decide lo que se puede calcular.
 - **Los documentos del proyecto son la fuente de verdad:** `REQUISITOS.md` (qué), `DISEÑO.md` (cómo y plan), `ARQUITECTURA.md` (lo que hay). Grasp no guarda el diseño en otro sitio.
@@ -303,7 +303,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dada una tabla sin clave primaria, cuando se evalúa, entonces sale el aviso con su porqué
 - [x] Perfil por roles y test del import en los proyectos de la persona; avisos del manual en el código
   - `domain/roles.py` (una sola regla de las flechas para fichas, carpetas y test), perfil `ROLES` (se detecta con carpetas de tres roles o más), botón «Crear test de las flechas» que propone `tests/test_flechas.py` como cambio que se aprueba, y en `code_checks.py` los avisos del manual en Python y Java: dominio que toca el mundo, errores escondidos, textos mágicos repetidos y nombres que no dicen nada. Kotlin, más adelante
-- [ ] Decisiones del proyecto y «leer el diseño antes de proponer»
+- [x] Decisiones del proyecto y «leer el diseño antes de proponer»
+  - `domain/decisions.py` (la sección como tipos, de ida y vuelta), pestaña «Decisiones» con su formulario, «Aceptar con un motivo» en cada aviso (se guarda como decisión y el aviso pasa a «Aceptados»), el tutor nombra las decisiones que afectan a un cambio y no las contradice en silencio, y `logic/proposal_checks.py` avisa sin IA de clases sin ficha y de dependencias al revés en las propuestas
 - [ ] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
 - [ ] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
   - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo

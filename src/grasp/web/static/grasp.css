@@ -218,3 +218,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .checks-list li .fix { display: block; }
 @media (prefers-color-scheme: dark) { .checks-list summary { color: #e0b44c; } }
 #arrowTest { padding: 6px 8px; font-size: 13px; }
+/* Aceptar avisos y decisiones del proyecto */
+.checks-list .accept { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.checks-list .accept input { flex: 1; min-width: 200px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px system-ui; background: var(--bg); color: var(--fg); }
+.checks-list .accept button { padding: 2px 8px; font-size: 12px; }
+.checks-list .accept .form-error { color: #b3261e; }
+.checks-list.accepted { border-left-color: var(--line); }
+.checks-list.accepted summary { color: var(--muted); }
+.decisions { padding-left: 18px; display: grid; gap: 10px; font-size: 14px; }
+.decisions .edit { margin-left: 8px; padding: 1px 8px; font-size: 12px; }
+#designBody .muted { color: var(--muted); font-size: 13px; }

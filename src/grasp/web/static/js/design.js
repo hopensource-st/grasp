@@ -52,6 +52,7 @@ function showView(key) {
   const body = $("designBody");
   body.innerHTML = render(view.body || "*" + view.empty + "*") + '<hr><div class="how"></div>';
   body.querySelector(".how").innerHTML = render(view.how);
+  if (view.accepted.length) body.prepend(acceptedList(view.accepted));
   if (view.checks.length) body.prepend(checksList(view.checks));
   body.scrollTop = 0;
   if (view.key === "fichas") {  // un botón «Editar» en cada ficha (salen en el mismo orden que data.cards)
@@ -61,6 +62,7 @@ function showView(key) {
     });
   }
   if (view.key === "escala") scaleCalculator(body, view);
+  if (view.key === "decisiones") decisionsView(body, view);
   drawDiagrams(body).then(() => clickableClasses(body));
 }
 
@@ -131,7 +133,89 @@ function checksList(checks, title = "Para revisar") {
     el("summary", { textContent: `${title} (${checks.length})` }),
     el("ul", {}, ...checks.map((c) => el("li", {}, el("strong", { innerHTML: inlineCode(c.what) }),
       el("span", { innerHTML: " Por qué importa: " + inlineCode(c.why) }),
-      el("span", { className: "fix", innerHTML: " Cómo se suele arreglar: " + inlineCode(c.fix) })))));
+      el("span", { className: "fix", innerHTML: " Cómo se suele arreglar: " + inlineCode(c.fix) }),
+      acceptControl(c)))));
+}
+
+// Aceptar un aviso: se escribe como decisión («Aviso aceptado») con su motivo, y deja de salir
+function acceptControl(check) {
+  const box = el("div", { className: "accept" });
+  const open = el("button", { type: "button", className: "ghost", textContent: "Aceptar con un motivo",
+    title: "Si en este caso la regla no aplica, di por qué: se guarda en las decisiones y el aviso deja de salir" });
+  open.onclick = () => {
+    const reason = el("input", { placeholder: "Por qué aquí no aplica (p. ej.: leer y escribir son el mismo trabajo)" });
+    const error = el("small", { className: "form-error" });
+    const save = el("button", { type: "button", textContent: "Guardar", onclick: async () => {
+      if (!reason.value.trim()) { error.textContent = "Escribe el motivo: es lo que convierte la excepción en una decisión."; return; }
+      try {
+        showData(await call("POST", "/design/elements", { type: "decision", title: "Aviso aceptado", text: check.what, reason: reason.value }));
+        showView(current);
+      } catch (err) { error.textContent = err.message; }
+    } });
+    box.replaceChildren(reason, save, error);
+    reason.focus();
+  };
+  box.append(open);
+  return box;
+}
+
+// Los avisos aceptados: plegados, con su motivo y la opción de volver a avisar
+function acceptedList(checks) {
+  const reasons = Object.fromEntries(data.decisions.filter((d) => d.accepted).map((d) => [plain(d.text), d.reason]));
+  return el("details", { className: "checks-list accepted" },
+    el("summary", { textContent: `Aceptados con un motivo (${checks.length})` }),
+    el("ul", {}, ...checks.map((c) => el("li", {}, el("strong", { innerHTML: inlineCode(c.what) }),
+      el("span", { textContent: " Motivo: " + (reasons[plain(c.what)] || "") }),
+      el("div", { className: "accept" }, el("button", { type: "button", className: "ghost", textContent: "Volver a avisar",
+        onclick: async () => {
+          showData(await call("POST", "/design/elements", { type: "decision", title: "Aviso aceptado", text: c.what, remove: true }));
+          showView(current);
+        } }))))));
+}
+
+// --- las decisiones del proyecto ---
+
+function decisionsView(body, view) {
+  const list = el("ul", { className: "decisions" }, ...data.decisions.filter((d) => !d.accepted).map((d) => el("li", {},
+    // el título ya puede acabar en «;» o «:» (escrito a mano): entonces no se añaden los dos puntos
+    el("strong", { innerHTML: d.title ? inlineCode(d.title) + (/[;:.]$/.test(d.title) ? " " : ": ") : "" }),
+    el("span", { innerHTML: inlineCode(d.text) }),
+    d.reason ? el("div", { className: "muted", innerHTML: "Motivo: " + inlineCode(d.reason) }) : null,
+    d.cost ? el("div", { className: "muted", innerHTML: "Cuesta: " + inlineCode(d.cost) }) : null,
+    el("button", { type: "button", className: "ghost edit", textContent: "Editar", onclick: () => decisionForm(d) }))));
+  const accepted = data.decisions.filter((d) => d.accepted);
+  const how = el("div", { className: "how" });
+  how.innerHTML = render(view.how);
+  body.replaceChildren(
+    el("div", { className: "form-buttons" }, el("button", { type: "button", textContent: "Nueva decisión", onclick: () => decisionForm(null) })),
+    list.children.length ? list : el("p", { innerHTML: render("*" + view.empty + "*") }),
+    accepted.length ? el("p", { className: "muted", textContent: `Además, ${accepted.length} aviso(s) aceptado(s) con su motivo: salen plegados en su vista.` }) : null,
+    el("hr"), how);
+}
+
+function decisionForm(decision) {
+  const form = el("form", { className: "design-form" });
+  const title = el("input", { value: decision?.title || "", required: true, placeholder: "SQLite y no un servidor" });
+  const text = el("textarea", { value: decision?.text || "", rows: 2, required: true, placeholder: "una sola persona en su ordenador." });
+  const reason = el("textarea", { value: decision?.reason || "", rows: 2, placeholder: "no hay que instalar nada." });
+  const cost = el("textarea", { value: decision?.cost || "", rows: 2, placeholder: "si un día la usan varias personas a la vez, habrá que cambiar de base de datos." });
+  form.append(
+    field("Título", title, "De qué trata, en pocas palabras."),
+    field("Qué se decide", text),
+    field("Motivo", reason, "Por qué así y no de otra forma."),
+    field("Lo que cuesta", cost, "Qué se paga a cambio. Toda decisión tiene un precio: si no se ve ninguno, piénsalo otra vez."),
+    el("p", { className: "form-error" }),
+    buttons(form, decision && (() => ({ type: "decision", title: decision.title, text: decision.text, remove: true }))));
+  form.collect = () => ({ type: "decision", title: title.value, text: text.value, reason: reason.value, cost: cost.value,
+    old_title: decision?.title || "", old_text: decision?.text || "" });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { showData(await call("POST", "/design/elements", form.collect())); showView("decisiones"); }
+    catch (err) { form.querySelector(".form-error").textContent = err.message; }
+  });
+  editing = true;
+  $("designBody").replaceChildren(el("h3", { textContent: decision ? "Decisión" : "Nueva decisión" }), form);
+  title.focus();
 }
 
 // Texto plano con `código` entre comillas graves: se escapa todo y solo se convierte eso en <code>

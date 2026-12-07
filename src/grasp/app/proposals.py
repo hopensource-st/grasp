@@ -1,13 +1,16 @@
 """Cambios propuestos en el modo Editar: nada se escribe hasta que la persona aprueba, y todo se puede deshacer."""
 from grasp.app.session import Session
 from grasp.domain.conversation import Message
+from grasp.domain.design import Design
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.domain.file_change import FileChange, FileEdit, Replacement
 from grasp.effects.code_edit import apply_changes, current_texts, undo_changes
+from grasp.effects.project_files import read_sources
 from grasp.effects.workspace import Workspace, WorkspaceError
 from grasp.logic import change_plan
 from grasp.logic.code_checks import check_change
 from grasp.logic.naming import naming_problem
+from grasp.logic.proposal_checks import classes_without_card, new_violations
 from grasp.logic.python_merge import change_summary
 from grasp.logic.reply_parser import parse_edits, requirements_in_text, split_replacements
 from grasp.prompts.tutor import QUIZ_INSTRUCTIONS
@@ -80,6 +83,11 @@ class ProposalService:
         warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]
         warnings += [f"Se borra `{c.path}`: comprueba que nada lo usa." for c in changes if c.new is None]
         warnings += [f.text() for c in changes if c.new for f in check_change(c.path, c.old, c.new)]
+        # leer el diseño antes de proponer, comprobado sin IA: clases sin ficha y dependencias al revés
+        cards = [card.name for card in Design.parse((requirements or "") + "\n" + (design or "")).cards]
+        warnings += classes_without_card(changes, cards, profile)
+        if any(c.path.endswith(profile.source_suffixes) for c in changes):
+            warnings += new_violations(read_sources(workspace, profile), changes, profile)
         warnings += [f"El modelo escribió solo una parte de `{c.path}`; Grasp la ha encajado en el archivo. Revisa el resultado."
                      for c in changes if c.merged]
         warnings += [f"Se elimina código entero en `{c.path}` ({s.removeprefix('Eliminado: ')}): comprueba que no se pierde nada necesario."

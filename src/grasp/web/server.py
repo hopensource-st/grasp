@@ -67,7 +67,7 @@ class FreshStatic(StaticFiles):
 
 class Element(BaseModel):
     """Una operación del editor de diseño: una ficha o una relación (app/design.py)."""
-    type: Literal["ficha", "relacion"]
+    type: Literal["ficha", "relacion", "decision"]
     name: str = ""
     old_name: str = ""  # si se renombra la ficha
     role: str = ""
@@ -81,6 +81,12 @@ class Element(BaseModel):
     kind: str = ""
     target: str = ""
     multiplicity: str = ""
+    title: str = ""  # decisión: título, texto, motivo y lo que cuesta (old_*: cómo era, si se cambia)
+    text: str = ""
+    reason: str = ""
+    cost: str = ""
+    old_title: str = ""
+    old_text: str = ""
     remove: bool = False  # quitarla en vez de añadirla o cambiarla
 
 

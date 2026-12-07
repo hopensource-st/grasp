@@ -148,6 +148,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── file_change.py          un cambio de archivo propuesto (FileEdit, FileChange, Replacement)
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android, por roles): capas, reglas y archivos
 │   ├── roles.py                los roles del manual y la regla de las flechas (de quién puede depender cada uno)
+│   ├── decisions.py            las decisiones del proyecto (con motivo y lo que cuesta) y los avisos aceptados
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
 │   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
@@ -166,8 +167,9 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── code_checks.py          avisos automáticos (seguridad, limpieza y los del manual) sobre el código nuevo
 │   ├── arrow_test.py           el test de las flechas que Grasp ofrece crear en los proyectos por roles
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
-│   ├── diagrams.py             «Ver diseño»: ocho vistas del diseño, cada una con su «cómo se lee»
+│   ├── diagrams.py             «Ver diseño»: nueve vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo
+│   ├── proposal_checks.py      avisos de las propuestas: clases sin ficha y dependencias al revés
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
 ├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio

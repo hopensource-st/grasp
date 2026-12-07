@@ -1,4 +1,4 @@
-"""«Ver diseño»: el diseño dibujado y explicado, SIN IA. Ocho vistas, cada una con su «cómo se lee».
+"""«Ver diseño»: el diseño dibujado y explicado, SIN IA. Nueve vistas, cada una con su «cómo se lee».
 
 - Fichas y clases salen de las fichas y de la tabla de relaciones (domain/design.py): al ser cálculo, el dibujo
   siempre coincide con lo escrito.
@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 
 from grasp.domain.data_model import parse_er, parse_sql
+from grasp.domain.decisions import accepted_checks, check_key, parse_decisions
 from grasp.domain.design import Card, Design, Relation
 from grasp.domain.process import plain
 from grasp.logic.design_checks import Check, data_checks, design_checks
@@ -34,10 +35,11 @@ class View:
     how: str    # cómo se lee
     empty: str  # qué hacer para que aparezca, si está vacía
     checks: tuple[Check, ...] = ()  # avisos de lo que se ve en esta vista (logic/design_checks.py)
+    accepted: tuple[Check, ...] = ()  # los que la persona ha aceptado con un motivo (en las decisiones)
 
     def as_dict(self) -> dict:
         return {"key": self.key, "title": self.title, "body": self.body, "how": self.how, "empty": self.empty,
-                "checks": [c.as_dict() for c in self.checks]}
+                "checks": [c.as_dict() for c in self.checks], "accepted": [c.as_dict() for c in self.accepted]}
 
 
 def _id(name: str) -> str:
@@ -181,6 +183,29 @@ si una pieza falla y dónde puede formarse un cuello de botella."""
 
 HOW_SCALE = """**Cómo se lee:** son cuentas de servilleta, no mediciones: sirven para saber **de qué orden** es la carga (¿diez peticiones por segundo o diez mil?), porque eso decide el diseño. Un día tiene 86.400 segundos; el pico, el momento de más uso, suele ser unas 10 veces la media. Las **lecturas** consultan datos y las **escrituras** los crean o cambian: solo las escrituras hacen crecer lo que se guarda."""
 
+HOW_DECISIONS = """\
+**Cómo se lee:** cada decisión es una convención que mantiene el proyecto coherente: cualquier cambio se comprueba \
+contra ellas. El **motivo** dice por qué se eligió así, y **lo que cuesta**, qué se paga a cambio: toda decisión \
+tiene un precio, y escribirlo obliga a pensarlo. Un **aviso aceptado** es una regla que se rompe a sabiendas, \
+diciendo por qué: mientras esté aquí, ese aviso no vuelve a salir."""
+
+
+def _decisions_markdown(text: str) -> str:
+    out = []
+    for d in parse_decisions(text):
+        line = f"- **{d.title}:** {d.text}" if d.title else f"- {d.text}"
+        line += f"\n  - *Motivo:* {d.reason}" if d.reason else ""
+        line += f"\n  - *Cuesta:* {d.cost}" if d.cost else ""
+        out.append(line)
+    return "\n".join(out)
+
+
+def _split(checks: list[Check], accepted: set[str]) -> tuple[tuple[Check, ...], tuple[Check, ...]]:
+    """(los que siguen saliendo, los aceptados con un motivo)."""
+    key = lambda c: check_key(c.what)  # noqa: E731
+    return tuple(c for c in checks if key(c) not in accepted), tuple(c for c in checks if key(c) in accepted)
+
+
 HOW_API = """\
 **Cómo se lee:** cada fila es una operación que la aplicación ofrece hacia fuera: qué recibe, qué devuelve y qué \
 errores puede dar. Es el **contrato**: mientras se cumpla, lo de dentro se puede cambiar sin que nadie lo note."""
@@ -204,30 +229,34 @@ def _data(parsed: Design, sql: dict[str, str]) -> tuple[str, list[Check]]:
 
 
 def design_views(requirements: str | None, design: str | None, sql: dict[str, str] | None = None) -> list[View]:
-    """Las ocho vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo).
+    """Las nueve vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo).
     sql: ruta → contenido de los .sql del proyecto, para dibujar y revisar la base de datos real."""
     text = (requirements or "") + "\n" + (design or "")
     parsed = Design.parse(text)
     cards = parsed.cards
     pseudocode = _section(text, "pseudocodigo")
     sequence = _blocks(parsed, "sequenceDiagram") or (f"**Pseudocódigo**\n\n{pseudocode}" if pseudocode else "")
-    checks = tuple(design_checks(cards, parsed.relations))
+    accepted = accepted_checks(design)
+    checks, checks_accepted = _split(design_checks(cards, parsed.relations), accepted)
     data, data_found = _data(parsed, sql or {})
+    data_checks_shown, data_accepted = _split(data_found, accepted)
     return [
         View("fichas", "Fichas", _cards_markdown(cards), HOW_CARDS,
-             "Aún no hay fichas: llegan en la inmersión (parte 7 del proceso), o añádelas en el editor.", checks),
+             "Aún no hay fichas: llegan en la inmersión (parte 7 del proceso), o añádelas en el editor.", checks, checks_accepted),
         View("clases", "Clases", class_diagram(cards, parsed.relations) if cards else "", HOW_CLASSES,
-             "El diagrama sale de las fichas y de la tabla de relaciones: cuando haya fichas, aparece solo.", checks),
+             "El diagrama sale de las fichas y de la tabla de relaciones: cuando haya fichas, aparece solo.", checks, checks_accepted),
         View("secuencia", "Secuencia", sequence, HOW_SEQUENCE,
              "Aún no hay secuencias: llegan en la inmersión, después de las fichas y las relaciones."),
         View("estados", "Estados", _blocks(parsed, "stateDiagram", "stateDiagram-v2"), HOW_STATES,
              "Aún no hay diagramas de estados: en la inmersión se decide si alguna clase pasa por etapas."),
         View("datos", "Entidad-relación", data, HOW_ER,
-             "Aún no hay modelo de datos: llega en la parte 6 del proceso (Datos).", tuple(data_found)),
+             "Aún no hay modelo de datos: llega en la parte 6 del proceso (Datos).", data_checks_shown, data_accepted),
         View("sistema", "Sistema", _blocks(parsed, "flowchart", "graph"), HOW_SYSTEM,
              "Aún no hay diagrama del sistema: llega en la parte 5 (Arquitectura de alto nivel)."),
         View("api", "API", _section(text, "contratos", "api"), HOW_API,
              "Aún no hay contratos: llegan en la parte 4 del proceso."),
         View("escala", "Escala", _section(text, "escala"), HOW_SCALE,
              "Aún no hay sección «## Escala» (parte 3 del proceso): rellena la calculadora y guárdala."),
+        View("decisiones", "Decisiones", _decisions_markdown(design or ""), HOW_DECISIONS,
+             "Aún no hay decisiones: escribe las convenciones del proyecto, o acepta un aviso con su motivo."),
     ]

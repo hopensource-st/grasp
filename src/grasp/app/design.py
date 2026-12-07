@@ -6,6 +6,7 @@ operación va por nombre («cambia la ficha Agenda»), así que lo escrito a man
 cambio se puede deshacer.
 """
 from grasp.app.session import Session
+from grasp.domain.decisions import Decision, DecisionError, parse_decisions, with_decision, without_decision
 from grasp.domain.design import Card, Design, DesignError, Relation
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.domain.file_change import FileChange
@@ -14,7 +15,7 @@ from grasp.effects.code_edit import apply_changes, read_text, undo_changes
 from grasp.effects.workspace import WorkspaceError
 from grasp.logic.diagrams import design_views
 
-CARD, RELATION = "ficha", "relacion"
+CARD, RELATION, DECISION = "ficha", "relacion", "decision"
 MAX_SQL_FILES = 10  # los .sql que se dibujan en «Entidad-relación»
 # lo que queda en REQUISITOS.md (proceso antiguo) cuando el editor pasa las fichas a DISEÑO.md
 MOVED_TEXT = "Las fichas de clase y sus relaciones están ahora en `DISEÑO.md`, donde las cambia el editor de diseño."
@@ -40,7 +41,19 @@ def operate(design: Design, op: dict, remove: bool = False) -> Design:
     if op.get("type") == RELATION:
         relation = _relation(op)
         return design.without_relation(relation) if remove else design.with_relation(relation)
-    raise DesignError("El editor solo sabe cambiar fichas y relaciones.")
+    raise DesignError("El editor solo sabe cambiar fichas, relaciones y decisiones.")
+
+
+def operate_decision(design: str | None, op: dict, remove: bool = False) -> str:
+    """Añadir, cambiar o quitar una decisión de DISEÑO.md. Lanza DesignError con el motivo."""
+    text = lambda key: str(op.get(key) or "").strip()  # noqa: E731
+    old = (text("old_title"), text("old_text")) if text("old_text") else None
+    try:
+        if remove:
+            return without_decision(design, text("title"), text("text"))
+        return with_decision(design, Decision(text("title"), text("text"), text("reason"), text("cost")), old)
+    except DecisionError as e:
+        raise DesignError(str(e)) from e
 
 
 class DesignService:
@@ -75,19 +88,22 @@ class DesignService:
         relations = [{"origin": r.origin, "kind": r.kind, "target": r.target, "multiplicity": r.multiplicity}
                      for r in parsed.relations]
         return {"views": [v.as_dict() for v in design_views(requirements, design, self._sql())], "problems": parsed.problems(),
-                "cards": cards, "relations": relations, "error": error, "can_undo": self._can_undo()}
+                "cards": cards, "relations": relations, "decisions": [d.as_dict() for d in parse_decisions(design)],
+                "error": error, "can_undo": self._can_undo()}
 
     def _can_undo(self) -> bool:
         return bool(self.last) and self.session.workspace is not None and self.session.workspace.root == self.last_root
 
     def view(self) -> dict:
-        """«Ver diseño»: las ocho vistas con su «cómo se lee» y los avisos de lo que no cumple las reglas."""
+        """«Ver diseño»: las nueve vistas con su «cómo se lee» y los avisos de lo que no cumple las reglas."""
         return self._result(*self._texts())
 
     def _changed(self, op: dict, remove: bool) -> tuple[str | None, str]:
         """(REQUISITOS.md, DISEÑO.md) tras la operación. Si las fichas aún están en REQUISITOS.md (proceso antiguo),
         primero pasan a DISEÑO.md con su texto tal cual."""
         requirements, design = self._texts()
+        if op.get("type") == DECISION:  # las decisiones son texto de DISEÑO.md: no hace falta mover fichas
+            return requirements, operate_decision(design, op, remove)
         old = Design.parse(requirements or "")
         new = Design.parse(design or "")
         if old.cards or old.relations:

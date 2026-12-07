@@ -1104,3 +1104,37 @@ En Chrome: el botón aparece con el proyecto por roles y abre la propuesta con e
 **Algo que salió al probar:** Chrome había guardado en caché el `project.js` anterior y el botón no aparecía hasta forzar la recarga. Le puede pasar a cualquiera después de actualizar Grasp.
 
 **Arreglado:** la página y sus archivos se sirven con `Cache-Control: no-cache` (`FreshStatic` en `web/server.py`). El nombre engaña: **sí** se guardan en caché, pero el navegador pregunta antes de usarlos si han cambiado. Si no, el servidor responde «304 Not Modified» sin volver a mandar el archivo, así que apenas cuesta. Si han cambiado, llega el nuevo.
+
+## Decisiones del proyecto y «leer el diseño antes de proponer»
+
+**Qué es una decisión aquí:** una convención que mantiene el proyecto coherente. Por ejemplo: «SQLite y no un servidor», «los textos para el modelo solo en `prompts/`». Vive en la sección «## Decisiones del proyecto» de DISEÑO.md, como una viñeta con el título en negrita y, si se quiere, **su motivo y lo que cuesta**:
+
+    - **SQLite:** una sola persona. Motivo: no hay que instalar nada. Cuesta: cambiarla si un día la usan varias personas.
+
+**Por qué «lo que cuesta»:** toda decisión tiene un precio (el compromiso), y escribirlo obliga a verlo. Por eso el formulario dice: «si no se ve ninguno, piénsalo otra vez». El motivo y el coste son opcionales, así que las decisiones que ya había siguen valiendo tal cual.
+
+**Cómo se guarda** (`domain/decisions.py`): como las fichas, lo que no se toca se devuelve tal cual. Se puede seguir escribiendo la sección a mano, también con viñetas de varias líneas o texto suelto entre medias. Si la sección no existe, se crea delante del plan.
+
+**Aceptar un aviso con un motivo:** cada aviso del diseño o de los datos tiene ahora un botón «Aceptar con un motivo». El motivo es obligatorio: es lo que convierte una excepción en una decisión. Se guarda como «- **Aviso aceptado:** <el aviso> Motivo: …». Desde entonces el aviso sale plegado en «Aceptados con un motivo», con un botón «Volver a avisar» que borra esa decisión. Lo que enseña es que una regla se puede romper, pero diciendo por qué y dejándolo escrito.
+- **Un fallo que pillaron los tests:** las vistas comparaban el aviso con `plain` del proceso, y las decisiones con su propia normalización. No casaban. Ahora las dos usan `check_key`, una sola función en el dominio.
+
+**El tutor y las decisiones:** las instrucciones le dicen que las decisiones son convenciones acordadas. Si lo que propone va contra una, tiene que nombrarla y proponer cambiarla, con su motivo y lo que cuesta, nunca en silencio. Un aviso aceptado ya está decidido y no lo vuelve a señalar. En el modo Editar, la primera línea de su respuesta tiene que decir qué decisiones afectan al cambio.
+
+**Leer el diseño antes de proponer, sin depender del modelo** (`logic/proposal_checks.py`). Un modelo pequeño no siempre obedece, así que Grasp añade dos avisos a las propuestas del modo Editar:
+- **Una clase nueva sin ficha en DISEÑO.md:** el diseño y el código empiezan a separarse. No cuenta si el proyecto aún no tiene fichas (no hay diseño con el que comparar), ni para los tests.
+- **Una dependencia nueva al revés**, según las reglas del perfil (la regla de las flechas en un proyecto por roles, Vista → Controlador → Modelo en MVC...). Grasp analiza el código antes y después del cambio y solo avisa de lo que trae la propuesta, no de lo que ya había.
+
+**Comprobado:** 8 tests:
+- leer decisiones con motivo, coste y líneas de continuación;
+- añadir, cambiar y quitar sin tocar lo demás;
+- crear la sección delante del plan;
+- un aviso aceptado que deja de salir y se ve aparte;
+- el servicio aceptando avisos y editando decisiones;
+- la clase sin ficha;
+- la dependencia al revés.
+
+En Chrome, con una copia de los documentos de Grasp:
+- aceptar un aviso (sin motivo no deja);
+- verlo plegado;
+- crear una decisión con su coste;
+- «Volver a avisar».

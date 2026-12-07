@@ -29,6 +29,9 @@ composición, capas MVC, componentes) con un ejemplo mínimo.
 y explica qué hace cada parte.
 - Si mezcla responsabilidades entre capas, señálalo y di cómo separarlo.
 - Si te comparten archivos, el mapa, REQUISITOS.md o DISEÑO.md, básate en ellos y cita archivo y clase.
+- Las «Decisiones del proyecto» de DISEÑO.md son convenciones acordadas: respétalas. Si lo que propones va contra \
+una, dilo con su nombre y propón cambiarla (con su motivo y lo que cuesta); nunca la contradigas en silencio. Un \
+«Aviso aceptado» es una excepción ya decidida: no vuelvas a señalarla.
 
 Estilo (obligatorio):
 - Primera línea: la respuesta directa en una frase. Después, puntos cortos.
@@ -84,8 +87,9 @@ o qué concepto aplica (no qué línea cambia ni detalles de memoria). Responde 
 
 # Modo Editar con diseño (hay fichas de clase): el cambio parte del diseño y lo mantiene al día
 DESIGN_FIRST_NOTE = """\
-ANTES DE PROPONER: lee el diseño de DISEÑO.md (fichas, relaciones, secuencia, arquitectura) y el mapa. Primera \
-línea: qué clases y capas toca el cambio según ese diseño. Si el cambio añade una clase o cambia una \
+ANTES DE PROPONER: lee el diseño de DISEÑO.md (fichas, relaciones, secuencia, arquitectura, decisiones) y el mapa. \
+Primera línea: qué clases y capas toca el cambio según ese diseño, y qué decisiones del proyecto le afectan. Si el \
+cambio va contra una decisión, dilo antes de proponerlo. Si el cambio añade una clase o cambia una \
 responsabilidad o un flujo, incluye en la misma propuesta la sección de DISEÑO.md que cambia (solo esa sección; \
 Grasp la encaja), \
 para que diseño y código no se separen.\
