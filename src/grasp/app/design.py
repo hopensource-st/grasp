@@ -9,6 +9,7 @@ from grasp.app.session import Session
 from grasp.domain.design import Card, Design, DesignError, Relation
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 from grasp.domain.file_change import FileChange
+from grasp.domain.scale import Load, estimate, with_scale_section
 from grasp.effects.code_edit import apply_changes, read_text, undo_changes
 from grasp.effects.workspace import WorkspaceError
 from grasp.logic.diagrams import design_views
@@ -69,7 +70,7 @@ class DesignService:
         return bool(self.last) and self.session.workspace is not None and self.session.workspace.root == self.last_root
 
     def view(self) -> dict:
-        """«Ver diseño»: las siete vistas con su «cómo se lee» y los avisos de lo que no cumple las reglas."""
+        """«Ver diseño»: las ocho vistas con su «cómo se lee» y los avisos de lo que no cumple las reglas."""
         return self._result(*self._texts())
 
     def _changed(self, op: dict, remove: bool) -> tuple[str | None, str]:
@@ -100,6 +101,19 @@ class DesignService:
         apply_changes(self.session.workspace, changes)  # comprueba que nada ha cambiado entre medias
         self.last, self.last_root = changes, self.session.workspace.root
         return self.view()
+
+    def scale(self, load: dict, save: bool = False) -> dict:
+        """La calculadora de escala. Con save, escribe la sección «## Escala» de REQUISITOS.md (se puede deshacer
+        como cualquier cambio del editor). Lanza ScaleError si un dato no vale."""
+        result = estimate(Load(*(float(load.get(k) or 0) for k in ("users", "actions", "reads", "item_bytes")),
+                               years=float(load.get("years") or 5), peak=float(load.get("peak") or 10)))
+        if not save:
+            return {"estimate": result.as_dict()}
+        requirements, _ = self._texts()
+        change = FileChange(REQUIREMENTS_FILE, requirements, with_scale_section(requirements, result.section))
+        apply_changes(self.session.workspace, [change])
+        self.last, self.last_root = [change], self.session.workspace.root
+        return {**self.view(), "estimate": result.as_dict()}
 
     def undo(self) -> dict:
         """Deshace el último cambio del editor. Si después se ha editado el documento a mano, no deshace nada

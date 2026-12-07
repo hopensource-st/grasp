@@ -286,7 +286,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Editor de diseño: panel con pestañas y formularios, vista en vivo y explicación al pulsar un elemento
   - Fase A: fichas y relaciones. Las tablas de datos y las secuencias, en una fase posterior (hay que leer y escribir Mermaid)
   - Comprueba: dada una ficha nueva en el formulario, cuando se guarda, entonces aparece en el diagrama y en `DISEÑO.md`
-- [ ] Calculadora de escala
+- [x] Calculadora de escala
+  - `domain/scale.py` (cuentas puras, cada cifra con su cuenta y una frase de qué quiere decir), `POST /design/scale`, pestaña «Escala» en «Ver diseño» y un botón que escribe o sustituye «## Escala» en REQUISITOS.md (se deshace como el editor)
   - Comprueba: dados 1000 usuarios con 20 acciones al día, cuando se calcula, entonces salen unas 0,23 peticiones por segundo de media
 - [ ] Avisos del diseño y del modelo de datos (y diagrama entidad-relación a partir de los `.sql` del proyecto)
   - Comprueba: dada una tabla sin clave primaria, cuando se evalúa, entonces sale el aviso con su porqué

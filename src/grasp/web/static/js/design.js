@@ -59,7 +59,69 @@ function showView(key) {
       if (card) h.append(el("button", { type: "button", className: "ghost edit", textContent: "Editar", onclick: () => cardForm(card) }));
     });
   }
+  if (view.key === "escala") scaleCalculator(body, view);
   drawDiagrams(body).then(() => clickableClasses(body));
+}
+
+// --- la calculadora de escala: datos a la izquierda, cifras con su cuenta a la derecha ---
+
+const scaleInput = { users: 1000, actions: 20, reads: 80, size: 1, unit: 1000, years: 5, peak: 10 };
+const SCALE_FIELDS = [
+  ["users", "Usuarios activos al día", "Los que usan la aplicación un día normal, no todos los registrados."],
+  ["actions", "Acciones de cada uno al día", "Cada vez que pide o guarda algo: abrir una lista, buscar, añadir."],
+  ["reads", "Lecturas (%)", "Qué parte de las acciones solo consultan. En casi todas las aplicaciones, la mayoría."],
+  ["size", "Lo que ocupa cada dato guardado", "Una ficha de texto, unos pocos KB; una foto, unos MB."],
+  ["years", "Años que se guardan los datos", ""],
+  ["peak", "Pico (veces la media)", "El momento de más uso. Si no lo sabes, 10."],
+];
+
+function scaleCalculator(body, view) {
+  const form = el("form", { className: "design-form" });
+  const results = el("div", { className: "scale-results" });
+  for (const [key, label, help] of SCALE_FIELDS) {
+    const input = el("input", { type: "number", min: 0, step: "any", value: scaleInput[key], name: key });
+    if (key === "size") {
+      const unit = el("select", { name: "unit" }, ...[["bytes", 1], ["KB", 1000], ["MB", 1e6], ["GB", 1e9]].map(([t, v]) => el("option", { value: v, textContent: t })));
+      unit.value = scaleInput.unit;
+      form.append(el("label", { className: "field" }, el("span", { textContent: label }), el("div", { className: "size" }, input, unit), el("small", { textContent: help })));
+    } else form.append(field(label, input, help));
+  }
+  form.append(el("p", { className: "form-error" }), el("div", { className: "form-buttons" },
+    el("button", { type: "submit", textContent: "Guardar en REQUISITOS.md", title: "Escribe o sustituye la sección «## Escala». Se puede deshacer" })));
+  const load = () => {
+    for (const input of form.querySelectorAll("input, select")) scaleInput[input.name] = Number(input.value);
+    const { users, actions, reads, size, unit, years, peak } = scaleInput;
+    return { users, actions, reads, item_bytes: size * unit, years, peak };
+  };
+  const calculate = async () => {
+    try {
+      const { estimate } = await call("POST", "/design/scale", load());
+      form.querySelector(".form-error").textContent = "";
+      results.replaceChildren(
+        el("table", {}, ...estimate.figures.map((f) => el("tr", {}, el("th", { textContent: f.label }),
+          el("td", {}, el("strong", { textContent: f.value }), el("small", { textContent: f.how }))))),
+        el("ul", { className: "meaning" }, ...estimate.meaning.map((m) => el("li", { textContent: m }))));
+    } catch (err) {
+      form.querySelector(".form-error").textContent = err.message;
+    }
+  };
+  form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(calculate, 250); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      showData(await call("POST", "/design/scale", { ...load(), save: true }));
+      showView("escala");
+    } catch (err) {
+      form.querySelector(".form-error").textContent = err.message;
+    }
+  });
+  const saved = el("div");
+  saved.innerHTML = '<h3>Lo que pone ahora REQUISITOS.md</h3>' + render(view.body || "*" + view.empty + "*");
+  body.replaceChildren(el("div", { className: "design-edit" },
+    el("div", {}, el("h3", { textContent: "Calculadora de escala" }), form), el("div", {}, el("h3", { textContent: "Las cuentas" }), results)),
+    el("hr"), saved, el("div", { className: "how" }));
+  body.querySelector(".how").innerHTML = render(view.how);
+  calculate();
 }
 
 // Pulsar una clase del diagrama abre su ficha

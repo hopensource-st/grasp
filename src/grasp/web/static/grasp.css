@@ -201,3 +201,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .design-form .relations button { padding: 1px 8px; font-size: 12px; }
 .design-preview { position: sticky; top: 0; }
 @media (max-width: 800px) { .design-edit { grid-template-columns: 1fr; } }
+/* Calculadora de escala */
+.design-form .size { display: flex; gap: 6px; }
+.design-form .size input { flex: 1; }
+.scale-results table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.scale-results th { text-align: left; font-weight: 600; padding: 6px 10px 6px 0; vertical-align: top; width: 45%; }
+.scale-results td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.scale-results td strong { display: block; font-size: 15px; }
+.scale-results td small { color: var(--muted); }
+.scale-results .meaning { padding-left: 18px; font-size: 14px; }

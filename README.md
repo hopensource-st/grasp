@@ -150,6 +150,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
 │   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
+│   ├── scale.py                la calculadora de escala: peticiones por segundo y datos, con sus cuentas
 │   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 ├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
 │   ├── tutor_context.py        qué se envía al modelo en cada pregunta, y en qué orden
@@ -162,7 +163,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── map_render.py           el Markdown de ARQUITECTURA.md
 │   ├── code_checks.py          avisos automáticos (seguridad, diseño) sobre el código nuevo
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
-│   ├── diagrams.py             «Ver diseño»: siete vistas del diseño, cada una con su «cómo se lee»
+│   ├── diagrams.py             «Ver diseño»: ocho vistas del diseño, cada una con su «cómo se lee»
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
 ├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio

@@ -1,4 +1,4 @@
-"""«Ver diseño» (logic/diagrams.py y app/design.py): siete vistas, cada una con su «cómo se lee»."""
+"""«Ver diseño» (logic/diagrams.py y app/design.py): ocho vistas, cada una con su «cómo se lee»."""
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,7 @@ from grasp.effects.workspace import WorkspaceError
 from grasp.logic.diagrams import class_diagram, design_views
 
 ROOT = Path(__file__).parent.parent
-KEYS = ["fichas", "clases", "secuencia", "estados", "datos", "sistema", "api"]
+KEYS = ["fichas", "clases", "secuencia", "estados", "datos", "sistema", "api", "escala"]
 
 AGENDA = Card("Agenda", "dominio", "guarda los contactos.", ("contactos (lista)",),
               ("añadir(c): falla si ya existe", "buscar(texto): lista"), ("Contacto",))
@@ -40,7 +40,7 @@ def test_los_simbolos_que_mermaid_interpreta_se_quitan():
     assert "class Mi_Clase {" in text and 'datos a' in text and "verT()" in text and "~" not in text
 
 
-def test_siete_vistas_y_las_vacias_dicen_cuando_llegan():
+def test_ocho_vistas_y_las_vacias_dicen_cuando_llegan():
     views = design_views(None, None)
     assert [v.key for v in views] == KEYS
     assert all(not v.body and v.empty and "Cómo se lee" in v.how for v in views)

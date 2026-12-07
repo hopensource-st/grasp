@@ -999,3 +999,32 @@ El mapa sigue la misma escalera: entero, después la lista de archivos sin el di
 - el traslado desde un proyecto antiguo, y que no repite relaciones.
 
 En Chrome, con un proyecto de prueba del proceso antiguo: crear una ficha (con sus pistas y la vista en directo), crear una relación, pulsar una clase del diagrama, Escape y «Deshacer».
+
+## La calculadora de escala
+
+**Para qué sirve:** la parte 3 del proceso, Escala, pide pensar cuánta carga tendrá el sistema. Las cuentas son siempre las mismas («de servilleta»):
+- usuarios × acciones al día = acciones al día;
+- ÷ 86.400 segundos = peticiones por segundo de media;
+- × 10 = el pico, el momento de más uso;
+- escrituras × lo que ocupa cada una = datos al día, y × 365 = al año.
+
+Un modelo de lenguaje se equivoca con facilidad en esas cuentas, y además no hace falta: es aritmética. Así que las hace Grasp (`domain/scale.py`) y la IA solo ayuda a estimar los datos de entrada y a entender qué quieren decir. El texto de la parte de escala para el modelo ya lo dice así.
+
+**Lo que enseña, más que el número:**
+- **Cada cifra lleva su cuenta**: «20.000 ÷ 86.400 segundos que tiene un día». Quien la ve aprende a hacerla.
+- **Una frase de qué quiere decir**, según el orden de magnitud. Menos de 10 por segundo: «un solo ordenador con SQLite sobra». Miles: caché y varios servidores detrás de un balanceador. Decenas de miles: además, particionar la base de datos. Lo mismo para los datos (un disco, un servidor, la nube, muchas máquinas) y para la proporción de lecturas y escrituras.
+- **Las cifras a la española** (12.345 · 2,3) y con solo los decimales que importan (0,046 y no 0,0462962963). En una estimación, lo que cuenta es el orden de magnitud.
+
+**Dónde está:** una pestaña «Escala» en «Ver diseño». Las cuentas se recalculan mientras escribes. «Guardar en REQUISITOS.md» escribe la sección «## Escala» con las cifras y sus cuentas, o la sustituye si ya existía. Si es nueva, va delante de la primera sección de una parte posterior (contratos, arquitectura, clases...), porque es su sitio en el proceso. Con eso, la parte de escala queda hecha. Se deshace con el mismo «Deshacer» del editor.
+
+**Por qué en el dominio y no en la lógica:** son cuentas sobre conceptos del problema (carga, datos), sin nada de fuera: ni archivos, ni red, ni textos para el modelo. Es el sitio más interior, y desde ahí la pueden usar la lógica, el servicio o los tests.
+
+**Comprobado:** 6 tests:
+- el formato de las cifras;
+- las cuentas con su explicación;
+- que lo que quiere decir cambia con la carga;
+- los datos que no valen (0 usuarios, más del 100 % de lecturas, un pico menor que 1);
+- dónde se coloca la sección;
+- que guardar completa la parte de escala y se deshace.
+
+En Chrome, con el proyecto de prueba: las cuentas, el cambio al poner millones de usuarios, el error con 0 usuarios, el guardado y la sección en su sitio.

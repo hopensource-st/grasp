@@ -87,7 +87,9 @@ Lo que se deja para otra versión y por qué.""",
 - Peticiones: acciones al día → por segundo de media (dividir entre 86.400) y en el pico (unas 10 veces más).
 - Datos: tamaño de un registro × registros al día × 365 = datos al año.
 - Lecturas frente a escrituras: cuántas de cada por cada acción.
-- Cuello de botella: lo que se acabará antes.""",
+- Cuello de botella: lo que se acabará antes.
+Las cuentas las hace la calculadora de Grasp («Ver diseño», pestaña Escala), que además guarda esta sección: \
+ayuda a la persona a estimar los datos de entrada y a entender qué quieren decir las cifras, sin hacer tú las cuentas.""",
         """## Escala
 Una sola línea: «Una persona en su ordenador: la escala no condiciona el diseño», o la cifra que sí importe \
 (p. ej. cuántos registros llegará a guardar)."""),

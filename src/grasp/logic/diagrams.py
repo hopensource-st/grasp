@@ -1,4 +1,4 @@
-"""«Ver diseño»: el diseño dibujado y explicado, SIN IA. Siete vistas, cada una con su «cómo se lee».
+"""«Ver diseño»: el diseño dibujado y explicado, SIN IA. Ocho vistas, cada una con su «cómo se lee».
 
 - Fichas y clases salen de las fichas y de la tabla de relaciones (domain/design.py): al ser cálculo, el dibujo
   siempre coincide con lo escrito.
@@ -173,13 +173,15 @@ HOW_SYSTEM = """\
 flecha, quién llama a quién. Los cilindros son donde se guardan datos. Mirando las flechas se ve qué se rompe \
 si una pieza falla y dónde puede formarse un cuello de botella."""
 
+HOW_SCALE = """**Cómo se lee:** son cuentas de servilleta, no mediciones: sirven para saber **de qué orden** es la carga (¿diez peticiones por segundo o diez mil?), porque eso decide el diseño. Un día tiene 86.400 segundos; el pico, el momento de más uso, suele ser unas 10 veces la media. Las **lecturas** consultan datos y las **escrituras** los crean o cambian: solo las escrituras hacen crecer lo que se guarda."""
+
 HOW_API = """\
 **Cómo se lee:** cada fila es una operación que la aplicación ofrece hacia fuera: qué recibe, qué devuelve y qué \
 errores puede dar. Es el **contrato**: mientras se cumpla, lo de dentro se puede cambiar sin que nadie lo note."""
 
 
 def design_views(requirements: str | None, design: str | None) -> list[View]:
-    """Las siete vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo)."""
+    """Las ocho vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo)."""
     text = (requirements or "") + "\n" + (design or "")
     parsed = Design.parse(text)
     cards = parsed.cards
@@ -200,4 +202,6 @@ def design_views(requirements: str | None, design: str | None) -> list[View]:
              "Aún no hay diagrama del sistema: llega en la parte 5 (Arquitectura de alto nivel)."),
         View("api", "API", _section(text, "contratos", "api"), HOW_API,
              "Aún no hay contratos: llegan en la parte 4 del proceso."),
+        View("escala", "Escala", _section(text, "escala"), HOW_SCALE,
+             "Aún no hay sección «## Escala» (parte 3 del proceso): rellena la calculadora y guárdala."),
     ]

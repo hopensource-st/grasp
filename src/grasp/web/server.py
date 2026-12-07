@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from grasp.app.ai_model import AIModelController
 from grasp.app.services import Services
 from grasp.domain.design import DesignError
+from grasp.domain.scale import ScaleError
 from grasp.effects.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
@@ -65,6 +66,17 @@ class Element(BaseModel):
     target: str = ""
     multiplicity: str = ""
     remove: bool = False  # quitarla en vez de añadirla o cambiarla
+
+
+class Scale(BaseModel):
+    """Los datos de la calculadora de escala (domain/scale.py)."""
+    users: float = 0
+    actions: float = 0
+    reads: float = 80
+    item_bytes: float = 0
+    years: float = 5
+    peak: float = 10
+    save: bool = False  # escribir «## Escala» en REQUISITOS.md
 
 
 class Folder(BaseModel):
@@ -182,7 +194,7 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     def design_call(action):
         try:
             return action()
-        except (WorkspaceError, DesignError) as e:
+        except (WorkspaceError, DesignError, ScaleError) as e:
             raise HTTPException(400, str(e))
 
     @app.get("/design")
@@ -196,6 +208,10 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     @app.post("/design/elements")
     def save_design(e: Element):
         return design_call(lambda: services.design.save(e.model_dump(), e.remove))
+
+    @app.post("/design/scale")
+    def scale_design(s: Scale):
+        return design_call(lambda: services.design.scale(s.model_dump(), s.save))
 
     @app.post("/design/undo")
     def undo_design():
