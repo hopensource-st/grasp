@@ -11,6 +11,7 @@ from grasp.logic import arrow_test
 from grasp.logic.map_render import render_map
 from grasp.effects.code_edit import write_file
 from grasp.effects.project_files import read_sources, source_signature
+from grasp.logic.closing_checklist import closing_checklist
 from grasp.logic.code_structure import analyze, find_violations
 from grasp.logic.study_plan import current_index, mark_done, parse_steps, plan_document
 from grasp.effects.test_runner import FAILED, NO_TESTS, TestResult, run_tests
@@ -23,6 +24,7 @@ class ProjectService:
         self.describer = describer
         self._map_lock = threading.Lock()
         self._map_signature: tuple | None = None  # huella del código cuando se generó el mapa
+        self._last_check: tuple[tuple, str] | None = None  # (huella del código, resultado) del último «Comprobar»
 
     def open_workspace(self, path: str) -> Workspace:
         """Lanza WorkspaceError si la carpeta no existe."""
@@ -74,7 +76,20 @@ class ProjectService:
             raise WorkspaceError("Primero abre la carpeta del proyecto.")
         if not any(f.endswith(".py") for f in workspace.list_files()):
             return None  # ponytail: solo pytest; JUnit (Java) y el Test Runner de Unity cuando haga falta
-        return run_tests(workspace.root)
+        signature = (str(workspace.root), source_signature(workspace, self.session.profile))
+        result = run_tests(workspace.root)
+        self._last_check = (signature, result.status)
+        return result
+
+    def closing(self) -> list[dict]:
+        """El checklist de cierre del paso, con lo que Grasp puede comprobar sin IA ya comprobado. El resultado de
+        los tests es el del último «Comprobar», si el código no ha cambiado desde entonces (si no, no se sabe)."""
+        workspace, profile = self.session.workspace, self.session.profile
+        if workspace is None:
+            raise WorkspaceError("Primero abre la carpeta del proyecto.")
+        signature = (str(workspace.root), source_signature(workspace, profile))
+        status = self._last_check[1] if self._last_check and self._last_check[0] == signature else None
+        return [item.as_dict() for item in closing_checklist(read_sources(workspace, profile), profile, status)]
 
     def complete_step(self) -> dict | None:
         """Marca el paso actual como hecho en el documento del plan y empieza el siguiente (nueva foto del código).

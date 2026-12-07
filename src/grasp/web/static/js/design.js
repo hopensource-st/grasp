@@ -1,7 +1,7 @@
 // «Ver diseño» y el editor de diseño: un panel con una pestaña por vista (fichas, clases, secuencia...), cada una con
 // su «cómo se lee», y formularios para cambiar fichas y relaciones. Mientras se rellena un formulario, el diagrama de
 // clases se redibuja al lado sin guardar nada. El servidor dibuja y comprueba (app/design.py); aquí solo se enseña.
-import { $ } from "./dom.js";
+import { $, el } from "./dom.js";
 import { drawDiagrams, render } from "./render.js";
 
 const ROLES = {
@@ -30,12 +30,6 @@ async function call(method, url, body) {
   const json = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(json.detail || "No se ha podido hacer.");
   return json;
-}
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c != null));
-  return node;
 }
 
 // --- las vistas ---

@@ -149,6 +149,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android, por roles): capas, reglas y archivos
 │   ├── roles.py                los roles del manual y la regla de las flechas (de quién puede depender cada uno)
 │   ├── decisions.py            las decisiones del proyecto (con motivo y lo que cuesta) y los avisos aceptados
+│   ├── debugging.py            la depuración en seis pasos del manual: qué conseguir en cada uno y cuándo está hecho
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
 │   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
@@ -170,6 +171,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── diagrams.py             «Ver diseño»: nueve vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo
 │   ├── proposal_checks.py      avisos de las propuestas: clases sin ficha y dependencias al revés
+│   ├── closing_checklist.py    el checklist de cierre del manual, con lo que se comprueba sin IA ya comprobado
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio
 ├── effects/               EFECTOS: tocan el mundo, solo conocen el dominio

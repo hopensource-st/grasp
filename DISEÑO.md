@@ -305,7 +305,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - `domain/roles.py` (una sola regla de las flechas para fichas, carpetas y test), perfil `ROLES` (se detecta con carpetas de tres roles o más), botón «Crear test de las flechas» que propone `tests/test_flechas.py` como cambio que se aprueba, y en `code_checks.py` los avisos del manual en Python y Java: dominio que toca el mundo, errores escondidos, textos mágicos repetidos y nombres que no dicen nada. Kotlin, más adelante
 - [x] Decisiones del proyecto y «leer el diseño antes de proponer»
   - `domain/decisions.py` (la sección como tipos, de ida y vuelta), pestaña «Decisiones» con su formulario, «Aceptar con un motivo» en cada aviso (se guarda como decisión y el aviso pasa a «Aceptados»), el tutor nombra las decisiones que afectan a un cambio y no las contradice en silencio, y `logic/proposal_checks.py` avisa sin IA de clases sin ficha y de dependencias al revés en las propuestas
-- [ ] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
+- [x] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
+  - Predicción obligatoria con tres atajos y comparación con el resultado; checklist de cierre al pulsar «Paso hecho» (`logic/closing_checklist.py`: tests, test del import, errores tragados y nombres comprobados sin IA; avisa pero deja cerrar); con los tests en rojo, barra de depuración en seis pasos (`domain/debugging.py`) y el tutor ayuda solo en el paso actual
 - [ ] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
   - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo
 - [ ] Encargo para tu IA y revisión contra el diseño

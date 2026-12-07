@@ -1,6 +1,6 @@
 // La carpeta del proyecto: archivos, mapa de arquitectura, plan de pasos y «Comprobar».
 import { ask } from "./chat.js";
-import { $, api, send } from "./dom.js";
+import { $, api, el, send } from "./dom.js";
 import { bubble } from "./messages.js";
 import { showProposal } from "./proposals.js";
 import { render } from "./render.js";
@@ -63,39 +63,121 @@ async function proposeArrowTest() {
   await showProposal(state.currentId, ask);
 }
 
+// «Paso hecho»: antes, el checklist de cierre del manual. Lo que Grasp comprueba sin IA sale ya marcado o con lo
+// que falla; el resto lo marca la persona. Si queda algo sin marcar, avisa pero deja cerrar el paso igualmente.
 async function completeStep() {
-  const resp = await fetch("/workspace/plan/step-done", { method: "POST" });
+  const resp = await fetch("/workspace/closing");
   const data = await resp.json();
   if (!resp.ok) { bubble("assistant", data.detail); return; }
-  await refreshWorkspace();  // el plan ha cambiado: la barra pasa al siguiente paso
+  const box = el("div", { className: "msg assistant closing" },
+    el("p", { innerHTML: render("**Antes de cerrar el paso: el checklist de cierre.** Lo que Grasp ha podido comprobar sin IA ya está marcado; el resto lo juzgas tú.") }));
+  const boxes = data.items.map((item) => {
+    const check = el("input", { type: "checkbox", checked: item.auto === "ok" });
+    const verdict = item.auto === "ok" ? "Comprobado por Grasp" : item.auto === "aviso" ? "Grasp ha visto algo" : null;
+    box.append(el("label", { className: "closing-item" + (item.auto === "aviso" ? " warning" : "") }, check,
+      el("span", {}, item.text,
+        verdict ? el("small", { textContent: " " + verdict + (item.details.length ? ": " : ".") }) : null,
+        item.details.length ? el("small", { innerHTML: render(item.details.join("; ")).replace(/^<p>|<\/p>$/g, "") }) : null)));
+    return check;
+  });
+  const missing = el("p", { className: "muted" });
+  const close = el("button", { type: "button" });
+  const cancel = el("button", { type: "button", className: "ghost", textContent: "Aún no", onclick: () => box.remove() });
+  const update = () => {
+    const left = boxes.filter((b) => !b.checked).length;
+    missing.textContent = left ? `Quedan ${left} punto(s) sin marcar. Puedes cerrar el paso igualmente, pero piénsalos antes.` : "";
+    close.textContent = left ? "Cerrar de todas formas" : "Cerrar el paso";
+  };
+  boxes.forEach((b) => (b.onchange = update));
+  close.onclick = async () => {
+    close.disabled = true;
+    const done = await fetch("/workspace/plan/step-done", { method: "POST" });
+    const result = await done.json();
+    box.remove();
+    if (!done.ok) { bubble("assistant", result.detail); return; }
+    await refreshWorkspace();  // el plan ha cambiado: la barra pasa al siguiente paso
+  };
+  update();
+  box.append(missing, el("div", { className: "form-buttons" }, close, cancel));
+  $("log").append(box);
+  $("log").scrollTop = $("log").scrollHeight;
 }
 
-// «Comprobar»: pasa los tests; si fallan, el fallo va al chat y el tutor enseña a depurarlo (no lo arregla)
+// --- «Comprobar»: primero la predicción, luego los tests; si fallan, la depuración en seis pasos ---
 const CHECK_MESSAGES = {
   verde: "Todos los tests pasan. Si el paso está terminado, pulsa «Paso hecho».",
   sin_tests: "No he encontrado tests. Escribe un test por cada criterio del paso en archivos `test_*.py` (con funciones `test_...`).",
   sin_pytest: "Falta pytest en el Python del proyecto. Instálalo en la terminal de tu editor con `pip install pytest` y vuelve a pulsar «Comprobar».",
   sin_python: "No encuentro Python para ejecutar los tests. Crea un entorno virtual en el proyecto (`python -m venv .venv`) o instala Python.",
 };
-async function runChecks() {
-  if (send.disabled) return;
+// los atajos: qué resultado esperaba cada uno (null: no se puede comparar)
+const PREDICTIONS = [["Pasan todos", "verde"], ["Falla alguno", "rojo"], ["No lo sé", null]];
+
+// Predice antes de ejecutar (manual, «Pensar»): una línea con lo que esperas. Es obligatoria, con tres atajos.
+function predictBeforeCheck() {
+  if (send.disabled || $("check").disabled) return;
+  document.querySelector(".prediction")?.remove();
+  const input = el("input", { placeholder: "Por ejemplo: pasa el test nuevo, pero falla el de la lista vacía" });
+  const go = (text, expected) => { box.remove(); runChecks(text, expected); };
+  const run = el("button", { type: "submit", textContent: "Ejecutar" });
+  const box = el("form", { className: "msg assistant prediction" },
+    el("p", { innerHTML: render("**¿Qué esperas que pase?** Dilo en una línea antes de ejecutar los tests. Si no coincide, ahí está lo que vas a aprender.") }),
+    el("div", { className: "form-buttons" }, ...PREDICTIONS.map(([label, expected]) =>
+      el("button", { type: "button", className: "ghost", textContent: label, onclick: () => go(label, expected) }))),
+    el("div", { className: "prediction-own" }, input, run));
+  box.onsubmit = (e) => { e.preventDefault(); if (input.value.trim()) go(input.value.trim(), undefined); else input.focus(); };
+  $("log").append(box);
+  $("log").scrollTop = $("log").scrollHeight;
+  input.focus();
+}
+
+// Lo que dijiste y lo que ha pasado, juntos. Con un atajo, Grasp dice si coincide; con tu frase, lo juzgas tú.
+function predictionNote(prediction, expected, status) {
+  const said = `Tu predicción: «${prediction}». `;
+  if (expected === null) return said + "Ahora ya lo sabes: la próxima vez, intenta decir qué esperas.";
+  if (expected === undefined) return said + "¿Coincide con lo que ha pasado? Si no, no fuerces la hipótesis: ahí está el aprendizaje.";
+  return expected === status ? said + "Coincide: entiendes lo que hace tu código."
+    : said + "No coincide. No fuerces la hipótesis: ahí está el aprendizaje. ¿Qué creías que hacía el código y qué hace?";
+}
+
+async function runChecks(prediction, expected) {
   $("check").disabled = true;
   const out = bubble("assistant", "Ejecutando los tests…");
   try {
     const resp = await fetch("/workspace/check", { method: "POST" });
     const data = await resp.json();
     if (!resp.ok) { out.textContent = data.detail; return; }
+    state.debugSteps = data.debug_steps;
+    const note = data.status === "verde" || data.status === "rojo" ? "\n\n*" + predictionNote(prediction, expected, data.status) + "*" : "";
     if (data.status !== "rojo") {
-      out.innerHTML = render(data.status ? CHECK_MESSAGES[data.status] : "Por ahora «Comprobar» solo sabe ejecutar tests de Python (pytest).");
+      const fixed = data.status === "verde" && state.debugStep !== null && state.debugStep < 6;
+      out.innerHTML = render((data.status ? CHECK_MESSAGES[data.status] : "Por ahora «Comprobar» solo sabe ejecutar tests de Python (pytest).") + note
+        + (fixed ? "\n\nLos tests ya pasan: queda el último paso de la depuración, limpiar." : ""));
+      if (fixed) showDebug(6);
       return;
     }
-    out.remove();
-    ask("He pulsado «Comprobar» y fallan los tests. Ayúdame a entender por qué, sin darme el arreglo:\n\n```\n" + data.output + "\n```", "tutor");
+    out.innerHTML = render("Fallan los tests." + note);
+    if (state.debugStep === null) showDebug(1);  // empieza la depuración; si ya estaba en marcha, sigue en su paso
+    ask("He pulsado «Comprobar» y fallan los tests. Esperaba: «" + prediction + "». Ayúdame con el paso en que estoy, sin darme el arreglo:\n\n```\n" + data.output + "\n```", "tutor");
   } catch (err) {
     out.textContent = "No se pudo contactar con el servidor (" + err.message + ").";
   } finally {
     $("check").disabled = false;
   }
+}
+
+// La barra de la depuración: en qué paso estás y qué hay que conseguir. null la cierra.
+function showDebug(step) {
+  state.debugStep = step && step <= state.debugSteps.length ? step : null;
+  $("debugBar").hidden = state.debugStep === null;
+  if (state.debugStep === null) return;
+  const s = state.debugSteps[state.debugStep - 1];
+  $("debugTitle").textContent = `Depuración, paso ${state.debugStep} de ${state.debugSteps.length}: ${s.title}.`;
+  $("debugGoal").textContent = s.goal;
+  $("debugGoal").title = "Está hecho cuando: " + s.done;
+  $("debugNext").hidden = state.debugStep === state.debugSteps.length;
+  $("debugEnd").textContent = state.debugStep === state.debugSteps.length ? "Hecho" : "Terminar";
+  bubble("assistant", `**Paso ${state.debugStep} de ${state.debugSteps.length}: ${s.title}.** ${s.goal}\n\n*Está hecho cuando:* ${s.done}`);
 }
 
 async function viewMap() {
@@ -188,4 +270,6 @@ $("genMap").onclick = generateMap;
 $("arrowTest").onclick = proposeArrowTest;
 $("viewMap").onclick = viewMap;
 $("stepDone").onclick = completeStep;
-$("check").onclick = runChecks;
+$("check").onclick = predictBeforeCheck;
+$("debugNext").onclick = () => showDebug(state.debugStep + 1);
+$("debugEnd").onclick = () => showDebug(null);

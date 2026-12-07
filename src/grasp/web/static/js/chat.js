@@ -85,7 +85,8 @@ export async function ask(question, mode) {
       state.currentId = (await (await api("POST", "/conversations")).json()).id;
     }
     const resp = await api("POST", "/conversations/" + state.currentId + "/chat", { text: question, files: [...state.selected], mode, auto_files: $("autoFiles").checked,
-      cycle: $("cycle").hidden ? "paso" : $("cycle").value });  // con plan: el paso, algo nuevo o un cambio pequeño
+      cycle: $("cycle").hidden ? "paso" : $("cycle").value,
+      debug_step: mode === "tutor" ? state.debugStep : null });  // depurando: el tutor ayuda solo en ese paso  // con plan: el paso, algo nuevo o un cambio pequeño
     const reader = resp.body.getReader(), decoder = new TextDecoder();
     let md = "";
     for (;;) {

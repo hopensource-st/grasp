@@ -21,7 +21,9 @@ from grasp.domain.process import CYCLES, PLAN, STEP, current_part, full_cycle, p
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS
-from grasp.prompts.tutor import DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DESIGN_FIRST_NOTE, REVIEW_INSTRUCTIONS
+from grasp.domain.debugging import STEPS as DEBUG_STEPS
+from grasp.prompts.tutor import (DATA_INSTRUCTIONS, DEBUG_INSTRUCTIONS, DEBUG_STEP_INSTRUCTIONS, DESIGN_FIRST_NOTE,
+                                 REVIEW_INSTRUCTIONS)
 
 TUTOR, EDIT, REVIEW = "tutor", "edit", "review"
 DOCUMENTS_SHARE, MAP_SHARE = 4, 8  # REQUISITOS.md y DISEÑO.md, hasta 1/4 de la memoria; el mapa, hasta 1/8
@@ -39,6 +41,7 @@ class Situation:
     project_map: str | None = None      # contenido de ARQUITECTURA.md
     question: str = ""
     debugging: bool = False             # la persona ha pegado un error
+    debug_step: int | None = None       # depuración en seis pasos: en cuál está (1 a 6), o None
     findings: tuple[Finding, ...] = ()  # avisos automáticos (modo Revisar)
     precise: bool = False               # modelo grande (API): ediciones BUSCAR/REEMPLAZAR
     files: tuple[str, ...] = ()         # archivos que ha marcado la persona: sus fichas van enteras
@@ -49,6 +52,8 @@ class Situation:
             raise ValueError(f"Modo desconocido: {self.mode!r}")
         if self.cycle not in CYCLES:
             raise ValueError(f"Ciclo desconocido: {self.cycle!r}")
+        if self.debug_step is not None and not 1 <= self.debug_step <= len(DEBUG_STEPS):
+            raise ValueError(f"Paso de depuración desconocido: {self.debug_step!r}")
 
     def share(self, fraction: int) -> int | None:
         """La parte de la memoria del modelo que toca (1/fraction), o None si no hay límite."""
@@ -94,6 +99,9 @@ def mode_instructions(s: Situation) -> str | None:
         return text
     if s.mode == REVIEW:
         return REVIEW_INSTRUCTIONS + ("\n" + review_note(list(s.findings)) if s.findings else "")
+    if s.debug_step is not None:  # el guion del paso manda: también si pega la traza en el primero
+        step = DEBUG_STEPS[s.debug_step - 1]
+        return DEBUG_STEP_INSTRUCTIONS.format(number=s.debug_step, title=step.title, goal=step.goal, done=step.done)
     if s.debugging:
         return DEBUG_INSTRUCTIONS
     if s.profile is DATOS or is_data_question(s.question):

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from grasp.app.ai_model import AIModelController
 from grasp.app.services import Services
+from grasp.domain.debugging import STEPS as DEBUG_STEPS
 from grasp.domain.design import DesignError
 from grasp.domain.scale import ScaleError
 from grasp.effects.workspace import WorkspaceError
@@ -47,6 +48,7 @@ class Question(BaseModel):
     mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
     cycle: Literal["paso", "funcionalidad", "cambio"] = "paso"  # con plan: el paso, algo nuevo o un cambio pequeño
+    debug_step: int | None = Field(None, ge=1, le=len(DEBUG_STEPS))  # depuración en seis pasos: en cuál está
 
 
 ARROW_TEST_TEXT = ("Este test lee los imports de cada archivo de Python y falla si alguno va contra la regla de las "
@@ -243,7 +245,7 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     @app.post("/conversations/{conversation_id}/chat")
     def chat(conversation_id: int, q: Question):
         stream = services.chat.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files,
-                                 review=q.mode == "review", cycle=q.cycle)
+                                 review=q.mode == "review", cycle=q.cycle, debug_step=q.debug_step)
         if stream is None:
             raise HTTPException(404, "Conversación no encontrada")
         return StreamingResponse(stream, media_type="text/plain; charset=utf-8")
@@ -254,7 +256,16 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
             result = services.project.run_checks()
         except WorkspaceError as e:
             raise HTTPException(409, str(e))
-        return {"status": result.status, "output": result.output} if result else {"status": None, "output": ""}
+        steps = [s.as_dict() for s in DEBUG_STEPS]  # si fallan, la página guía la depuración con estos pasos
+        return ({"status": result.status, "output": result.output, "debug_steps": steps} if result
+                else {"status": None, "output": "", "debug_steps": steps})
+
+    @app.get("/workspace/closing")
+    def closing_checklist():
+        try:
+            return {"items": services.project.closing()}
+        except WorkspaceError as e:
+            raise HTTPException(409, str(e))
 
     @app.post("/workspace/plan/step-done")
     def complete_step():

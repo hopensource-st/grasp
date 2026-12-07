@@ -1138,3 +1138,45 @@ En Chrome, con una copia de los documentos de Grasp:
 - verlo plegado;
 - crear una decisión con su coste;
 - «Volver a avisar».
+
+## Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
+
+Las tres cosas salen de tu manual: «Predice antes de ejecutar» (parte «Pensar»), el checklist de cierre (apartado 10) y la depuración en seis pasos (parte VII).
+
+**Predicción antes de «Comprobar».** Al pulsar «Comprobar», Grasp pregunta «¿Qué esperas que pase?» antes de ejecutar los tests. Es obligatoria, pero con tres atajos para que no frene: «Pasan todos», «Falla alguno» y «No lo sé». También se puede escribir una frase propia.
+- Con un atajo, Grasp compara: «Coincide: entiendes lo que hace tu código» o «No coincide. No fuerces la hipótesis: ahí está el aprendizaje».
+- Con una frase propia, Grasp no puede juzgarla sin IA: la enseña al lado del resultado y pregunta si coincide.
+- **Por qué obligatoria:** predecir es lo que convierte ejecutar en aprender. Si se puede saltar, se salta.
+
+**Checklist de cierre al pulsar «Paso hecho»** (`logic/closing_checklist.py`). Salen los puntos del manual. Cuatro los comprueba Grasp sin IA, y salen ya marcados o con dónde está el problema:
+- **los tests pasan:** el último «Comprobar», pero solo si el código no ha cambiado desde entonces. Para saberlo se usa la misma huella del código que el mapa (`source_signature`). Si ha cambiado, sale «sin comprobar»;
+- **el dominio pasa el test del import:** los avisos `world_in_core` e `io_in_model` y las dependencias al revés del perfil;
+- **ningún error tragado:** `hidden_error`, `except` que lo atrapa todo y `catch` vacío;
+- **nombres:** clases con nombres vagos (Manager, Helper...).
+
+El resto (cada clase nace válida, los bordes, los patrones, la escalera de la pereza...) solo lo puede juzgar la persona: Grasp lo recuerda, pero no lo marca por ella.
+- **Avisa pero deja seguir:** si queda algo sin marcar, el botón dice «Cerrar de todas formas». Un checklist que bloquea acaba marcándose sin leer.
+- Lo que ya había no cambia: si el paso tiene criterios y los tests fallan, «Paso hecho» sigue sin dejar avanzar.
+- **Un detalle que salió en la prueba:** un `except:` que devuelve `None` da dos avisos en la misma línea, y salía dos veces. Ahora cada línea se nombra una vez.
+
+**Depuración en seis pasos cuando los tests fallan** (`domain/debugging.py`). Los pasos son: leer el error de verdad, reproducirlo con un test, localizar partiendo por la mitad, hipótesis con predicción, arreglar la causa y limpiar. Cada paso dice qué hay que conseguir y cuándo está hecho.
+- **La barra:** con los tests en rojo, aparece una barra debajo del plan con el paso actual, «Paso siguiente» y «Terminar». Se avanza cuando la persona quiere, no cuando lo decide el modelo.
+- **El tutor:** cada pregunta en modo Tutor lleva el paso (`debug_step`), y sus instrucciones (`DEBUG_STEP_INSTRUCTIONS`) le dicen que ayude solo en ese paso, sin adelantar los siguientes ni escribir el arreglo. Este guion manda sobre el de «error pegado», que da las cuatro partes de una vez.
+- **Si los tests pasan a verde** con la depuración a medias, Grasp salta al paso 6: limpiar. Es el que más se olvida.
+- **Por qué el paso vive en la página y no en el servidor:** es el estado de una sesión de trabajo, no un dato del proyecto. Si se cierra Grasp, se empieza de nuevo pulsando «Comprobar».
+
+**`el()` pasa a `dom.js`.** El ayudante para crear elementos estaba dentro de `design.js`, y ahora lo usa también `project.js`. Una sola copia.
+
+**Comprobado:** 5 tests nuevos:
+- lo que se comprueba sin IA sale marcado y el resto no;
+- los avisos dicen dónde está el problema;
+- sin «Comprobar» no se sabe si los tests pasan;
+- el tutor recibe solo el paso actual;
+- el servicio recuerda el último «Comprobar» y lo olvida si cambia el código.
+
+En Chrome, con un proyecto de prueba (una suma que restaba):
+- sin escribir nada no deja ejecutar;
+- predecir «Pasan todos» con el test en rojo da «No coincide» y abre el paso 1;
+- tras arreglarlo, «Coincide» y salto al paso 6;
+- el checklist marca tres puntos solo y señala el error tragado;
+- «Cerrar de todas formas» cierra el paso.

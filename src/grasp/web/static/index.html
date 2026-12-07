@@ -48,7 +48,13 @@
     <progress id="stepsBar"></progress>
     <span id="stepText"></span>
     <button class="ghost" id="check" title="Ejecuta los tests del proyecto (pytest) y te dice si pasan">Comprobar</button>
-    <button class="ghost" id="stepDone" title="Marca el paso como hecho en REQUISITOS.md y empieza el siguiente">Paso hecho</button>
+    <button class="ghost" id="stepDone" title="Repasa el checklist de cierre y marca el paso como hecho">Paso hecho</button>
+  </div>
+  <div id="debugBar" hidden>
+    <strong id="debugTitle"></strong>
+    <span id="debugGoal"></span>
+    <button class="ghost" id="debugNext" title="Pasa al siguiente paso cuando este esté conseguido">Paso siguiente</button>
+    <button class="ghost" id="debugEnd" title="Deja de seguir los seis pasos">Terminar</button>
   </div>
   <div id="log"></div>
   <div id="context" hidden></div>

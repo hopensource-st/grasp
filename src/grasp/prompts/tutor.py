@@ -61,6 +61,15 @@ confirmarlo (un print del valor, un punto de parada en el depurador).
 **Pista**: qué tiene que cambiar, sin escribir el código corregido. Solo si lo pide después, dale el código.\
 """
 
+# Los tests han fallado y la persona sigue la depuración en seis pasos (domain/debugging.py): solo el paso actual
+DEBUG_STEP_INSTRUCTIONS = """\
+MODO DEPURACIÓN EN SEIS PASOS: los tests fallan y la persona busca el fallo con método. Ahora está en el paso \
+{number} de 6: «{title}». Objetivo de este paso: {goal}
+Ayúdale SOLO con este paso: hazle una pregunta o dale una pista para conseguirlo, sin adelantar los siguientes y sin \
+escribir el arreglo. Si lo que cuenta ya cumple este paso ({done}), díselo y que pulse «Paso siguiente». Si salta \
+al arreglo sin entender la causa, recuérdale que «funciona pero no sé por qué» no está arreglado: está aplazado.\
+"""
+
 # Pregunta de análisis de datos o estadística (logic/data_question.py) o proyecto de datos: la persona analiza,
 # el tutor le da criterio teórico y cómo implementarlo
 DATA_INSTRUCTIONS = """\
