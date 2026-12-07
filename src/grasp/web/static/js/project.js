@@ -2,6 +2,7 @@
 import { ask } from "./chat.js";
 import { $, api, send } from "./dom.js";
 import { bubble } from "./messages.js";
+import { showProposal } from "./proposals.js";
 import { render } from "./render.js";
 import { state } from "./state.js";
 
@@ -34,6 +35,7 @@ function showWorkspace(ws) {
   $("genMap").hidden = hasMap;  // con mapa ya no hace falta: se actualiza solo
   $("mapStatus").hidden = !hasMap;
   $("mapStatus").textContent = MAP_STATUS[ws.map] || "";
+  $("arrowTest").hidden = !(open && ws.arrow_test);
   for (const f of [...state.selected]) if (!projectFiles.includes(f)) state.selected.delete(f);
   renderFiles();
   showPlan(open ? ws.plan : null);
@@ -51,6 +53,14 @@ function showPlan(plan) {
   $("stepText").title = plan.steps.map((s) => (s.done ? "[x] " : "[ ] ") + s.text).join("\n");
   $("stepDone").hidden = !current;
   $("check").hidden = !current;
+}
+
+// El test de las flechas: Grasp lo prepara y se enseña como cualquier cambio propuesto (se aprueba antes de escribirse)
+async function proposeArrowTest() {
+  if (state.currentId === null) state.currentId = (await (await api("POST", "/conversations")).json()).id;
+  const resp = await fetch("/conversations/" + state.currentId + "/arrow-test", { method: "POST" });
+  if (!resp.ok) { bubble("assistant", (await resp.json()).detail); return; }
+  await showProposal(state.currentId, ask);
 }
 
 async function completeStep() {
@@ -175,6 +185,7 @@ $("openFolder").onclick = openFolder;
 $("closeFolder").onclick = closeFolder;
 $("filter").oninput = renderFiles;
 $("genMap").onclick = generateMap;
+$("arrowTest").onclick = proposeArrowTest;
 $("viewMap").onclick = viewMap;
 $("stepDone").onclick = completeStep;
 $("check").onclick = runChecks;

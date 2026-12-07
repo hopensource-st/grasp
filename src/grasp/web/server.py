@@ -49,6 +49,22 @@ class Question(BaseModel):
     cycle: Literal["paso", "funcionalidad", "cambio"] = "paso"  # con plan: el paso, algo nuevo o un cambio pequeño
 
 
+ARROW_TEST_TEXT = ("Este test lee los imports de cada archivo de Python y falla si alguno va contra la regla de las "
+                   "flechas (hacia el dominio). Así la regla se comprueba sola cada vez que pasas los tests. Léelo "
+                   "antes de aprobarlo: viene comentado.")
+
+
+class FreshStatic(StaticFiles):
+    """Los archivos de la página con «Cache-Control: no-cache»: el navegador (y la ventana del exe) puede guardarlos,
+    pero pregunta antes de usarlos. Sin esto, tras actualizar Grasp podía usar el JavaScript viejo con el HTML nuevo
+    y la página salía a medias. Preguntar cuesta poco: si no ha cambiado, el servidor responde «304» sin el archivo."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 class Element(BaseModel):
     """Una operación del editor de diseño: una ficha o una relación (app/design.py)."""
     type: Literal["ficha", "relacion"]
@@ -88,14 +104,15 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     app = FastAPI(title="Grasp")
     # Grasp lee archivos del disco: solo atiende peticiones dirigidas a este ordenador (evita ataques de "DNS rebinding")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", FreshStatic(directory=STATIC), name="static")
 
     def workspace_info():
         ws = services.session.workspace
         if ws is None:
             return {"root": None}
         return {"root": str(ws.root), "name": ws.root.name, "files": ws.list_files(), "map": services.project.map_status(),
-                "profile": services.session.profile.name, "plan": services.project.progress()}
+                "profile": services.session.profile.name, "plan": services.project.progress(),
+                "arrow_test": services.project.arrow_test_offer()}
 
     def keep_map_updated():
         """Hilo en segundo plano: cada pocos segundos, si el código cambió, actualiza ARQUITECTURA.md."""
@@ -108,7 +125,7 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
 
     @app.get("/")
     def index():
-        return FileResponse(STATIC / "index.html")
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/model")
     def model_status():
@@ -245,6 +262,16 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
 
     @app.get("/conversations/{conversation_id}/proposal")
     def get_proposal(conversation_id: int):
+        return {"proposal": services.proposals.get(conversation_id)}
+
+    @app.post("/conversations/{conversation_id}/arrow-test")
+    def propose_arrow_test(conversation_id: int):
+        """El test de las flechas, como cambio propuesto en esta conversación."""
+        try:
+            change = services.project.arrow_test_change()
+        except WorkspaceError as e:
+            raise HTTPException(400, str(e))
+        services.proposals.offer(conversation_id, [change], [ARROW_TEST_TEXT])
         return {"proposal": services.proposals.get(conversation_id)}
 
     @app.post("/conversations/{conversation_id}/proposal/quiz")

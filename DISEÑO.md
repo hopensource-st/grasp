@@ -301,7 +301,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Avisos del diseño y del modelo de datos (y diagrama entidad-relación a partir de los `.sql` del proyecto)
   - `domain/data_model.py`, `logic/design_checks.py`; los avisos salen en cada vista (diseño en Fichas y Clases y en la ficha que se edita; datos en Entidad-relación, también para «En el código»). Aceptar un aviso con un motivo llega con las decisiones del proyecto
   - Comprueba: dada una tabla sin clave primaria, cuando se evalúa, entonces sale el aviso con su porqué
-- [ ] Perfil por roles y test del import en los proyectos de la persona; avisos del manual en el código
+- [x] Perfil por roles y test del import en los proyectos de la persona; avisos del manual en el código
+  - `domain/roles.py` (una sola regla de las flechas para fichas, carpetas y test), perfil `ROLES` (se detecta con carpetas de tres roles o más), botón «Crear test de las flechas» que propone `tests/test_flechas.py` como cambio que se aprueba, y en `code_checks.py` los avisos del manual en Python y Java: dominio que toca el mundo, errores escondidos, textos mágicos repetidos y nombres que no dicen nada. Kotlin, más adelante
 - [ ] Decisiones del proyecto y «leer el diseño antes de proponer»
 - [ ] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
 - [ ] Modo Editar: documentos, tests y arreglos de hasta 10 líneas

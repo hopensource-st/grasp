@@ -10,19 +10,12 @@ from dataclasses import dataclass
 from grasp.domain.data_model import DataModel
 from grasp.domain.design import Card, Relation
 from grasp.domain.process import plain
+from grasp.domain.roles import WHY, allowed
 
 DESIGN, DATA = "diseño", "datos"
 MANY_COLLABORATORS = 5
 MAX_INHERITANCE = 2
 
-# De quién puede depender cada rol: las flechas van hacia dentro, hacia el dominio (la regla de las flechas de Grasp)
-ALLOWED = {
-    "dominio": {"dominio"},
-    "logica": {"dominio", "logica"},
-    "efectos": {"dominio", "efectos"},
-    "coordinacion": {"dominio", "logica", "efectos", "coordinacion"},
-    "frontera": {"dominio", "coordinacion", "frontera"},
-}
 
 
 @dataclass(frozen=True)
@@ -117,11 +110,10 @@ def design_checks(cards: tuple[Card, ...], relations: tuple[Relation, ...]) -> l
         role = _role(by_name[name])
         for other in sorted(needed):
             other_role = _role(by_name[other])
-            if role in ALLOWED and other_role in ALLOWED and other_role not in ALLOWED[role]:
+            if not allowed(role, other_role):
                 out.append(Check(DESIGN, show(name),
                                  f"«{show(name)}» ({role}) necesita a «{show(other)}» ({other_role}).",
-                                 "Las flechas entre roles van hacia dentro, hacia el dominio: así lo que más cambia "
-                                 "(pantallas, disco, red) no arrastra a lo que menos cambia (las reglas del problema).",
+                                 WHY[0].upper() + WHY[1:] + ".",
                                  f"Que sea «{show(other)}» quien use a «{show(name)}», o define junto a "
                                  f"«{show(name)}» una interfaz que «{show(other)}» implemente (inversión de "
                                  "dependencias)."))

@@ -16,6 +16,12 @@ from grasp.prompts.context import FINDINGS_HEADER
 SECURITY, CLEAN, DESIGN = "Seguridad", "Limpieza", "Diseño"
 SECRET_NAME = re.compile(r"(passw|contrase|clave|secret|token|api_?key)", re.I)
 MODEL_FOLDERS = {"model", "models", "modelo", "modelos", "domain"}
+# Las carpetas del dominio y de la lógica: el código de ahí no debería tocar el mundo (archivos, red, base de datos)
+CORE_FOLDERS = MODEL_FOLDERS | {"dominio", "core", "logic", "logica"}
+WORLD_MODULES = {"sqlite3", "requests", "httpx", "aiohttp", "urllib", "http", "socket", "subprocess", "shutil",
+                 "smtplib", "psycopg2", "pymysql", "sqlalchemy"}
+VAGUE_NAME = re.compile(r"(?:Manager|Helpers?|Utils?|Utilities|Data|Info|Misc|Stuff)$")
+MAGIC_REPEATS = 3  # el mismo texto comparado tantas veces: mejor un Enum
 MAX_FUNCTION_LINES = 40
 
 MESSAGES = {
@@ -44,8 +50,22 @@ MESSAGES = {
                              "Android Studio ya lo activa solo en las versiones de prueba."),
     "hardcoded_text": (CLEAN, "texto escrito directamente en el XML: va en `res/values/strings.xml` y se usa con "
                               "`@string/nombre`. Así cada texto está en un solo sitio y la app se puede traducir."),
-    "io_in_model": (DESIGN, "`print`/`input` en el Modelo: hablar con el usuario es trabajo de la Vista. "
-                            "El Modelo devuelve datos o lanza excepciones; la Vista los muestra."),
+    "world_in_core": (DESIGN, "el dominio o la lógica tocan el mundo (archivos, red, base de datos): así no se pueden "
+                              "probar sin montar todo eso, y cambiar de base de datos obliga a tocar las reglas del "
+                              "problema. Que lo haga una clase de efectos, y que el dominio reciba los datos ya leídos."),
+    "hidden_error": (DESIGN, "error escondido: devolver `None`, `-1` o `\"\"` cuando algo falla obliga a quien llama a "
+                             "acordarse de comprobarlo; si se olvida, el fallo aparece mucho después y lejos de su causa. "
+                             "Falla de forma ruidosa (fail loud): deja que la excepción suba o lanza una con el motivo "
+                             "(`raise ValueError(\"...\")` en Python, `throw new IllegalArgumentException(\"...\")` en Java)."),
+    "magic_string": (DESIGN, f"el mismo texto se compara en {MAGIC_REPEATS} sitios o más: si un día cambia, o se escribe "
+                             "mal en uno, el programa falla sin avisar. Subir por la escalera de tipos: un `Enum` "
+                             "(Python) o un `enum` (Java), que el intérprete y el editor comprueban por ti."),
+    "vague_name": (DESIGN, "nombre de clase que no dice nada (Manager, Helper, Utils, Data...): no cuenta cuál es su "
+                           "única responsabilidad, y por eso acaba recibiendo de todo. Ponle el nombre de lo que hace "
+                           "(`ValidadorDeContactos`, `RepositorioDeContactos`)."),
+    "io_in_model": (DESIGN, "`print`/`input` (o `System.out`) en el dominio, la lógica o el Modelo: hablar con el "
+                            "usuario es trabajo de la frontera (la Vista). El dominio devuelve datos o lanza "
+                            "excepciones; la frontera los muestra."),
 }
 
 
@@ -70,7 +90,8 @@ def check(path: str, code: str, lines: set[int] | None = None) -> list[Finding]:
     """Problemas encontrados en `code`. lines: si se da, solo los que empiezan en esas líneas."""
     suffix = PurePosixPath(path).suffix
     found = (_check_python(path, code) if suffix == ".py"
-             else _check_patterns(path, code, C_LIKE) if suffix in (".java", ".kt", ".cs")
+             else _check_java(path, code) if suffix == ".java"
+             else _check_patterns(path, code, C_LIKE) if suffix in (".kt", ".cs")
              else _check_patterns(path, code, ANDROID_XML) if suffix == ".xml" else [])
     return sorted({f for f in found if lines is None or f.line in lines}, key=lambda f: f.line)
 
@@ -97,10 +118,29 @@ def _check_python(path: str, code: str) -> list[Finding]:
         tree = ast.parse(code)
     except SyntaxError:
         return []  # código a medio escribir: de eso ya se encarga el modelo
-    in_model = bool(MODEL_FOLDERS & {p.lower() for p in PurePosixPath(path).parts[:-1]})
+    folders = {p.lower() for p in PurePosixPath(path).parts[:-1]}
+    in_core = bool(CORE_FOLDERS & folders)
     found = []
     add = lambda node, kind: found.append(Finding(path, node.lineno, kind))
+    compared: dict[str, list[int]] = {}  # texto → líneas donde se compara (para los textos mágicos)
     for node in ast.walk(tree):
+        if in_core and isinstance(node, (ast.Import, ast.ImportFrom)):
+            modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
+            if any(m.split(".")[0] in WORLD_MODULES for m in modules):
+                add(node, "world_in_core")
+        elif in_core and isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
+            add(node, "world_in_core")
+        if isinstance(node, ast.Compare):
+            for side in [node.left, *node.comparators]:
+                if isinstance(side, ast.Constant) and isinstance(side.value, str) and side.value:
+                    compared.setdefault(side.value, []).append(side.lineno)
+        elif isinstance(node, ast.ClassDef) and VAGUE_NAME.search(node.name):
+            add(node, "vague_name")
+        elif isinstance(node, ast.ExceptHandler) and len(node.body) == 1 and isinstance(node.body[0], ast.Return) \
+                and (node.body[0].value is None or isinstance(node.body[0].value, ast.Constant)
+                     and node.body[0].value.value in (None, -1, "")
+                     or isinstance(node.body[0].value, ast.UnaryOp) and getattr(node.body[0].value.operand, "value", 0) == 1):
+            add(node, "hidden_error")
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant) \
                 and isinstance(node.value.value, str) and node.value.value:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -117,7 +157,7 @@ def _check_python(path: str, code: str) -> list[Finding]:
             elif name == "system" and _name(getattr(node.func, "value", None)) == "os" \
                     or any(k.arg == "shell" and getattr(k.value, "value", False) is True for k in node.keywords):
                 add(node, "shell")
-            elif in_model and name in ("print", "input") and isinstance(node.func, ast.Name):
+            elif in_core and name in ("print", "input") and isinstance(node.func, ast.Name):
                 add(node, "io_in_model")
         elif isinstance(node, ast.ExceptHandler):
             silenced = len(node.body) == 1 and isinstance(node.body[0], ast.Pass)
@@ -128,6 +168,8 @@ def _check_python(path: str, code: str) -> list[Finding]:
                 add(node, "mutable_default")
             if node.end_lineno - node.lineno + 1 > MAX_FUNCTION_LINES:
                 add(node, "long_function")
+    # el aviso va en la última comparación: la que lo ha hecho saltar (la nueva, casi siempre)
+    found += [Finding(path, max(lines), "magic_string") for lines in compared.values() if len(lines) >= MAGIC_REPEATS]
     return found
 
 
@@ -145,9 +187,32 @@ ANDROID_XML = {  # manifiesto y layouts
 }
 
 
+JAVA = {  # además de C_LIKE: los avisos del manual
+    "hidden_error": re.compile(r'catch\s*\([^)]*\)\s*\{\s*(?://[^\n]*\s*)*return\s+(?:null|-1|""|false)?\s*;\s*\}'),
+    "vague_name": re.compile(r"\b(?:class|interface)\s+\w*(?:Manager|Helpers?|Utils?|Utilities|Data|Info|Misc|Stuff)\b"),
+}
+JAVA_CORE = {  # solo en las carpetas del dominio y de la lógica
+    "world_in_core": re.compile(r"^\s*import\s+(?:java\.io|java\.net|java\.sql|java\.nio\.file|javax\.swing|java\.awt)\.|"
+                                r"\bnew\s+(?:File(?:Reader|Writer|InputStream|OutputStream)?|Socket|URL)\s*\(", re.M),
+    "io_in_model": re.compile(r"\bSystem\.(?:out|err|in)\b"),
+}
+JAVA_COMPARED = re.compile(r'\.equals(?:IgnoreCase)?\(\s*("[^"\n]+")\s*\)|("[^"\n]+")\s*\.equals|\bcase\s+("[^"\n]+")\s*[:\-]')
+
+
 def _check_patterns(path: str, code: str, patterns: dict[str, re.Pattern]) -> list[Finding]:
     return [Finding(path, code.count("\n", 0, m.start()) + 1, kind)
             for kind, pattern in patterns.items() for m in pattern.finditer(code)]
+
+
+def _check_java(path: str, code: str) -> list[Finding]:
+    folders = {p.lower() for p in PurePosixPath(path).parts[:-1]}
+    found = _check_patterns(path, code, C_LIKE | JAVA)
+    if CORE_FOLDERS & folders:
+        found += _check_patterns(path, code, JAVA_CORE)
+    compared: dict[str, list[int]] = {}
+    for m in JAVA_COMPARED.finditer(code):
+        compared.setdefault(next(g for g in m.groups() if g), []).append(code.count("\n", 0, m.start()) + 1)
+    return found + [Finding(path, max(lines), "magic_string") for lines in compared.values() if len(lines) >= MAGIC_REPEATS]
 
 
 def review_note(findings: list[Finding]) -> str:

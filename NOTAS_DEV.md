@@ -1069,3 +1069,38 @@ En Chrome, con el proyecto de prueba: las cuentas, el cambio al poner millones d
 - que el diseño de Grasp no tiene avisos de datos.
 
 En Chrome, con una copia de los documentos de Grasp y un `.sql` con fallos: los avisos en Fichas, en la ficha que se edita y en Entidad-relación, con los dos diagramas dibujados.
+
+## Perfil por roles, test de las flechas y avisos del manual en el código
+
+**Una sola regla de las flechas** (`domain/roles.py`). Dice de quién puede depender cada rol: el dominio, de nadie; la lógica y los efectos, del dominio; la coordinación, de todos menos la frontera; la frontera, de la coordinación y del dominio. Antes vivía dentro de los avisos del diseño. Ahora la usan tres sitios, y por eso está en el dominio, donde todos pueden importarla: los avisos de las fichas, el perfil de proyecto (las carpetas del código) y el test que se crea en los proyectos. Si la regla cambia, cambia en los tres a la vez.
+
+**El perfil «por roles».** Es el quinto perfil, para proyectos organizados como Grasp. Se detecta si hay carpetas de **tres roles distintos o más** (`domain`/`dominio`, `logic`/`logica`, `effects`/`efectos`/`infra`, `app`/`services`, `web`/`ui`/`api`), en la raíz, en `src/` o un nivel más abajo. Con dos podría ser casualidad: un MVC con `domain/` y `ui/` sigue siendo MVC. El mapa agrupa los archivos por rol (el de la carpeta de rol más cercana) y marca los imports que van al revés. El propio Grasp se detecta así.
+
+**El test de las flechas** (`logic/arrow_test.py`). Si el proyecto es por roles y tiene Python, aparece el botón «Crear test de las flechas». Grasp prepara `tests/test_flechas.py` y lo enseña como cualquier cambio propuesto: con su diff y una explicación, y solo se escribe si la persona lo aprueba (`ProposalService.offer`).
+- **Qué hace:** lee los imports de cada archivo con el analizador de Python y falla si alguno va contra la regla. El mensaje del fallo dice qué archivo, qué línea y qué import.
+- **Por qué un test y no solo el mapa:** el mapa avisa si alguien lo mira; el test falla solo cada vez que se pasan los tests. La regla deja de depender de la memoria.
+- **Detalles que importan:** solo mira los imports del propio proyecto. Sin eso, `requests.adapters` caería en «adapters», que es una carpeta de efectos. También entiende los imports relativos (`from ..domain import x`). Lleva una lista de carpetas → rol que se puede ampliar, y viene comentado para quien lo lea por primera vez.
+
+**Los avisos del manual en el código** (`logic/code_checks.py`, solo en el código nuevo de cada paso, en Python y Java):
+- **Dominio que toca el mundo:** en las carpetas de dominio o lógica, imports de base de datos, red o procesos, `open()`, `print`/`input` o `System.out`. El dominio debe poder probarse sin nada de eso.
+- **Errores escondidos:** un `except`/`catch` que solo devuelve `None`, `null`, `-1` o `""`. El manual pide fallar de forma ruidosa (fail loud).
+- **Textos mágicos repetidos:** el mismo texto comparado tres veces o más. Es la escalera de tipos: mejor un `Enum`. El aviso va en la última comparación, que suele ser la nueva.
+- **Nombres que no dicen nada:** clases `...Manager`, `...Helper`, `...Utils`, `...Data`. `Metadata` no cuenta, porque «data» va dentro de la palabra.
+
+Kotlin se queda, por ahora, con los avisos de seguridad que ya tenía. En Python, el analizador (`ast`) entiende el código de verdad. En Java son expresiones regulares, que fallan más; por eso solo buscan formas muy concretas.
+
+**Probado con el propio Grasp:** salen siete `except` que devuelven `None` y la clase `FileInfo`. Ninguno de «el dominio toca el mundo», porque la separación por roles de Grasp lo cumple. Que salgan en el código que ya existía no molesta: en el uso normal solo se mira lo nuevo de cada paso.
+
+**Comprobado:** 11 tests:
+- la regla de las flechas;
+- la detección, también la del propio Grasp y la de un MVC con dos roles;
+- el mapa por roles;
+- el test generado, ejecutado de verdad sobre un proyecto de ejemplo: encuentra el import al revés y pasa cuando se arregla;
+- que se propone y no se escribe sin aprobarlo;
+- los cuatro avisos en Python y en Java.
+
+En Chrome: el botón aparece con el proyecto por roles y abre la propuesta con el diff del test y su explicación.
+
+**Algo que salió al probar:** Chrome había guardado en caché el `project.js` anterior y el botón no aparecía hasta forzar la recarga. Le puede pasar a cualquiera después de actualizar Grasp.
+
+**Arreglado:** la página y sus archivos se sirven con `Cache-Control: no-cache` (`FreshStatic` en `web/server.py`). El nombre engaña: **sí** se guardan en caché, pero el navegador pregunta antes de usarlos si han cambiado. Si no, el servidor responde «304 Not Modified» sin volver a mandar el archivo, así que apenas cuesta. Si han cambiado, llega el nuevo.

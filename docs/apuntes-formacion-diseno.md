@@ -28,12 +28,12 @@ reforzando y cuáles siguen flojas.
 | Fase del manual | Sesiones que la tocan |
 |---|---|
 | Pensar (frase completa, entender el problema) | 1 (nivel de sistema) |
-| Estructurar (cuatro roles, regla de la flecha) | 2 (la red como efecto), 3 (dónde vive el estado) |
-| Modelar (escalera de tipos, invariantes) | |
-| Blindar (fronteras, fallar en voz alta) | 2 (cada petición llega como un desconocido) |
-| Patrones (por dolor, escalera de la pereza) | 3 (primero vertical, después horizontal) |
+| Estructurar (cuatro roles, regla de la flecha) | 2 (la red como efecto), 3 (dónde vive el estado), 8 (la cola aísla los efectos; publicar y suscribirse sigue la flecha) |
+| Modelar (escalera de tipos, invariantes) | 4 (la forma de los datos, esquema), 7 (las invariantes deciden la clave de partición) |
+| Blindar (fronteras, fallar en voz alta) | 2 (cada petición llega como un desconocido), 4 (restricciones de la base; con NoSQL, la aplicación), 5 (la caché nunca decide; una sola fuente de verdad), 6 (CP como fallar alto y claro), 8 (idempotencia, cola de mensajes muertos) |
+| Patrones (por dolor, escalera de la pereza) | 3 (primero vertical, después horizontal), 4 (una base relacional y añadir solo cuando duela), 5 (caché solo cuando se ha medido el dolor), 7 (máquina más grande, réplicas y, al final, particionar) |
 | Cierre (checklist, depuración metódica) | |
-| Fuera del manual (ideas nuevas) | 1 (escala, compromisos nombrados), 2 (cadena de una petición, estado del servidor), 3 (escalado, elasticidad) |
+| Fuera del manual (ideas nuevas) | 1 (escala, compromisos nombrados), 2 (cadena de una petición, estado del servidor), 3 (escalado, elasticidad), 4 (modelos NoSQL, ACID, persistencia políglota), 5 (estrategias de caché, estampida, expulsión), 6 (CAP, PACELC, modelos de coherencia), 7 (replicación, particionado, particiones calientes), 8 (colas, contrapresión, publicar y suscribirse) |
 
 ---
 
@@ -541,6 +541,979 @@ o el único punto de fallo lo exijan, y siempre después de sacar el estado del 
   cliente? (Intuición: el token ahorra una consulta, pero cuesta más invalidarlo; por ejemplo,
   cerrar la sesión de alguien a la fuerza.)
 - Réplicas y particionado aparecen aquí solo de pasada. Seguramente tengan su propia lección.
+  *Respondida en la sesión 7.*
+
+### Sesión 4. Bases de datos: SQL o NoSQL
+
+- **Fecha**: 2026-12-07
+- **Fase del manual**: Modelar (la forma de los datos) y Blindar (quién garantiza que los datos
+  son correctos)
+
+**Idea central en una frase**
+
+SQL y NoSQL no son «lo viejo y lo nuevo» ni «lo lento y lo rápido». Son dos apuestas sobre qué
+sale más caro perder: la estructura estricta y la coherencia entre tablas, o la flexibilidad y el
+crecimiento horizontal sin esfuerzo.
+
+**Por qué hace falta saberlo**
+
+- La base de datos es de las decisiones más difíciles de deshacer. Cambiar de modelo cuando ya
+  hay datos y tráfico reales es una obra enorme, así que hay que elegir con razones, no por moda.
+- «NoSQL es más rápido» y «SQL no escala» son simplificaciones que llevan a elegir mal. Una base
+  NoSQL mal modelada puede ir más lenta que una relacional con buenos índices, y una relacional
+  llega mucho más lejos de lo que se cree antes de tener que particionar.
+- Cada tipo de dato tiene su forma natural. Pedidos, clientes y existencias, muy relacionados y
+  con coherencia estricta, encajan en un modelo. Registros de eventos o actividad, con mucho
+  volumen y forma suelta, encajan en otro. Meter datos en un molde que no es el suyo da problemas
+  que duran años.
+
+**Una imagen para recordarlo**
+
+Una biblioteca frente a un trastero con cajas etiquetadas.
+
+- En la **biblioteca** (SQL) cada libro tiene su ficha de catálogo con los mismos campos.
+  Puedes cruzar autor, tema y préstamos al momento y fiarte de que todo cuadra. A cambio, si
+  llega un tipo de material nuevo (discos, mapas), hay que rediseñar las fichas.
+- En el **trastero** (NoSQL) la etiqueta te lleva directa a la caja y dentro cabe lo que sea.
+  Guardar algo nuevo es inmediato y, si te quedas sin sitio, alquilas otro trastero. Pero nadie
+  comprueba que la caja «Navidad» tenga lo que crees, y preguntar «¿en qué cajas hay pilas?»
+  obliga a abrirlas todas.
+
+**Los conceptos, uno a uno**
+
+1. **Relacional (SQL).** Tablas con un esquema fijo: filas y columnas con tipo. Las relaciones
+   entre tablas se marcan con claves foráneas. Esa estructura permite los JOIN: juntar datos de
+   varias tablas en una sola consulta coherente.
+2. **ACID.** Las garantías que da una base relacional por defecto:
+   - **Atomicidad**: una transacción ocurre entera o no ocurre.
+   - **Coherencia** (*consistency*): los datos siempre cumplen las restricciones definidas.
+   - **Aislamiento** (*isolation*): dos transacciones a la vez no se estropean entre sí.
+   - **Durabilidad**: lo confirmado sobrevive a una caída.
+
+   Es justo lo que se necesita con dinero, existencias o cualquier dato donde una actualización a
+   medias sea inaceptable.
+3. **NoSQL es un paraguas, no una sola alternativa.** Debajo hay modelos muy distintos:
+   - **Documentos** (MongoDB): registros flexibles con forma de JSON.
+   - **Clave-valor** (Redis, DynamoDB): de una clave al valor, sin más consulta que buscar por
+     clave.
+   - **Columnas anchas** (Cassandra): filas con columnas flexibles, pensadas para volúmenes
+     enormes de escrituras.
+   - **Grafos** (Neo4j): nodos y relaciones, para consultas que recorren conexiones, como una
+     red de amistades.
+4. **El esquema flexible tiene precio.** En documentos y clave-valor se puede añadir un campo a
+   algunos registros sin migrar toda la base. Es muy útil cuando el producto cambia deprisa, pero
+   la responsabilidad de que los datos sean coherentes pasa de la base a la aplicación: nadie
+   obliga a que cada documento tenga los campos que esperas.
+5. **Por qué NoSQL gana a gran volumen.** Casi todas están pensadas desde el principio para
+   repartirse entre muchas máquinas con poca coordinación. Por eso suelen superar a una sola
+   relacional con muchísimas escrituras. No es que el modelo sea más rápido en sí.
+6. **Lo relacional también escala.** Réplicas de lectura, reserva de conexiones e incluso
+   particionado existen para SQL. Lo que se encarece al repartir los datos entre máquinas es
+   justo su punto fuerte: los JOIN y la coherencia entre filas dentro de una transacción. Esa es
+   la razón de verdad para ir a NoSQL a gran escala.
+7. **La pregunta es cómo se accede a los datos**, no cuál es mejor.
+   - Si se juntan entidades relacionadas todo el tiempo y la coherencia es estricta (un libro de
+     cuentas, un sistema de pedidos), encaja lo relacional.
+   - Si casi todo son búsquedas por una clave conocida, con muchísimo volumen y una forma que
+     cambia (sesiones, catálogo de productos, actividad), suele encajar mejor un modelo NoSQL.
+8. **Lo normal es usar varias.** Una relacional para el núcleo de transacciones (pedidos,
+   cuentas) y una NoSQL para un uso concreto de mucho volumen o forma flexible (caché de
+   sesiones, índice de búsqueda, registro de actividad). Usar la base adecuada para cada caso se
+   llama **persistencia políglota**.
+9. **La trampa de «así no diseño esquema».** El esquema sigue existiendo. Solo pasa de estar
+   impuesto por la base a ser un acuerdo implícito en el código, mucho más fácil de romper sin
+   querer y mucho más difícil de detectar cuando se rompe.
+
+**SQL frente a NoSQL**
+
+| | SQL (relacional) | NoSQL |
+|---|---|---|
+| Esquema | Fijo: columnas con tipo y claves foráneas | Flexible (documentos, clave-valor, columnas anchas, grafos) |
+| Garantías | ACID, segura para transacciones | Normalmente menos; la coherencia entre registros es cosa de la aplicación |
+| Consultas entre entidades | Naturales, con JOIN | Caras o imposibles; se diseña para la consulta concreta |
+| Crecer en horizontal | Difícil sin perder sus garantías | Pensado desde el principio |
+| Encaja con | Datos muy relacionados y coherencia estricta | Mucho volumen y acceso sencillo, normalmente por clave |
+
+**Cómo elegir, según el acceso a los datos**
+
+```mermaid
+flowchart TD
+    A[¿Cómo se accede a los datos?] --> B{¿Hacen falta JOIN y ACID estricto?}
+    B -- Sí --> SQL[Relacional]
+    B -- No --> C{¿Qué forma tiene el acceso?}
+    C -- Búsqueda por clave, volumen enorme --> KV[Clave-valor o columnas anchas]
+    C -- Forma flexible que cambia --> DOC[Documentos]
+    C -- Recorrer conexiones --> G[Grafos]
+```
+
+**Vocabulario**
+
+| Término | Qué significa | Ejemplo propio |
+|---|---|---|
+| ACID | Atomicidad, coherencia, aislamiento y durabilidad: lo que garantiza una transacción relacional | Una transferencia: o se resta de una cuenta y se suma en la otra, o no pasa nada |
+| Esquema (*schema*) | La estructura que deben cumplir los datos: tablas, columnas, tipos y relaciones | «Toda reserva tiene pista, fecha, hora y vecino» |
+| JOIN | Juntar filas de varias tablas por una columna relacionada | Reservas junto con el nombre de cada vecino |
+| Clave foránea (*foreign key*) | Columna que apunta a una fila de otra tabla; la base impide que apunte a algo que no existe | `reserva.vecino_id` apunta a `vecino.id` |
+| Base de documentos (*document store*) | Guarda documentos flexibles con forma de JSON; cada uno puede tener campos distintos | Un catálogo donde las camisetas tienen talla y los libros, ISBN |
+| Clave-valor (*key-value store*) | De una clave al valor, sin más | `sesion:8f3a` → datos de la sesión |
+| Columnas anchas (*wide-column store*) | Filas con columnas flexibles, para muchísimas escrituras | Millones de mensajes de chat por minuto |
+| Base de grafos (*graph database*) | Nodos y relaciones, para recorrer conexiones | «Amigos de mis amigos que viven en mi ciudad» |
+| Persistencia políglota (*polyglot persistence*) | Varias bases en un sistema, cada una para el acceso que mejor le va | Pedidos en SQL, sesiones en clave-valor |
+
+**Errores típicos**
+
+- Elegir NoSQL porque «suena más escalable» sin mirar si el acceso necesita JOIN y coherencia
+  estricta.
+- Creer que esquema flexible significa que no hay esquema. La aplicación sigue necesitando una
+  forma coherente; solo que nadie la impone.
+- Creer que lo relacional no escala. Réplicas, reserva de conexiones y hasta particionado lo
+  llevan muy lejos antes de que sea el cuello de botella.
+- Usar una sola NoSQL para todo, incluidos datos muy relacionados, en vez de una base distinta
+  para la parte que de verdad necesita otras garantías.
+
+**Dónde se ve en la práctica**
+
+- Bancos y pasarelas de pago llevan su libro de cuentas en bases relacionales: con dinero, ACID
+  no se negocia.
+- Las grandes tiendas en línea crearon bases clave-valor para el carrito y el catálogo cuando
+  particionar una relacional se volvió más costoso que renunciar a los JOIN.
+- Las redes sociales modelan las amistades como un grafo, porque «quién conoce a quién» es un
+  problema de recorrer conexiones.
+- Algunas plataformas de chat pasaron sus mensajes a bases de columnas anchas para aguantar
+  miles de millones de escrituras sin particionar una relacional a mano.
+
+**Ejemplo trabajado: los datos de una tienda en línea pequeña**
+
+Se decide dato a dato, según cómo se accede a cada uno:
+
+| Dato | Cómo se accede | Elección | Por qué |
+|---|---|---|---|
+| Clientes, pedidos, existencias, pagos | Se cruzan entre sí; nunca puede quedar un pedido cobrado sin restar existencias | Relacional | Hacen falta JOIN y ACID |
+| Carrito y sesión | Por la clave de la sesión, muchas veces por minuto; si se pierde, molesta pero no es grave | Clave-valor | Búsqueda por clave, rápida, sin cruces |
+| Catálogo | Cada tipo de producto tiene atributos distintos (talla, ISBN, voltaje) | Documentos, o relacional con un campo flexible | La forma cambia de un producto a otro |
+| Registro de visitas | Solo se escribe, muchísimo, y se analiza después | Columnas anchas, cuando el volumen lo pida | Escrituras masivas, sin cruces |
+| «Quien compró esto también compró» | Recorrer relaciones entre compras | Grafos, solo si llega a hacer falta | Es un problema de recorrer conexiones |
+
+Conclusión del ejemplo: se empieza con una sola base relacional para todo lo importante, que es lo
+más sencillo, y se añade otra base solo cuando un dato concreto la pide. Se elige dato a dato, no
+para todo el sistema de golpe.
+
+Volviendo al polideportivo de la sesión 3: dos vecinos reservan la misma pista a la misma hora en
+el mismo segundo. El aislamiento de ACID, junto con una restricción de unicidad (pista, fecha,
+hora), hace que una reserva entre y la otra reciba un error claro. Sin eso, las dos creerían que
+han reservado.
+
+**Relación con el manual**
+
+- **Lo confirma**: las **invariantes** del manual son lo que una base relacional impone con sus
+  restricciones (claves foráneas, unicidad, no nulo). Es blindar en la capa de datos.
+- **Lo amplía**: con NoSQL, esas invariantes no desaparecen; pasan a la aplicación. Hay que
+  blindarlas en la frontera y en el dominio, o nadie lo hará. Es el punto 9 de la lección
+  visto desde el manual.
+- **Lo confirma**: empezar con una sola base relacional y añadir otras solo cuando duela es la
+  escalera de la pereza.
+- **Es nuevo**: los cuatro modelos NoSQL, ACID con nombre y elegir según cómo se accede a los
+  datos.
+
+**Dudas abiertas**
+
+- Las bases relacionales modernas admiten columnas con JSON. ¿Hasta dónde sirve ese término medio
+  antes de que compense una base de documentos de verdad? *(Esto no viene en la lección; es una
+  pregunta nuestra.)*
+- La lección dice que NoSQL suele dar menos garantías de coherencia, pero no explica cuáles da.
+  Seguramente venga una lección sobre coherencia (por ejemplo, coherencia eventual).
+  *Respondida en la sesión 6: muchas NoSQL dan coherencia eventual y eligen AP.*
+
+### Sesión 5. Cachés y cómo se invalidan
+
+- **Fecha**: 2026-12-07
+- **Fase del manual**: Patrones (una caché es una solución a un dolor concreto) y Blindar (una
+  segunda copia de la verdad que puede mentir)
+
+**Idea central en una frase**
+
+Una caché solo ayuda si casi siempre acierta y es barato consultarla. Cada estrategia de caché
+responde de una forma distinta a la misma pregunta: cuando cambia el dato original, ¿cómo se
+entera la caché y qué ve quien lee mientras tanto?
+
+**Por qué hace falta saberlo**
+
+- La base de datos es lenta comparada con la memoria, y hay datos (un perfil, la página de un
+  producto, una publicación popular) que se leen muchísimo más de lo que cambian. Volver a
+  buscarlos en cada lectura gasta una capacidad que una caché ahorraría.
+- En cuanto se pone una caché hay **dos copias de la verdad**, y hay que decidir qué pasa cuando
+  cambia la original: ¿la copia se actualiza al momento, al rato, o se queda vieja sirviendo
+  datos falsos hasta que alguien se da cuenta?
+- Hay una frase muy citada entre informáticos: las dos cosas difíciles de la informática son
+  invalidar cachés y poner nombres. No es una broma: mantener una caché correcta con lecturas y
+  escrituras a la vez es un problema difícil de verdad, no un detalle para el final.
+
+**Una imagen para recordarlo**
+
+La pizarra en la puerta de un bar con los platos del día. La cocina es la fuente de verdad; la
+pizarra, la caché. Los clientes miran la pizarra en vez de entrar a preguntar a cocina, que es
+más rápido. Pero cuando se acaba la paella, la pizarra miente hasta que alguien la tacha.
+
+- Si quien la tacha es el cocinero en el mismo momento en que se acaba: **invalidación
+  explícita**.
+- Si se borra entera cada hora y se vuelve a preguntar a cocina: **TTL**.
+- Si se borra a la vez que entran treinta clientes, y los treinta van a preguntar a cocina al
+  mismo tiempo: **estampida**.
+
+**Los conceptos, uno a uno**
+
+1. **Cache-aside (carga perezosa).** El patrón más común. La aplicación mira la caché; si no
+   está (fallo), lee de la base de datos y guarda el resultado en la caché para la próxima vez.
+   Las lecturas son rápidas después del primer fallo, pero la caché y la base pueden
+   desincronizarse si el dato cambia por un camino que no pasa por aquí.
+2. **Escritura simultánea (*write-through*).** Cada escritura va a la caché y a la base a la
+   vez, y no se da por terminada hasta que están las dos. La caché siempre coincide con la base,
+   pero cada escritura paga lo que tardan dos sistemas en vez de uno.
+3. **Escritura diferida (*write-back* o *write-behind*).** La escritura va a la caché, se da por
+   terminada y llega a la base más tarde, en segundo plano. Escribir es rápido, pero si la caché
+   cae antes de volcar los datos, se pierden. Hay que diseñarlo con mucho cuidado.
+4. **TTL (tiempo de vida).** La invalidación más sencilla: cada entrada caduca sola pasado un
+   tiempo y obliga a leer otra vez de la fuente. No hace falta lógica de invalidación, pero la
+   caché puede servir datos viejos durante todo ese tiempo. Elegir el TTL es un compromiso entre
+   datos viejos y carga en la base.
+5. **Invalidación explícita.** La aplicación borra o actualiza la entrada en el momento en que
+   cambia el dato. Por ejemplo, cuando alguien edita su perfil, ese mismo camino borra el perfil
+   de la caché y la siguiente lectura va a la base. Es más coherente que el TTL, pero obliga a
+   encontrar y borrar **todas** las entradas afectadas por cada escritura, y eso se complica
+   deprisa cuando los datos de la caché dependen unos de otros.
+6. **Estampida (*cache stampede* o *thundering herd*).** Una entrada muy popular caduca y una
+   avalancha de peticiones falla a la vez, todas van a la base al mismo instante para rellenarla y
+   la tumban. Soluciones: un cerrojo para que solo una petición rellene mientras las demás
+   esperan, o escalonar los TTL para que no caduque todo en el mismo segundo.
+7. **Política de expulsión (*eviction policy*).** Decide qué se saca cuando la caché se llena,
+   no cuando un dato envejece. La más habitual es **LRU** (lo usado hace más tiempo): sale lo que
+   lleva más rato sin usarse, suponiendo que lo usado hace poco se volverá a usar pronto.
+8. **Dónde se pone la caché.** En el navegador (cabeceras de caché de HTTP), en la CDN, delante
+   del servidor de aplicación (Redis, Memcached) o dentro de la memoria de un proceso. Cuanto más
+   cerca del cliente, más rápida, pero cabe menos y la comparten menos clientes.
+9. **Qué se guarda en caché importa tanto como el cómo.** Compensa con datos que se leen mucho
+   más de lo que se escriben y que aguantan algo de retraso. No compensa con datos que cambian
+   casi en cada lectura o que no pueden estar ni un poco desfasados, como un saldo en tiempo
+   real: la caché añade complejidad y riesgo sin apenas aciertos.
+
+**Las estrategias de escritura, frente a frente**
+
+| | Escritura simultánea (*write-through*) | Escritura diferida (*write-back*) |
+|---|---|---|
+| Cómo | A caché y base a la vez | A la caché ya; a la base, después |
+| Coherencia | Siempre coinciden | La base va por detrás |
+| Velocidad al escribir | Más lenta: dos sistemas | Rápida |
+| Riesgo | Ninguno nuevo | Perder datos si la caché cae antes de volcar |
+
+**Las formas de invalidar, frente a frente**
+
+| | TTL | Invalidación explícita |
+|---|---|---|
+| Cómo se entera la caché | No se entera: caduca sola | Quien escribe la avisa |
+| Datos viejos | Como mucho, durante el TTL | Casi nunca, si no se olvida ninguna entrada |
+| Complejidad | Mínima | Crece con las dependencias entre datos |
+| Encaja con | Datos donde un retraso no importa | Datos donde un retraso cuesta dinero o confianza |
+
+**Cache-aside en una lectura**
+
+```mermaid
+flowchart LR
+    A[Mirar la caché] -->|está| F[Devolver]
+    A -->|no está o caducó| B[Leer de la base]
+    B --> C[Guardar en la caché]
+    C --> F
+```
+
+**Vocabulario**
+
+| Término | Qué significa | Ejemplo propio |
+|---|---|---|
+| Caché | Copia rápida de datos que viven en otro sitio más lento | La pizarra de la puerta del bar |
+| Fuente de verdad (*source of truth*) | El sitio donde el dato es correcto por definición | La cocina; la base de datos |
+| Acierto y fallo (*hit* y *miss*) | Encontrar o no el dato en la caché | Mirar la pizarra y ver el plato, o tener que preguntar en cocina |
+| Tasa de aciertos (*hit rate*) | Qué parte de las lecturas encuentran el dato en la caché | 9 de cada 10 lecturas no llegan a la base |
+| Cache-aside | Mirar la caché; si falla, leer la base y guardar en caché | El patrón por defecto |
+| Escritura simultánea (*write-through*) | Escribir en caché y base a la vez antes de dar por terminado | Cambiar el precio en la base y en la caché en la misma operación |
+| Escritura diferida (*write-back*) | Escribir en la caché ya y en la base después | Contador de visitas que se vuelca a la base cada minuto |
+| TTL (*time to live*) | Tiempo tras el que una entrada caduca sola | Los horarios del polideportivo se guardan un día |
+| Dato viejo (*stale data*) | Copia que ya no coincide con la fuente de verdad | La pizarra anuncia paella cuando ya no queda |
+| Estampida (*cache stampede*) | Muchas peticiones fallan a la vez y saturan la base al rellenar | Treinta clientes preguntando a cocina en el mismo momento |
+| Política de expulsión (*eviction policy*) | Qué se saca cuando la caché se llena; lo normal, LRU | Se borra de la pizarra el plato que nadie pide desde hace horas |
+
+**Errores típicos**
+
+- Poner una caché sin un plan de invalidación y conformarse con «ya caducará» para datos donde el
+  retraso sí importa.
+- Un TTL tan largo que la gente ve datos claramente viejos, o tan corto que la caché casi no
+  quita carga a la base, sin haber elegido ese compromiso a propósito.
+- No pensar en la estampida: una sola clave popular que caduca provoca un pico de carga en la
+  base justo cuando menos se lo puede permitir.
+- Guardar en caché datos que cambian casi en cada lectura: complejidad y riesgo de incoherencia
+  a cambio de casi ningún acierto.
+- Olvidar que la caché es una segunda copia de la verdad: **todos** los caminos que escriben el
+  dato tienen que ocuparse de la caché, no solo el principal.
+
+**Dónde se ve en la práctica**
+
+- Las redes sociales y los foros grandes guardan en Redis o Memcached el contenido popular para
+  que millones de lecturas del mismo dato no lleguen a la base.
+- Las CDN guardan los archivos estáticos con TTL durante minutos o días sin preguntar al
+  servidor de origen.
+- Las redes sociales ponen una capa de caché delante de su base de relaciones, porque casi todo
+  se lee muchísimo más de lo que se edita.
+- Las tiendas en línea grandes guardan mucho en caché, pero invalidan con cuidado precios y
+  existencias, porque enseñar un precio viejo es un problema de negocio. TTL o invalidación
+  explícita depende de lo caro que salga el dato viejo.
+
+**Ejemplo trabajado: cachés en la web del polideportivo**
+
+Se decide dato a dato, según cuánto se lee, cuánto cambia y cuánto cuesta que esté viejo:
+
+| Dato | Se lee / cambia | ¿Cuánto cuesta que esté viejo? | Decisión |
+|---|---|---|---|
+| Horarios, tarifas y normas | Muchísimo / casi nunca | Poco | Caché en navegador y CDN con TTL largo (un día) e invalidación explícita al publicar cambios |
+| Pistas libres de la semana | Muchísimo el lunes a las 9 / en cada reserva | Medio: ves libre una pista que ya no lo está | Cache-aside con TTL corto (unos segundos) y se borra al reservar esa pista |
+| Saldo del monedero de cada vecino | Poco / en cada pago | Alto: dinero | Sin caché; siempre de la base |
+| Contador de visitas a la web | Poco / muchísimo | Ninguno | Escritura diferida: se suma en memoria y se vuelca cada minuto |
+
+Dos detalles importantes:
+
+- **La caché nunca decide.** Aunque la caché diga que la pista está libre, la reserva la
+  confirma la base de datos con su restricción de unicidad (sesión 4). Si la caché mentía, el
+  vecino recibe un error claro, no una reserva doble.
+- **La estampida del lunes a las 9.** Todo el mundo pide las pistas libres en el mismo minuto.
+  Si la entrada caduca justo entonces, cientos de peticiones van a la base a la vez. Solución: un
+  cerrojo para que solo una petición rellene la caché. *(Idea nuestra, no viene en la lección:
+  rellenar la caché un poco antes de las 9, «calentarla», para que nadie la encuentre vacía.)*
+
+Conclusión del ejemplo: no todo merece caché. La pregunta es cuánto se lee frente a cuánto
+cambia y cuánto cuesta un dato viejo. Y lo que importa de verdad (dinero, reservas) lo decide
+siempre la fuente de verdad, no la copia.
+
+**Relación con el manual**
+
+- **Lo confirma**: una caché es un **patrón por dolor**. Se pone cuando se ha medido que la base
+  no da abasto (sesión 2: medir antes de culpar), no por si acaso. Antes, lo sencillo: índices o
+  una consulta mejor.
+- **Lo amplía**: el manual pide una sola fuente de verdad para cada dato. Una caché rompe esa
+  regla a propósito, así que hay que dejar escrito cuál es la fuente de verdad y que las
+  decisiones importantes se toman siempre contra ella. Eso es **blindar**.
+- **Lo amplía**: «todos los caminos que escriben tienen que ocuparse de la caché» es un buen
+  motivo para que solo haya **un** sitio en el código que escriba cada dato. Si hay varios, a
+  alguno se le olvidará invalidar.
+- **Es nuevo**: las estrategias de escritura e invalidación, la estampida, las políticas de
+  expulsión y dónde colocar la caché.
+
+**Dudas abiertas**
+
+- Con cache-aside, si alguien escribe justo entre que otra petición lee de la base y guarda en
+  la caché, ¿puede quedar guardado el valor viejo? La lección dice que esto es difícil con
+  lecturas y escrituras a la vez, pero no explica cómo se evita.
+- Al escribir un dato, ¿es mejor borrar la entrada de la caché o actualizarla con el valor nuevo?
+  *(Pregunta nuestra.)*
+
+### Sesión 6. Modelos de coherencia y el teorema CAP
+
+- **Fecha**: 2026-12-07
+- **Fase del manual**: Blindar (qué hace el sistema cuando algo falla) y fuera del manual (nivel
+  de sistema)
+
+**Idea central en una frase**
+
+CAP no es un menú del que se eligen dos platos. Las particiones de red van a pasar se planeen o
+no, así que la elección real de todo sistema repartido es qué hace durante una: seguir
+contestando aunque pueda equivocarse, o negarse a contestar hasta estar seguro.
+
+**Por qué hace falta saberlo**
+
+- En cuanto un sistema ocupa más de una máquina unidas por red, esa red puede fallar: se cae un
+  enlace, un centro de datos se queda aislado. El sistema tiene que decidir qué hacer en ese
+  momento; no hay sistema repartido que se libre de esa decisión.
+- «Coherencia» suena a algo bueno sin más, pero tiene grados (fuerte, eventual y puntos
+  intermedios). La más fuerte choca con estar disponible o ser rápido. Tratarla como gratis o
+  como todo o nada lleva a diseños que prometen más de lo que pueden cumplir.
+- CAP es de las ideas peor citadas del diseño de sistemas. Malentender la tolerancia a
+  particiones (que en un sistema repartido real no es opcional) lleva a conclusiones falsas como
+  «hemos elegido CA».
+
+**Una imagen para recordarlo**
+
+Un grupo de amigos de viaje con un fondo común. Dos de ellos llevan las cuentas, cada uno en su
+libreta, y las cuadran por mensajes cada vez que alguien paga. Un día van por separado a una zona
+sin cobertura: eso es la **partición**. Cada uno tiene que decidir:
+
+- **No pagar nada con el fondo hasta recuperar cobertura** y poder confirmar el saldo. Las
+  cuentas nunca fallan, pero mientras tanto el fondo no sirve (**CP**).
+- **Seguir pagando y apuntando en su libreta**, y cuadrar al volver. El fondo sigue sirviendo,
+  pero al juntar las libretas pueden descubrir que entre los dos han gastado más de lo que había
+  (**AP**).
+
+Cuando hay cobertura no hay dilema: confirman y pagan. El dilema solo existe durante el corte.
+
+**Los conceptos, uno a uno**
+
+1. **El teorema CAP.** Un sistema de datos repartido solo puede garantizar dos de estas tres
+   propiedades a la vez:
+   - **Coherencia** (*consistency*): toda lectura ve la última escritura, o da error.
+   - **Disponibilidad** (*availability*): toda petición recibe una respuesta que no es un error.
+   - **Tolerancia a particiones** (*partition tolerance*): el sistema sigue funcionando aunque
+     se pierdan o se retrasen mensajes entre sus máquinas.
+2. **La P no es opcional.** En cualquier sistema repartido real acabará habiendo particiones: un
+   cable cortado, un centro de datos aislado, un router que falla. Así que la elección real,
+   durante una partición, es entre coherencia y disponibilidad: **CP o AP**.
+3. **CP**: durante una partición elige coherencia. Prefiere no contestar (o dar un error) antes
+   que devolver datos viejos o contradictorios. Es lo correcto cuando equivocarse es peor que no
+   estar disponible, como en un libro de cuentas.
+4. **AP**: durante una partición elige disponibilidad. Sigue contestando con los datos que tiene
+   en su lado, aunque no coincidan con los del otro, y **reconcilia** las diferencias después. Es
+   lo correcto cuando seguir respondiendo importa más que un desfase momentáneo, como un
+   contador de «me gusta».
+5. **Coherencia fuerte**: toda lectura devuelve la última escritura, como si solo hubiera una
+   copia del dato, conteste la máquina que conteste. Es el modelo más fácil de razonar y el más
+   caro de ofrecer con copias lejanas entre sí.
+6. **Coherencia eventual**: si dejan de llegar escrituras, todas las copias acaban teniendo el
+   mismo valor con el tiempo. Pero una lectura justo después de escribir puede devolver un valor
+   viejo en alguna copia. Es mucho más débil, pero a menudo basta y es muchísimo más barata a
+   gran escala.
+7. **Hay puntos intermedios.**
+   - **Leer lo que uno escribe** (*read-your-writes*): cada persona ve siempre sus propios
+     cambios recientes, aunque los demás todavía no.
+   - **Coherencia causal**: las operaciones que dependen unas de otras se ven en el mismo orden
+     para todos; las que no tienen relación pueden verse en distinto orden. Por ejemplo, nadie ve
+     una respuesta antes que la pregunta a la que responde.
+
+   Los sistemas reales suelen elegir un punto concreto de este abanico, no uno de los dos
+   extremos del libro.
+8. **CAP solo habla de lo que pasa durante una partición.** Con la red sana, casi todos los
+   sistemas ofrecen coherencia fuerte y alta disponibilidad a la vez. El dilema solo aparece
+   durante el corte, y por eso es fácil diseñar sin tenerlo en cuenta: todo funciona hasta el día
+   en que no.
+9. **PACELC amplía CAP.** Si hay partición (**P**), se elige entre disponibilidad (**A**) y
+   coherencia (**C**). Si no (**E**, *else*), sigue habiendo que elegir entre rapidez (**L**,
+   *latency*) y coherencia (**C**), porque mantener copias con coherencia fuerte exige
+   coordinarse, y eso lleva tiempo. El dilema no es solo de los días de avería: en el día a día
+   se paga en espera.
+
+**Una advertencia de vocabulario** *(nuestra, no viene en la lección)*: la C de CAP no es la C de
+ACID (sesión 4). En ACID, coherencia significa que los datos cumplen las restricciones. En CAP,
+que toda lectura ve la última escritura. Misma palabra, dos ideas distintas.
+
+**CP frente a AP durante una partición**
+
+| | CP (coherencia antes que disponibilidad) | AP (disponibilidad antes que coherencia) |
+|---|---|---|
+| Qué hace | Rechaza o retrasa peticiones | Sigue contestando con sus datos locales |
+| Garantiza | Ninguna lectura vieja ni contradictoria | Que siempre hay respuesta |
+| Precio | Algunas peticiones fallan | Datos viejos un rato; hay que reconciliar al volver |
+| Encaja con | Dinero, existencias, reservas: equivocarse es peor que tardar | Redes sociales, contadores, «en línea / desconectado» |
+
+**Qué hace una máquina cuando detecta una partición**
+
+```mermaid
+flowchart TD
+    A[Partición de red] --> B{¿Equivocarse es peor que no estar disponible?}
+    B -- Sí, p. ej. un libro de cuentas --> CP[CP: rechazar o dar error]
+    B -- No, p. ej. un contador de me gusta --> AP[AP: contestar con los datos locales]
+    CP --> C[Ninguna lectura vieja; algunas peticiones fallan]
+    AP --> D[Siempre contesta; puede ir algo atrasado]
+    D --> E[Reconciliar cuando se cure la partición]
+```
+
+**El abanico de la coherencia**, de más débil a más fuerte
+
+| Modelo | Qué garantiza | Ejemplo propio |
+|---|---|---|
+| Eventual | Al final todas las copias coinciden, si dejan de llegar escrituras | El contador de visitas llega bien al cabo de unos segundos |
+| Leer lo que uno escribe | Tú ves siempre tus propios cambios | Reservas una pista y aparece en «Mis reservas» al momento |
+| Causal | Lo que depende de otra cosa se ve después de ella, para todos | Nadie ve «¡Gracias!» antes que el mensaje al que responde |
+| Fuerte | Toda lectura ve la última escritura, en cualquier copia | El saldo de una cuenta |
+
+**Vocabulario**
+
+| Término | Qué significa | Ejemplo propio |
+|---|---|---|
+| Teorema CAP | Con una partición, un sistema repartido no puede ser a la vez coherente y disponible; como las particiones son inevitables, se elige entre CP y AP | Las libretas del viaje sin cobertura |
+| Partición (*partition*) | Fallo de red que separa las máquinas en grupos que no se pueden comunicar | Dos centros de datos que pierden la conexión entre ellos |
+| Coherencia fuerte (*strong consistency*) | Toda lectura ve la última escritura, conteste quien conteste | Como si solo hubiera una libreta |
+| Coherencia eventual (*eventual consistency*) | Las copias acaban coincidiendo si dejan de llegar escrituras; mientras, puede leerse algo viejo | La réplica de lectura va unos segundos por detrás (sesión 3) |
+| Reconciliar (*reconcile*) | Juntar las versiones de dos lados que han divergido y decidir el resultado | Cuadrar las dos libretas al recuperar cobertura |
+| PACELC | Con partición, disponibilidad o coherencia; sin ella, rapidez o coherencia | Replicar en síncrono es más coherente, pero cada escritura espera a la copia |
+
+**Errores típicos**
+
+- Decir que un sistema «elige CA», como si la tolerancia a particiones fuera opcional. Todo
+  sistema repartido real acabará teniendo una partición y necesita un comportamiento definido
+  para ese momento.
+- Creer que la coherencia eventual es «igual que la fuerte pero un poco más lenta». Solo
+  garantiza que las copias coinciden **si dejan de llegar escrituras**; con carga continua se
+  pueden leer datos claramente viejos o contradictorios.
+- Aplicar el mismo modelo de coherencia a todo el sistema. Cada dato (un saldo, un contador de
+  «me gusta») merece su propio punto del abanico.
+- Usar CAP para discutir la rapidez en funcionamiento normal. CAP habla de las particiones; el
+  día a día es cosa de PACELC.
+
+**Dónde se ve en la práctica**
+
+- Las bases NoSQL de clave-valor y de columnas anchas más conocidas tiran a AP: coherencia
+  eventual por defecto y disponibles aunque falle la red. Encaja con carritos de compra y muros
+  de actividad.
+- Las bases relacionales con replicación síncrona, y alguna base global que usa relojes muy
+  sincronizados, tiran a CP: prefieren la corrección aunque cueste disponibilidad o rapidez.
+- Los sistemas que guardan la configuración de un clúster y eligen qué máquina manda son CP a
+  propósito: prefieren dejar de contestar antes que arriesgarse a que dos máquinas crean a la vez
+  que son la que manda.
+- Una gran tienda en línea diseñó su carrito para seguir disponible durante las particiones:
+  mejor que el carrito muestre algo un poco desfasado que dejar al cliente sin poder comprar.
+
+**Ejemplo trabajado: la web del polideportivo con una réplica**
+
+Desde la sesión 3, el polideportivo tiene una base principal y una réplica de lectura. Un día el
+servidor de aplicación pierde la conexión con la principal, pero sigue viendo la réplica. Eso es
+una partición. Se decide dato a dato:
+
+| Acción | ¿Equivocarse es peor que no contestar? | Elección | Qué ve el vecino |
+|---|---|---|---|
+| Reservar una pista | Sí: dos reservas para la misma pista | CP | «Ahora no se puede reservar; inténtalo en unos minutos» |
+| Pagar con el monedero | Sí: dinero | CP | Un error claro; no se cobra nada |
+| Ver horarios y tarifas | No | AP | Los datos de la réplica, sin más |
+| Ver pistas libres | No mucho: la reserva la confirma la principal | AP | Los datos de la réplica, con un aviso de que pueden estar atrasados |
+| Contador de visitas | No | AP | Se suma en local y se reconcilia al volver |
+
+Y en un día normal, sin partición (PACELC):
+
+- La réplica va unos segundos por detrás de la principal: **coherencia eventual** para las
+  lecturas. Para «pistas libres» basta.
+- Pero cuando un vecino acaba de reservar, su página «Mis reservas» tiene que enseñarle la
+  reserva al momento, o pensará que no ha funcionado y volverá a reservar. Hace falta **leer lo
+  que uno escribe**: esa página, justo después de reservar, se lee de la principal.
+- Si se quisiera que la réplica nunca fuera por detrás (replicación síncrona), cada reserva
+  tardaría más, porque esperaría a la copia. Es el compromiso entre rapidez y coherencia.
+
+Conclusión del ejemplo: igual que en las sesiones 4 y 5, se decide **dato a dato**. La pregunta
+clave es la misma de siempre: ¿qué es peor para este dato, equivocarse o no contestar?
+
+**Relación con el manual**
+
+- **Lo confirma**: elegir CP es el **fallar alto y claro** del manual. Mejor un error explícito
+  («ahora no se puede reservar») que seguir con datos que pueden estar mal.
+- **Lo amplía**: elegir AP obliga a pensar de antemano cómo se reconcilia, y esa regla es una
+  invariante más del diseño («si dos lados venden la última unidad, el segundo pedido se
+  cancela y se avisa»). Si no se escribe, nadie la cumple.
+- **Patrón que se repite** *(observación nuestra)*: las sesiones 4, 5 y 6 terminan en lo mismo.
+  No se elige una base, una caché o una coherencia para todo el sistema, sino **para cada dato**,
+  según lo que cuesta que esté mal. Probablemente merezca un apartado propio cuando hagamos el
+  repaso.
+- **Es nuevo**: CAP, PACELC y el abanico de modelos de coherencia.
+
+**Dudas abiertas**
+
+- ¿Cómo se reconcilia en la práctica en un sistema AP cuando los dos lados han cambiado el mismo
+  dato? ¿Gana el último, se juntan los cambios o se le pregunta a la persona?
+- ¿Cómo detecta una máquina que hay una partición y no que el otro lado simplemente va lento?
+
+### Sesión 7. Replicación y particionado de bases de datos
+
+- **Fecha**: 2026-12-07
+- **Fase del manual**: Patrones (escalera de la pereza aplicada a la base de datos) y Modelar
+  (la clave de partición sigue a las invariantes)
+
+**Idea central en una frase**
+
+Replicar es copiar los mismos datos en más máquinas, para que más gente lea a la vez y para
+sobrevivir a una caída. Particionar es repartir datos distintos entre más máquinas, para poder
+escribir y guardar más. Son dos problemas distintos, y los sistemas grandes acaban necesitando
+las dos cosas.
+
+**Por qué hace falta saberlo**
+
+- Una sola base de datos tiene un techo de lecturas a la vez y es un único punto de fallo: si
+  cae, caen todas las lecturas y escrituras.
+- También tiene un techo de datos que puede guardar y de escrituras por segundo que puede
+  absorber. Ahí no ayudan las copias: si los datos ya no caben en una máquina, más copias de lo
+  mismo no cambian nada.
+- Confundir los dos problemas (creer que replicar arregla las escrituras, o que particionar
+  arregla la disponibilidad de las lecturas) lleva a atacar el cuello de botella equivocado.
+
+**Una imagen para recordarlo**
+
+Los papeles de un ayuntamiento.
+
+- **Replicar** es el boletín municipal. Solo el ayuntamiento lo redacta (el líder), y cada
+  biblioteca de barrio tiene una copia para consultarla (los seguidores). Más copias, más vecinos
+  leyendo a la vez, y si una se moja quedan otras. Pero la copia de la biblioteca llega con un
+  poco de retraso.
+- **Particionar** es repartir los expedientes del padrón entre las oficinas de distrito: cada
+  una guarda solo los de su zona. Ninguna oficina tiene todo, así que hay que saber a cuál ir. Y
+  una pregunta como «¿cuántos vecinos nacieron en 1990 en toda la ciudad?» obliga a ir a todas.
+  Si un barrio nuevo crece mucho, su oficina se colapsa mientras las demás están tranquilas.
+
+**Los conceptos, uno a uno**
+
+1. **Líder y seguidores** (*leader-follower* o *primary-replica*). Una máquina, el líder, acepta
+   todas las escrituras. Una o más seguidoras copian sus datos y normalmente atienden lecturas.
+   Mejora al momento la capacidad de lectura y da redundancia: si el líder muere, se asciende a
+   una seguidora.
+2. **Síncrona o asíncrona.**
+   - **Síncrona**: el líder espera a que al menos una seguidora confirme antes de dar la
+     escritura por buena. Más segura, más lenta.
+   - **Asíncrona**: el líder confirma al momento y copia en segundo plano. Más rápida, pero si el
+     líder muere antes de copiar, se pierden las últimas escrituras.
+
+   Es el compromiso entre rapidez y coherencia de PACELC (sesión 6).
+3. **Réplicas de lectura y su retraso.** Quitan lecturas al líder, y como casi todos los sistemas
+   leen mucho más de lo que escriben, funcionan muy bien. Pero una réplica puede ir un poco por
+   detrás del líder: es el **retraso de replicación**, una forma de coherencia eventual. La
+   aplicación tiene que aguantarlo o esquivarlo en las lecturas que deben estar al día.
+4. **Particionar** (*sharding* o partición horizontal). Repartir los datos entre varias bases,
+   cada una (una **partición**) con una parte de las filas. Ninguna máquina guarda ni sirve todo.
+   A diferencia de las réplicas, las particiones tienen datos distintos, no copias.
+5. **Por hash.** Se aplica una función hash a la **clave de partición** (por ejemplo, el id del
+   usuario) para decidir en qué partición va cada fila. Reparte de forma pareja y evita puntos
+   calientes, pero las consultas por rango («usuarios dados de alta esta semana») salen caras:
+   las filas están desperdigadas por todas las particiones.
+6. **Por rangos.** Cada partición se queda con un tramo seguido de la clave (ids del 1 al millón
+   en la primera, por ejemplo). Las consultas por rango son rápidas y naturales, pero hay riesgo
+   de partición caliente si las escrituras se concentran en un tramo: todos los usuarios nuevos
+   caen en la partición que tiene los ids más altos.
+7. **Por directorio.** Un servicio aparte guarda, clave a clave, en qué partición está cada dato.
+   Da total libertad para mover datos sin un esquema fijo de hash o de rangos, pero ese servicio
+   se convierte en una pieza crítica nueva que además puede ser un cuello de botella.
+8. **Partición caliente** (*hot shard*). Pasa cuando la clave elegida no reparte de verdad el
+   tráfico o los datos. Si se particiona por cliente y un cliente es el 40 % del tráfico, su
+   partición será el cuello de botella por muchas particiones que haya. Particionar solo ayuda
+   si la clave reparte la carga de forma pareja.
+9. **Operaciones entre particiones.** Una consulta o transacción que toca datos de más de una
+   partición (un JOIN entre particiones, una transacción que cambia a dos usuarios que están en
+   particiones distintas) es el precio de verdad del particionado. O es imposible, o exige una
+   coordinación repartida complicada, o hay que resolverla en la aplicación. Por eso particionar
+   suele ser un paso posterior y más difícil que replicar.
+
+**Replicar frente a particionar**
+
+| | Replicar | Particionar |
+|---|---|---|
+| Qué hace | Copia los mismos datos | Reparte datos distintos |
+| Resuelve | Muchas lecturas y sobrevivir a caídas | Muchos datos y muchas escrituras |
+| No resuelve | Las escrituras: solo escribe el líder | Las caídas: cada partición necesita sus propias réplicas |
+| Precio | Retraso de replicación (coherencia eventual) | Operaciones entre particiones; elegir bien la clave |
+| Cuándo | Primero: es más sencillo y el problema más común | Después, cuando una máquina ya no da para escribir o guardar |
+
+**Las tres formas de particionar**
+
+| | Por hash | Por rangos | Por directorio |
+|---|---|---|---|
+| Cómo decide | Hash de la clave | Tramo de la clave | Lo consulta en un servicio |
+| Reparto | Parejo | Riesgo de partición caliente | El que se quiera |
+| Consultas por rango | Caras: hay que ir a todas | Rápidas | Depende de cómo se reparta |
+| Mover datos después | Difícil | Posible, partiendo tramos | Fácil |
+| Precio | Pierde el orden | Puntos calientes | Una pieza crítica más |
+
+**¿Qué problema tiene de verdad mi base de datos?**
+
+```mermaid
+flowchart TD
+    A[La base de datos no da abasto] --> B{¿Demasiadas lecturas, o demasiados datos o escrituras?}
+    B -- Lecturas --> R[Réplicas de lectura]
+    B -- Datos o escrituras --> S[Repartir en particiones]
+    S --> C{¿La clave reparte de forma pareja?}
+    C -- Sí --> OK[La carga se reparte]
+    C -- No --> HOT[Partición caliente: cuello de botella]
+```
+
+**Vocabulario**
+
+| Término | Qué significa | Ejemplo propio |
+|---|---|---|
+| Líder y seguidores (*leader-follower*) | Una máquina escribe; las demás copian y atienden lecturas | El ayuntamiento redacta el boletín; las bibliotecas tienen copias |
+| Replicación síncrona / asíncrona | Esperar a la copia antes de confirmar, o confirmar y copiar después | Síncrona: más segura. Asíncrona: más rápida, puede perder lo último |
+| Retraso de replicación (*replication lag*) | Lo que tarda una escritura del líder en verse en una seguidora | La copia del boletín llega a la biblioteca al día siguiente |
+| Ascender una seguidora (*failover*) | Convertir una seguidora en líder cuando el líder cae | Si el ayuntamiento se inunda, una biblioteca pasa a redactar el boletín |
+| Particionar (*sharding*) | Repartir los datos entre varias bases, cada una con una parte | Los expedientes del padrón repartidos por distritos |
+| Clave de partición (*shard key*) | El campo que decide en qué partición va cada fila; la decisión más importante del particionado | El distrito del vecino |
+| Partición caliente (*hot shard*) | Una partición que recibe mucha más carga que las demás | La oficina del barrio nuevo, colapsada |
+| Consulta entre particiones (*cross-shard query*) | Una consulta o transacción que necesita datos de varias particiones | «Vecinos nacidos en 1990 en toda la ciudad» |
+
+**Errores típicos**
+
+- Creer que replicar resuelve las escrituras. Con líder y seguidores, solo escribe el líder: las
+  réplicas no añaden capacidad de escritura.
+- Leer de una réplica y esperar ver al momento lo que se acaba de escribir en el líder, sin
+  contar con el retraso de replicación.
+- Elegir la clave de partición por comodidad (un id que se incrementa solo) en vez de por cómo se
+  accede a los datos y cómo se reparte el tráfico. Las particiones calientes llegan después.
+- Subestimar lo difíciles que se vuelven las consultas y transacciones entre particiones, y
+  particionar sin haber probado antes lo sencillo: una máquina más grande o réplicas de lectura.
+- Tratar el particionado como una decisión solo técnica. Volver a repartir los datos cuando
+  crecen de forma desigual es una migración difícil: es mucho más fácil planearla desde el
+  principio que añadirla después.
+
+**Dónde se ve en la práctica**
+
+- Las bases relacionales más usadas traen replicación líder-seguidores de serie, y los servicios
+  de bases de datos en la nube ofrecen réplicas de lectura como una opción más.
+- Una red social de fotos particionó pronto sus usuarios por id, con un sistema propio que metía
+  la partición dentro de cada id generado, para que las escrituras siguieran repartidas al
+  crecer a cientos de millones de usuarios.
+- Una plataforma de chat pasó sus mensajes a una base de columnas anchas que particiona por hash
+  de serie, porque una sola relacional no podía guardar ni servir los mensajes de sus servidores
+  más grandes.
+- La documentación de una base de documentos muy usada avisa expresamente de las particiones
+  calientes cuando la clave es una marca de tiempo que siempre crece: todas las escrituras nuevas
+  van a la misma partición.
+
+**Ejemplo trabajado: el polideportivo se convierte en la red de polideportivos de la región**
+
+La web ya no es de un polideportivo, sino de cincuenta. Una sola base con réplicas aguanta las
+lecturas, pero no las escrituras ni los datos de diez años de reservas. Toca particionar, y la
+pregunta clave es **por qué clave**:
+
+| Clave | Ventaja | Problema | ¿Vale? |
+|---|---|---|---|
+| Id del vecino, por hash | Reparto parejo | «Pistas libres en mi polideportivo» y la regla «una pista, una reserva por hora» quedan repartidas entre todas las particiones: la base ya no puede impedir dos reservas | No |
+| Fecha de la reserva, por rangos | Las consultas por semana son rápidas | Todas las reservas nuevas caen en la partición de la semana actual: partición caliente | No |
+| Polideportivo, por directorio | Todo lo de una instalación (pistas, reservas, la regla de unicidad) está en la misma partición | El polideportivo de la capital es el 40 % del tráfico | Sí, con un ajuste |
+
+El ajuste: con el directorio, la capital va a una partición para ella sola y los pueblos
+pequeños comparten otra. El directorio se vuelve una pieza crítica, pero cambia muy poco, así que
+se guarda en caché (sesión 5) y no se consulta en cada petición.
+
+Además, cada partición tiene su líder y sus seguidoras: particionar no quita la necesidad de
+replicar.
+
+Conclusión del ejemplo: la clave de partición no se elige por comodidad, sino por **lo que hay
+que consultar y garantizar junto**. Si una regla (una invariante) necesita ver ciertos datos a la
+vez, esos datos tienen que caer en la misma partición.
+
+**Relación con el manual**
+
+- **Lo confirma**: la escalera de la pereza, ya completa para la base de datos: primero una
+  máquina más grande (sesión 3), después réplicas de lectura y, solo al final, particionar.
+- **Lo amplía**: las **invariantes** del manual deciden la clave de partición. Una regla que
+  abarca datos de dos particiones deja de poder imponerla la base (sesión 4) y pasa a la
+  aplicación, que es mucho más frágil. Diseñar las invariantes antes ayuda a particionar bien
+  después.
+- **Lo amplía**: el ascenso de una seguidora cuando cae el líder es otro caso de decidir qué
+  pasa cuando algo falla (sesión 6).
+- **Es nuevo**: líder y seguidores, replicación síncrona y asíncrona, las tres formas de
+  particionar, las particiones calientes y el precio de las operaciones entre particiones.
+
+**Dudas abiertas**
+
+- Con particionado por hash, ¿qué pasa al añadir una partición nueva? Si cambia el número de
+  particiones, cambia a dónde va cada clave. Seguramente haya una técnica para mover pocos datos.
+- Si el líder cae y se asciende una seguidora, ¿qué impide que el líder viejo vuelva y haya dos
+  líderes escribiendo a la vez? Parece que esto es lo que resuelven los sistemas CP de
+  coordinación de la sesión 6.
+
+### Sesión 8. Colas de mensajes y trabajo asíncrono
+
+- **Fecha**: 2026-12-07
+- **Fase del manual**: Estructurar (separar a quien pide de quien hace, aislar los efectos) y
+  Blindar (duplicados, mensajes que fallan, desbordes)
+
+**Idea central en una frase**
+
+Una cola permite que la parte del sistema que recibe el trabajo deje de depender, en tiempo
+real, de lo rápido que va la parte que lo hace. Es la diferencia entre que un servicio lento
+arrastre a todo el sistema y que simplemente se quede un poco atrás.
+
+**Por qué hace falta saberlo**
+
+- Cuando un servicio llama a otro y espera la respuesta (en síncrono), queda atado a él: va tan
+  rápido y está tan disponible como el otro. Un servicio de correo lento o caído puede hacer
+  lento o imposible darse de alta, aunque el correo de bienvenida no haga falta para que la
+  cuenta exista.
+- Hay trabajo lento o que llega a rachas: mandar correos en masa, convertir un vídeo, generar un
+  informe. Hacer esperar a la persona hasta que termina le hace perder el tiempo en algo que no
+  necesita al momento.
+- Sin algo que absorba la diferencia entre lo rápido que llega el trabajo y lo rápido que se
+  puede hacer, un pico de tráfico (unas rebajas relámpago, algo que se hace viral) o tumba a los
+  servicios de detrás o se pierde sin avisar. Las dos cosas son inaceptables si el trabajo tiene
+  que hacerse tarde o temprano.
+
+**Una imagen para recordarlo**
+
+El registro de entrada de una administración. Llevas tu solicitud a la ventanilla, te la sellan
+con un número de registro y te vas: no te quedas esperando a que la tramiten. Los funcionarios
+van sacando expedientes de la bandeja al ritmo que pueden. Si un lunes llegan cien solicitudes,
+la bandeja crece, pero ni la ventanilla se bloquea ni la oficina se hunde.
+
+- La ventanilla es el **productor**; los funcionarios, los **consumidores**; la bandeja, la
+  **cola**.
+- Si llega dos veces la misma solicitud, el número de registro delata el duplicado:
+  **idempotencia**.
+- Una solicitud ilegible no se queda bloqueando la bandeja: va a una carpeta de incidencias (la
+  **cola de mensajes muertos**).
+- Si la bandeja se desborda, hay que decidir: dar cita previa (frenar a los productores), poner
+  a más funcionarios (escalar consumidores) o atender solo lo urgente (descartar carga). Eso es
+  la **contrapresión**.
+- Y cuando sale una ley nueva, se publica en el boletín y cada departamento interesado la lee y
+  actúa por su cuenta: eso es **publicar y suscribirse**.
+
+**Los conceptos, uno a uno**
+
+1. **La cola separa a productores y consumidores.** El productor publica un mensaje y sigue con
+   lo suyo. El consumidor lo recoge cuando puede. Ninguno necesita saber lo rápido que va el
+   otro, si está disponible ni cuántas copias del otro hay.
+2. **Un consumidor lento o caído no bloquea al productor.** El trabajo se acumula en la cola y
+   se procesa cuando el consumidor se recupera, en vez de que la petición del productor falle o
+   se quede colgada.
+3. **Absorbe los picos** (*load leveling* o *buffering*). Si llegan 10.000 mensajes en un
+   segundo y los consumidores solo pueden con 1.000 por segundo, la cola guarda el atasco y los
+   consumidores lo van sacando a un ritmo sostenible, en vez de hundirse.
+4. **Entrega al menos una vez** (*at-least-once*). La garantía más habitual: cada mensaje llega
+   una o más veces. Un consumidor puede ver el mismo mensaje dos veces, por ejemplo si se cae
+   después de procesarlo pero antes de confirmarlo. Por eso los consumidores tienen que ser
+   **idempotentes**: procesar dos veces el mismo mensaje debe dar el mismo resultado que
+   procesarlo una. Lo normal es dar a cada mensaje un id único y apuntar los ya procesados.
+5. **Entrega exactamente una vez** (*exactly-once*). Es lo que se querría, pero es muy difícil de
+   garantizar en un sistema repartido. Casi todo lo que se vende como «exactamente una vez» es
+   en realidad «al menos una vez» más consumidores idempotentes, que en la práctica da el mismo
+   resultado.
+6. **Contrapresión** (*backpressure*). Pasa cuando los consumidores no dan abasto y la cola se
+   acerca a su capacidad. Hace falta una política explícita: frenar a los productores, descartar
+   mensajes de menos prioridad, añadir consumidores automáticamente o dejar crecer la cola si
+   cabe. No hacer nada solo retrasa el fallo.
+7. **El orden no siempre se respeta.** Algunas colas (una sola partición de Kafka, por ejemplo)
+   mantienen el orden estricto. Otras, con varios consumidores sacando mensajes a la vez, no
+   garantizan ningún orden. Si un caso necesita orden estricto (una serie de cambios en el mismo
+   documento), eso cambia qué cola y qué configuración encajan.
+8. **Cola de mensajes muertos** (*dead letter queue*). Recoge los mensajes que fallan una y otra
+   vez (uno mal formado que ningún consumidor sabe procesar) y los aparta, en vez de que un
+   mensaje envenenado se reintente para siempre y bloquee la cola entera.
+9. **Publicar y suscribirse** (*pub/sub*). Un patrón parecido pero distinto: en vez de que un
+   mensaje lo saque un solo consumidor, se difunde a todos los suscriptores de ese tema. Sirve
+   cuando varios sistemas independientes tienen que reaccionar al mismo evento. Por ejemplo,
+   «pedido realizado» lanza a la vez existencias, facturación y avisos.
+
+**Síncrono frente a asíncrono con una cola**
+
+| | Síncrono | Asíncrono, con cola |
+|---|---|---|
+| Quien llama | Espera la respuesta | Publica y sigue |
+| Disponibilidad | Atada a la del servicio llamado | Independiente: el trabajo espera en la cola |
+| Picos | Los sufre el servicio de detrás | Los absorbe la cola |
+| Precio | Si el de detrás va lento o cae, cae también quien llama | Retraso, consumidores idempotentes y más piezas que vigilar |
+| Encaja con | Lo que la persona necesita saber ya | Lo que puede pasar «en un rato» |
+
+**Cola frente a publicar y suscribirse**
+
+| | Cola | Publicar y suscribirse |
+|---|---|---|
+| Quién recibe cada mensaje | Un solo consumidor | Todos los suscriptores del tema |
+| Para qué | Repartir trabajo entre varios trabajadores | Que varios sistemas reaccionen al mismo evento |
+| Ejemplo | Mandar cada correo pendiente | «Reserva hecha» avisa a correo, facturación y estadísticas |
+
+**Qué le pasa a un mensaje cuando un consumidor lo saca**
+
+```mermaid
+flowchart TD
+    A[Se saca el mensaje de la cola] --> B[El consumidor lo procesa]
+    B --> C{¿Ha ido bien?}
+    C -- Sí --> D[Confirmar y quitarlo de la cola]
+    C -- No --> E{¿Se acabaron los reintentos?}
+    E -- No --> F[Devolverlo a la cola para otro intento]
+    E -- Sí --> G[Mandarlo a la cola de mensajes muertos]
+```
+
+**Vocabulario**
+
+| Término | Qué significa | Ejemplo propio |
+|---|---|---|
+| Productor (*producer*) | Quien crea el trabajo y lo publica en la cola sin esperar a que se haga | La ventanilla de registro |
+| Consumidor (*consumer*) | Quien saca mensajes de la cola y los procesa a su ritmo | Los funcionarios que tramitan |
+| Cola de mensajes (*message queue*) | Donde esperan los mensajes hasta que alguien los procesa | La bandeja de expedientes |
+| Confirmar (*acknowledge*) | Avisar a la cola de que un mensaje ya está procesado y se puede quitar | Poner el sello de «tramitado» |
+| Entrega al menos una vez (*at-least-once*) | Cada mensaje llega una o más veces; puede haber duplicados | Una solicitud entregada por duplicado |
+| Idempotencia (*idempotency*) | Procesar algo dos veces da lo mismo que una | Mirar el número de registro antes de tramitar |
+| Contrapresión (*backpressure*) | Los consumidores no dan abasto; hace falta una política | Cita previa cuando la bandeja se desborda |
+| Cola de mensajes muertos (*dead letter queue*) | Donde van los mensajes que fallan una y otra vez | La carpeta de incidencias |
+| Publicar y suscribirse (*pub/sub*) | Un mensaje llega a todos los interesados en un tema | Una ley publicada en el boletín |
+
+**Errores típicos**
+
+- Dar por hecho que la tecnología de colas garantiza «exactamente una vez», en vez de diseñar
+  consumidores idempotentes contra el «al menos una vez» real.
+- Usar una cola para trabajo que necesita una respuesta inmediata: se añaden retraso y
+  complejidad donde la persona de verdad tiene que esperar la respuesta.
+- No planear la contrapresión y dejar que una cola sin límite crezca para siempre durante un
+  pico largo, sin una política para cuando los consumidores se quedan atrás.
+- Olvidar que casi ninguna configuración garantiza el orden por defecto, y escribir lógica que
+  supone sin decirlo que los mensajes llegan en el orden en que se mandaron.
+- No tener cola de mensajes muertos (o algo equivalente) y dejar que un mensaje mal formado se
+  reintente para siempre y atasque a todos los consumidores.
+
+**Dónde se ve en la práctica**
+
+- Las aplicaciones de viajes en coche con conductor publican cada evento (la posición del
+  conductor, un viaje terminado) para que precios, emparejamiento y análisis reaccionen sin
+  depender de quien lo generó.
+- Las tiendas en línea separan con una cola el momento de pagar de los pasos de después
+  (almacén, envío), para que un almacén lento no bloquee la compra.
+- Las aplicaciones de mensajería de empresa ponen en cola los avisos: un mensaje en un canal
+  puede avisar a miles de personas sin que el envío espere a todos los avisos.
+- Las plataformas de vídeo ponen en cola cada vídeo subido para convertirlo a varias
+  resoluciones: la subida termina al momento y la conversión se hace después.
+
+**Ejemplo trabajado: qué pasa al reservar una pista**
+
+Cuando un vecino reserva, ¿qué tiene que pasar ya y qué puede pasar en un rato?
+
+| Tarea | ¿La necesita ya el vecino? | Cómo |
+|---|---|---|
+| Comprobar que la pista está libre y guardar la reserva | Sí: necesita saber si la tiene | Síncrono, contra la base de datos (sesiones 4 y 6) |
+| Cobrar del monedero | Sí: forma parte de la reserva | Síncrono, en la misma transacción |
+| Correo de confirmación | No | Asíncrono, por cola |
+| Factura en PDF | No | Asíncrono, por cola |
+| Estadísticas de uso | No | Asíncrono |
+| Aviso al monitor de la pista | No | Asíncrono |
+
+Como las cuatro últimas reaccionan al mismo hecho, la web publica un solo evento, «reserva
+hecha», y cada sistema se suscribe (publicar y suscribirse). Si mañana hay que avisar también al
+servicio de limpieza, se añade un suscriptor sin tocar el código de reservar.
+
+Lo que se blinda:
+
+- **El lunes a las 9** llegan miles de reservas en un minuto. Los correos se acumulan en la cola
+  y salen en los minutos siguientes, sin tumbar el servidor de correo ni hacer esperar a nadie.
+- **Duplicados.** Si el consumidor de correo se cae justo después de mandar uno y antes de
+  confirmarlo, el mensaje vuelve a la cola. Antes de mandar, mira si ya hay un correo enviado
+  para esa reserva (el id de la reserva hace de número de registro). Así el vecino no recibe dos.
+- **Orden.** El vecino reserva y cancela al minuto. Si «cancelada» se procesa antes que
+  «hecha», podría llegarle el recordatorio de una reserva cancelada. Solución: al procesar, mirar
+  el estado actual de la reserva en la base de datos en vez de fiarse del orden de los mensajes.
+- **Mensajes muertos.** Un vecino escribió mal su correo y el envío falla siempre. Tras tres
+  intentos, el mensaje va a la cola de mensajes muertos, y alguien la revisa. El resto de
+  correos sigue saliendo.
+- **Contrapresión.** Si la cola de correos pasa de cierto tamaño, se añaden consumidores. Y si
+  aun así no da abasto, los recordatorios (que pueden esperar) ceden paso a las confirmaciones.
+
+Conclusión del ejemplo: lo que la persona necesita saber ya va en síncrono; lo demás, a la cola.
+Y todo lo que sale de la cola tiene que aguantar duplicados, desorden y fallos repetidos.
+
+**Relación con el manual**
+
+- **Lo confirma**: en el manual, mandar un correo o generar un PDF son **efectos**, y la lógica
+  no debe depender de ellos. La cola lleva esa idea al nivel de sistema: reservar no depende de
+  que el correo funcione.
+- **Lo confirma**: la cola de mensajes muertos es **fallar alto y claro**. El mensaje que falla
+  no se traga en silencio ni bloquea a los demás: queda apartado y a la vista para que alguien lo
+  mire.
+- **Lo amplía**: la idempotencia es una invariante nueva que hay que diseñar a propósito («cada
+  reserva genera como mucho un correo de confirmación»), con un dato que la haga cumplir (el id
+  de la reserva).
+- **Lo amplía**: publicar y suscribirse aplica la regla de la flecha. Quien reserva no conoce a
+  quién le interesa la reserva; son los interesados los que dependen del evento.
+- **Es nuevo**: entrega al menos una vez, contrapresión, garantías de orden, colas de mensajes
+  muertos y la diferencia entre cola y publicar y suscribirse.
+
+**Dudas abiertas**
+
+- Si la web guarda la reserva en la base de datos y justo después se cae sin publicar el evento,
+  el vecino no recibe correo. Y si publica primero y la reserva falla, recibe un correo de una
+  reserva que no existe. ¿Cómo se hacen las dos cosas «a la vez»?
+- Cuando el trabajo asíncrono termina (la factura ya está), ¿cómo se entera la persona? ¿Mira
+  ella de vez en cuando o se le avisa?
 
 ---
 

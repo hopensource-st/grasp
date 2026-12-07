@@ -89,6 +89,11 @@ class ProposalService:
                      and c.old.count("\n") > 80]
         self.proposals[conversation_id] = (changes, errors, warnings)
 
+    def offer(self, conversation_id: int, changes: list[FileChange], warnings: list[str] = ()) -> None:
+        """Deja pendiente un cambio que prepara Grasp (no el modelo), como el test de las flechas: se ve y se
+        aprueba igual que los demás."""
+        self.proposals[conversation_id] = (changes, [], list(warnings))
+
     def get(self, conversation_id: int) -> dict | None:
         if conversation_id not in self.proposals:
             return None

@@ -4,7 +4,10 @@ from collections.abc import Iterator
 
 from grasp.app.session import Session
 from grasp.app.describer import FileDescriber
+from grasp.domain.file_change import FileChange
+from grasp.domain.project_profile import ROLES
 from grasp.effects.architecture_map import map_status, write_map
+from grasp.logic import arrow_test
 from grasp.logic.map_render import render_map
 from grasp.effects.code_edit import write_file
 from grasp.effects.project_files import read_sources, source_signature
@@ -26,6 +29,27 @@ class ProjectService:
         workspace = self.session.open(path)
         self._map_signature = None  # al abrir, comprobar si el código cambió mientras Grasp estaba cerrado
         return workspace
+
+    def arrow_test_offer(self) -> bool:
+        """¿Tiene sentido ofrecer el test de las flechas? Proyecto por roles, con Python en carpetas de rol y sin
+        el test todavía."""
+        ws = self.session.workspace
+        return (ws is not None and self.session.profile is ROLES and not ws.resolve(arrow_test.PATH).exists()
+                and arrow_test.arrow_test(ws.list_files()) is not None)
+
+    def arrow_test_change(self) -> FileChange:
+        """El test de las flechas como archivo nuevo, para proponerlo (no se escribe sin permiso).
+        Lanza WorkspaceError si no se puede ofrecer."""
+        ws = self.session.workspace
+        if ws is None:
+            raise WorkspaceError("Primero abre la carpeta del proyecto.")
+        if ws.resolve(arrow_test.PATH).exists():
+            raise WorkspaceError(f"Ya existe `{arrow_test.PATH}`.")
+        text = arrow_test.arrow_test(ws.list_files()) if self.session.profile is ROLES else None
+        if text is None:
+            raise WorkspaceError("El test de las flechas es para proyectos de Python organizados por roles (carpetas "
+                                 "domain, logic, effects, app, web o sus nombres en español).")
+        return FileChange(arrow_test.PATH, None, text)
 
     def close_workspace(self) -> None:
         self.session.close()

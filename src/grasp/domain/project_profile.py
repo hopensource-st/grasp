@@ -4,12 +4,15 @@
 - "unity": videojuegos en Unity (C#), con arquitectura por componentes.
 - "datos": análisis de datos (Python, SQL, R).
 - "android": aplicaciones Android (Kotlin/Java), con sus XML (layouts, manifiesto, recursos).
+- "roles": proyectos organizados por los roles del manual (dominio, lógica, efectos, coordinación, frontera).
 Grasp elige el perfil solo, mirando la carpeta (detect_profile).
 """
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+
+from grasp.domain import roles
 
 
 @dataclass(frozen=True)
@@ -243,4 +246,40 @@ ANDROID = ProjectProfile(
 )
 
 
-PROFILES = (MVC, UNITY, DATOS, ANDROID)
+# --- Proyectos organizados por roles (dominio, lógica, efectos, coordinación, frontera) ---
+
+OTHER_ROLE = "Otros"
+
+
+def _classify_roles(path: str, code: str) -> str:
+    """El rol de la carpeta más cercana al archivo que tenga nombre de rol: src/app/web/static/x.js → Frontera."""
+    for part in reversed(PurePosixPath(path).parts[:-1]):
+        if role := roles.role_of_folder(part):
+            return roles.NAMES[role]
+    return OTHER_ROLE
+
+
+ROLES = ProjectProfile(
+    id="roles", name="Proyecto por roles (dominio, lógica, efectos, coordinación, frontera)",
+    source_suffixes=(".py", ".java", ".kt"),
+    layers=tuple(roles.NAMES[r] for r in roles.ROLES) + (OTHER_ROLE,),
+    classify=_classify_roles,
+    forbidden={(roles.NAMES[a], roles.NAMES[b]): f"{roles.NAMES[a]} no debería depender de {roles.NAMES[b]}: {roles.WHY}"
+               for a in roles.ROLES for b in roles.ROLES if not roles.allowed(a, b)},
+    map_intro=("Cada carpeta es un **rol**: **Dominio** (los conceptos y sus reglas), **Lógica** (decide), **Efectos** "
+               "(disco, red, base de datos), **Coordinación** (une las piezas en cada caso de uso) y **Frontera** "
+               "(pantallas, rutas, mensajes). Las flechas van hacia dentro: Frontera → Coordinación → Lógica y "
+               "Efectos → Dominio."),
+    tutor_notes=("Proyecto organizado por roles: dominio (conceptos y reglas, sin dependencias), lógica (decide, sin "
+                 "tocar el mundo), efectos (disco, red, base de datos), coordinación (une las piezas en cada caso de "
+                 "uso) y frontera (pantallas, rutas, mensajes). Las dependencias van hacia el dominio: el dominio no "
+                 "importa nada del proyecto; la lógica y los efectos, solo el dominio; la coordinación, todo menos la "
+                 "frontera; la frontera, la coordinación y el dominio. Si algo necesita ir al revés, propón una "
+                 "interfaz en el rol de dentro que implemente el de fuera."),
+    layout_rules=("Archivos nuevos: cada uno en la carpeta de su rol (la que ya use el proyecto según el mapa: "
+                  "dominio, lógica, efectos, coordinación o frontera). Un archivo por concepto; nunca mezcles roles en "
+                  "un mismo archivo."),
+)
+
+
+PROFILES = (MVC, UNITY, DATOS, ANDROID, ROLES)

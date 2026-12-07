@@ -146,7 +146,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 ├── domain/                DOMINIO: los conceptos, solo con la librería estándar
 │   ├── conversation.py         Message, Conversation y recorte del contexto
 │   ├── file_change.py          un cambio de archivo propuesto (FileEdit, FileChange, Replacement)
-│   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android): capas, reglas y archivos
+│   ├── project_profile.py      perfiles de proyecto (MVC, Unity, datos, Android, por roles): capas, reglas y archivos
+│   ├── roles.py                los roles del manual y la regla de las flechas (de quién puede depender cada uno)
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
 │   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
@@ -162,7 +163,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── naming.py               convenciones de nombres de archivo
 │   ├── code_structure.py       análisis sin IA (Python, Java, Kotlin, C#, XML): clases, dependencias e infracciones
 │   ├── map_render.py           el Markdown de ARQUITECTURA.md
-│   ├── code_checks.py          avisos automáticos (seguridad, diseño) sobre el código nuevo
+│   ├── code_checks.py          avisos automáticos (seguridad, limpieza y los del manual) sobre el código nuevo
+│   ├── arrow_test.py           el test de las flechas que Grasp ofrece crear en los proyectos por roles
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
 │   ├── diagrams.py             «Ver diseño»: ocho vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo
