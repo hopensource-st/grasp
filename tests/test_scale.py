@@ -2,7 +2,7 @@
 import pytest
 
 from grasp.app.services import build_services
-from grasp.domain.process import ESCALA
+from grasp.domain.design_process import ESCALA
 from grasp.domain.scale import Load, ScaleError, estimate, number, size, with_scale_section
 from grasp.effects.conversation_store import ConversationStore
 

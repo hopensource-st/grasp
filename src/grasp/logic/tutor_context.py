@@ -17,7 +17,7 @@ from grasp.logic.data_question import is_data_question
 from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import CYCLES, FREE, NEW, PLAN, STEP, current_part, full_cycle, plain
+from grasp.domain.design_process import CYCLES, FREE, NEW, PLAN, STEP, current_part, full_cycle, plain
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.logic.edit_limits import MAX_LINES

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from grasp.domain.data_model import DataModel
 from grasp.domain.design import Card, Relation
-from grasp.domain.process import plain
+from grasp.domain.design_process import plain
 from grasp.domain.roles import WHY, allowed
 
 DESIGN, DATA = "diseño", "datos"

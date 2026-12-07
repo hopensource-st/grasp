@@ -17,7 +17,7 @@ Es una propuesta: **no se ha tocado código**. Cada punto dice de qué sesión s
 La formación también sirve para confirmar decisiones. Estas ya siguen lo aprendido:
 
 - **El proceso de nueve partes ya es el marco de la sesión 1**, con su ligereza en proyectos
-  locales (`domain/process.py`, `light_when_local`).
+  locales (`domain/design_process.py`, `light_when_local`).
 - **Contexto por secciones** (`logic/document_context.py`): si los documentos no caben, se manda
   el índice y las secciones que importan. Es la idea de «la caché nunca decide; el documento es
   la fuente de verdad».
@@ -170,7 +170,7 @@ si coincide con una respuesta, la retrasa.
 
 ## A. Cómo nos ayuda a diseñar
 
-Los textos de cada parte están en `prompts/process.py`. Casi todo lo de la formación es de
+Los textos de cada parte están en `prompts/process_scripts.py`. Casi todo lo de la formación es de
 **sistemas en red**, así que la regla general es: **en proyectos locales, nada nuevo o una
 línea**; en proyectos en red, la pregunta completa. Grasp ya distingue los dos casos con la línea
 «Alcance» de Aclarar.
@@ -286,7 +286,7 @@ no pasarse:
 | 2 | **B3** Instrucciones del tutor más cortas, **B6** tiempo máximo de espera | Cambios pequeños, con efecto inmediato |
 | 3 | **B2** Orden de los mensajes, **B4** límite al historial | El mayor ahorro esperado; se comprueban con B1 |
 | 4 | **B5** Llamadas extra sin IA o en cola | Ahorro medio; necesita B1 para verlo |
-| 5 | **A1 a A9**, en un solo cambio de `prompts/process.py` | Cambia lo que enseña: se valida con el banco de pruebas y con un diseño de prueba en local y otro en red |
+| 5 | **A1 a A9**, en un solo cambio de `prompts/process_scripts.py` | Cambia lo que enseña: se valida con el banco de pruebas y con un diseño de prueba en local y otro en red |
 | Más adelante | Aviso automático de invariantes que cruzan módulos (A9) y guía de consulta (A10) | Hay que diseñarlos antes |
 
 Cada paso, con su sección en `NOTAS_DEV.md` y su comprobación en el banco de pruebas.

@@ -1,7 +1,7 @@
 """Guiones del proceso: cómo acompaña Grasp cada parte del diseño y cada paso del plan.
 
 Son plantillas: los {campos} los rellena logic/study_plan.py con la parte o el paso actual.
-La estructura del proceso (qué partes hay y en qué documento va cada una) está en domain/process.py.
+La estructura del proceso (qué partes hay y en qué documento va cada una) está en domain/design_process.py.
 """
 
 # Cada parte del ciclo completo, de una en una: primero piensa la persona, después Grasp corrige y completa

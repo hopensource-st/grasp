@@ -14,7 +14,7 @@ from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.error_trace import Trace, excerpt, find_trace
 from grasp.app.file_selector import FileSelector
 from grasp.domain.documents import DESIGN_FILE, MAP_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import NEW, STEP
+from grasp.domain.design_process import NEW, STEP
 from grasp.effects.workspace import WorkspaceError
 from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
 

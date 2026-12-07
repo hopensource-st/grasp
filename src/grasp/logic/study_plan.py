@@ -10,16 +10,16 @@ El primer paso sin marcar es el paso actual: el tutor se centra en él y no se a
 Las líneas «Comprueba:» bajo un paso son sus criterios de aceptación (Spec Driven Development): los tests
 del proyecto deben comprobarlos, y «Paso hecho» no avanza si esos tests fallan.
 
-Antes del plan, el diseño se hace por partes (domain/process.py): Grasp sabe en cuál estáis por las secciones que
+Antes del plan, el diseño se hace por partes (domain/design_process.py): Grasp sabe en cuál estáis por las secciones que
 ya tienen los documentos, y solo le cuenta esa al modelo.
 """
 import re
 from dataclasses import dataclass
 
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import (CHANGE, FEATURE, OBJECTS, STEP, SYSTEM_PARTS, Part, current_part, full_cycle,
+from grasp.domain.design_process import (CHANGE, FEATURE, OBJECTS, STEP, SYSTEM_PARTS, Part, current_part, full_cycle,
                                   is_local, system_number)
-from grasp.prompts.process import (ALL_STEPS_DONE, ANDROID_EXTRA, CHANGE_NOTE, CRITERIA_HEADER, EDIT_NOTE,
+from grasp.prompts.process_scripts import (ALL_STEPS_DONE, ANDROID_EXTRA, CHANGE_NOTE, CRITERIA_HEADER, EDIT_NOTE,
                                    EXPLORE_STEP, FEATURE_NOTE, FINISH_WITH_TESTS, FINISH_WITHOUT_TESTS, FOCUS, LEVELS,
                                    LOCAL_NOTE, NEW_DOCUMENT_TITLE, OBJECTS_TITLE, PART_NOTE, PART_TEXTS, STEP_HEADER,
                                    STEPS_DONE, TESTS_FIRST)

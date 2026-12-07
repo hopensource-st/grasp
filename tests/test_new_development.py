@@ -4,7 +4,7 @@ import pytest
 
 from grasp.app.new_development import DevelopmentError
 from grasp.app.services import build_services
-from grasp.domain.process import FREE, NEW
+from grasp.domain.design_process import FREE, NEW
 from grasp.domain.project_profile import MVC
 from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.merging import add_sections, reply_sections

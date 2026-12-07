@@ -132,7 +132,7 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 - Responsabilidad: las partes del proceso (nivel sistema y nivel objetos, ciclo completo o corto) y en cuál está el proyecto según sus documentos.
 - Métodos: full_cycle(xml): partes en orden, current_part(requisitos, diseño, xml): Part, system_number(parte): 1 a 9, is_local(requisitos): bool
 - Colabora con: nadie
-- Invariantes: una parte está hecha si su sección está en alguno de los dos documentos; los textos para el modelo no están aquí, sino en `prompts/process.py`.
+- Invariantes: una parte está hecha si su sección está en alguno de los dos documentos; los textos para el modelo no están aquí, sino en `prompts/process_scripts.py`.
 
 ### DesignChecks
 - Rol: lógica

@@ -152,7 +152,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── decisions.py            las decisiones del proyecto (con motivo y lo que cuesta) y los avisos aceptados
 │   ├── debugging.py            la depuración en seis pasos del manual: qué conseguir en cada uno y cuándo está hecho
 │   ├── documents.py            los documentos del proyecto (REQUISITOS.md, DISEÑO.md, ARQUITECTURA.md)
-│   ├── process.py              el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
+│   ├── design_process.py       el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
 │   ├── scale.py                la calculadora de escala: peticiones por segundo y datos, con sus cuentas
 │   ├── data_model.py           el modelo de datos (tablas, columnas, relaciones) de un erDiagram o de un .sql

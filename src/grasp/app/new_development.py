@@ -2,19 +2,19 @@
 
 Coordina: con carpeta, lo acordado va a REQUISITOS.md y DISEÑO.md; sin carpeta, al borrador de la conversación
 (en la base de datos). La parte en que está se calcula igual en los dos casos: por las secciones ya escritas
-(domain/process.py). «Parte hecha» guarda las secciones de la última respuesta del tutor; «Guardar en una carpeta»
+(domain/design_process.py). «Parte hecha» guarda las secciones de la última respuesta del tutor; «Guardar en una carpeta»
 pasa el borrador a los documentos de la carpeta abierta.
 """
 from grasp.app.session import Session
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import PLAN, SYSTEM_PARTS, current_part, headings, system_number
+from grasp.domain.design_process import PLAN, SYSTEM_PARTS, current_part, headings, system_number
 from grasp.domain.project_profile import ANDROID
 from grasp.effects.code_edit import write_file
 from grasp.effects.conversation_store import ConversationStore
 from grasp.effects.workspace import WorkspaceError
 from grasp.logic.merging import add_sections, reply_sections
 from grasp.logic.study_plan import parse_steps, plan_document
-from grasp.prompts.process import NEW_DOCUMENT_TITLE
+from grasp.prompts.process_scripts import NEW_DOCUMENT_TITLE
 
 
 class DevelopmentError(ValueError):

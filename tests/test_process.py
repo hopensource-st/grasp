@@ -2,7 +2,7 @@
 import pytest
 
 from grasp.app.services import build_services
-from grasp.domain.process import (ACLARAR, CONTRATOS, CUELLOS, ESCALA, FICHAS, PLAN, RECURSOS_XML, RELACIONES,
+from grasp.domain.design_process import (ACLARAR, CONTRATOS, CUELLOS, ESCALA, FICHAS, PLAN, RECURSOS_XML, RELACIONES,
                                   REQUISITOS, current_part, full_cycle, is_local)
 from grasp.domain.project_profile import MVC
 from grasp.effects.conversation_store import ConversationStore

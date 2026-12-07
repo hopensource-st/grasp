@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from grasp.domain.data_model import parse_er, parse_sql
 from grasp.domain.decisions import accepted_checks, check_key, parse_decisions
 from grasp.domain.design import Card, Design, Relation
-from grasp.domain.process import plain
+from grasp.domain.design_process import plain
 from grasp.logic.design_checks import Check, data_checks, design_checks
 from grasp.logic.document_context import split_sections
 

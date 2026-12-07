@@ -1239,3 +1239,11 @@ En Chrome:
 - sin carpeta, «Pregunta suelta» por defecto y la barra al elegir «Desarrollo nuevo»;
 - «Parte hecha» lo guarda en el borrador y pasa a Requisitos;
 - al abrir una carpeta aparece «Guardar en esta carpeta», que crea REQUISITOS.md.
+
+## Nombres que dicen qué hacen: `design_process.py` y `process_scripts.py`
+
+Había dos `process.py`: uno en `domain/` (las partes del proceso, en qué documento va cada una y en cuál está el proyecto) y otro en `prompts/` (los guiones con los que el tutor acompaña cada parte y cada paso). Repetir nombre en carpetas de roles distintos no está mal (la carpeta dice el rol), pero obliga a mirar la ruta en cada import, y al buscar «process» salen los dos. Ahora se llaman:
+- `domain/design_process.py`: el proceso de diseño como tipos;
+- `prompts/process_scripts.py`: los guiones del proceso para el modelo.
+
+Solo cambian los nombres y las importaciones (con `git mv`, para que git siga la historia de cada archivo): los 406 tests pasan igual. Las notas antiguas de este archivo y los apuntes de la formación nombran los archivos como se llamaban entonces.

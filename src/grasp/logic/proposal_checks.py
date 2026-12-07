@@ -6,7 +6,7 @@ dependen de él:
 - un import nuevo que va contra las reglas de dependencias del perfil (la regla de las flechas).
 """
 from grasp.domain.file_change import FileChange
-from grasp.domain.process import plain
+from grasp.domain.design_process import plain
 from grasp.domain.project_profile import ProjectProfile
 from grasp.logic.code_structure import analyze, find_violations
 from grasp.logic.edit_limits import is_test

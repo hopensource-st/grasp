@@ -45,7 +45,7 @@ def headings(document: str | None) -> set[str]:
 
 @dataclass(frozen=True)
 class Part:
-    key: str               # nombre interno; sus textos para el modelo están en prompts/process.py
+    key: str               # nombre interno; sus textos para el modelo están en prompts/process_scripts.py
     heading: str           # la sección que escribe y que la deja hecha
     document: str          # REQUIREMENTS_FILE o DESIGN_FILE
     marks: tuple[str, ...]  # cómo empiezan (sin tildes) los títulos que la cuentan hecha, también los antiguos

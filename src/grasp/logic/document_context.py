@@ -16,7 +16,7 @@ from pathlib import PurePosixPath
 
 from grasp.domain.conversation import estimate_tokens
 from grasp.domain.design import Design
-from grasp.domain.process import plain
+from grasp.domain.design_process import plain
 from grasp.prompts.context import CUT_NOTE
 
 SECTION = re.compile(r"^##[ \t]+(.+?)[ \t]*$")
