@@ -52,6 +52,7 @@ function showView(key) {
   const body = $("designBody");
   body.innerHTML = render(view.body || "*" + view.empty + "*") + '<hr><div class="how"></div>';
   body.querySelector(".how").innerHTML = render(view.how);
+  if (view.checks.length) body.prepend(checksList(view.checks));
   body.scrollTop = 0;
   if (view.key === "fichas") {  // un botón «Editar» en cada ficha (salen en el mismo orden que data.cards)
     body.querySelectorAll("h3").forEach((h, i) => {
@@ -122,6 +123,21 @@ function scaleCalculator(body, view) {
     el("hr"), saved, el("div", { className: "how" }));
   body.querySelector(".how").innerHTML = render(view.how);
   calculate();
+}
+
+// Los avisos del diseño o de los datos (logic/design_checks.py): qué pasa, y al desplegar, por qué y cómo arreglarlo
+function checksList(checks, title = "Para revisar") {
+  return el("details", { className: "checks-list", open: checks.length <= 3 },
+    el("summary", { textContent: `${title} (${checks.length})` }),
+    el("ul", {}, ...checks.map((c) => el("li", {}, el("strong", { innerHTML: inlineCode(c.what) }),
+      el("span", { innerHTML: " Por qué importa: " + inlineCode(c.why) }),
+      el("span", { className: "fix", innerHTML: " Cómo se suele arreglar: " + inlineCode(c.fix) })))));
+}
+
+// Texto plano con `código` entre comillas graves: se escapa todo y solo se convierte eso en <code>
+function inlineCode(text) {
+  const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return safe.replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
 // Pulsar una clase del diagrama abre su ficha
@@ -201,6 +217,14 @@ function field(label, input, help) {
     help ? el("small", { textContent: help }) : null);
 }
 
+// La misma pista que logic/design_checks.py: una «y» seguida de un verbo («... y guarda»), no la que cierra una lista
+const NOT_VERBS = new Set(["una", "esta", "ese", "este", "cada", "toda", "otra", "nunca", "siempre", "que", "donde", "mientras"]);
+function twoJobs(text) {
+  const clean = text.toLowerCase().replace(/\([^)]*\)|`[^`]*`|«[^»]*»/g, "");
+  return [...clean.matchAll(/(?:^|[^a-záéíóúñ])y\s+(?:(?:lo|la|los|las|le|les|se)\s+)?([a-záéíóúñ]+[ae])(?![a-záéíóúñ])/g)]
+    .some((m) => !NOT_VERBS.has(m[1]));
+}
+
 const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 
 function buttons(form, removeOp) {
@@ -253,7 +277,7 @@ function cardForm(card) {
     const op = form.collect(), out = [];
     if (/\s/.test(op.name.trim())) out.push("Un nombre de clase va junto: «VistaAgenda», no «Vista agenda».");
     else if (op.name && op.name[0] !== op.name[0].toUpperCase()) out.push("Los nombres de clase empiezan por mayúscula.");
-    if (/\by\b/i.test(op.responsibility)) out.push("Si para contar su trabajo hace falta una «y», quizá sean dos clases.");
+    if (twoJobs(op.responsibility)) out.push("Si para contar su trabajo hace falta una «y», quizá sean dos clases.");
     for (const m of op.methods) if (!m.includes("(")) out.push(`«${m}» no parece un método: los métodos llevan paréntesis, como validar().`);
     if (op.collaborators.length >= 5) out.push("Necesita a muchas clases: puede que tenga demasiado trabajo.");
     if (plain(op.role) === "dominio") {
@@ -266,6 +290,8 @@ function cardForm(card) {
     hints.replaceChildren(...out.map((h) => el("li", { textContent: h })));
   };
   editor(card ? "Ficha " + card.name : "Nueva ficha", form, explain);
+  const own = card ? data.views.find((v) => v.key === "fichas").checks.filter((c) => plain(c.subject) === plain(card.name)) : [];
+  if (own.length) form.prepend(checksList(own, "Avisos de esta ficha, tal como está guardada"));
 }
 
 function relationForm() {

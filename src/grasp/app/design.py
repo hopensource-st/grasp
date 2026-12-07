@@ -15,6 +15,7 @@ from grasp.effects.workspace import WorkspaceError
 from grasp.logic.diagrams import design_views
 
 CARD, RELATION = "ficha", "relacion"
+MAX_SQL_FILES = 10  # los .sql que se dibujan en «Entidad-relación»
 # lo que queda en REQUISITOS.md (proceso antiguo) cuando el editor pasa las fichas a DISEÑO.md
 MOVED_TEXT = "Las fichas de clase y sus relaciones están ahora en `DISEÑO.md`, donde las cambia el editor de diseño."
 
@@ -55,6 +56,16 @@ class DesignService:
         return (read_text(self.session.workspace, REQUIREMENTS_FILE),
                 read_text(self.session.workspace, DESIGN_FILE))
 
+    def _sql(self) -> dict[str, str]:
+        """Los .sql del proyecto (ruta → contenido), para dibujar y revisar la base de datos real."""
+        files = {}
+        for path in self.session.workspace.list_files((".sql",))[:MAX_SQL_FILES]:
+            try:
+                files[path] = read_text(self.session.workspace, path) or ""
+            except (WorkspaceError, UnicodeDecodeError):
+                continue
+        return files
+
     def _result(self, requirements: str | None, design: str | None, error: str | None = None) -> dict:
         parsed = Design.parse((requirements or "") + "\n" + (design or ""))
         # fichas y relaciones como datos: los formularios del editor se rellenan con ellas
@@ -63,7 +74,7 @@ class DesignService:
                   "notes": c.notes} for c in parsed.cards]
         relations = [{"origin": r.origin, "kind": r.kind, "target": r.target, "multiplicity": r.multiplicity}
                      for r in parsed.relations]
-        return {"views": [v.as_dict() for v in design_views(requirements, design)], "problems": parsed.problems(),
+        return {"views": [v.as_dict() for v in design_views(requirements, design, self._sql())], "problems": parsed.problems(),
                 "cards": cards, "relations": relations, "error": error, "can_undo": self._can_undo()}
 
     def _can_undo(self) -> bool:

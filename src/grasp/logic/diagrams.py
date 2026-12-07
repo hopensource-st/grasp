@@ -10,9 +10,13 @@ Una vista vacía no se esconde: dice en qué parte del proceso se rellena, para 
 import re
 from dataclasses import dataclass
 
+from grasp.domain.data_model import parse_er, parse_sql
 from grasp.domain.design import Card, Design, Relation
 from grasp.domain.process import plain
+from grasp.logic.design_checks import Check, data_checks, design_checks
 from grasp.logic.document_context import split_sections
+
+DESIGN_SOURCE = "DISEÑO.md"
 
 ROLE_ORDER = ("dominio", "logica", "frontera", "efectos")
 ROLE_NAMES = {"dominio": "Dominio", "logica": "Logica", "frontera": "Frontera", "efectos": "Efectos"}
@@ -29,9 +33,11 @@ class View:
     body: str   # Markdown (con bloques ```mermaid), o "" si aún no hay nada
     how: str    # cómo se lee
     empty: str  # qué hacer para que aparezca, si está vacía
+    checks: tuple[Check, ...] = ()  # avisos de lo que se ve en esta vista (logic/design_checks.py)
 
     def as_dict(self) -> dict:
-        return {"key": self.key, "title": self.title, "body": self.body, "how": self.how, "empty": self.empty}
+        return {"key": self.key, "title": self.title, "body": self.body, "how": self.how, "empty": self.empty,
+                "checks": [c.as_dict() for c in self.checks]}
 
 
 def _id(name: str) -> str:
@@ -180,24 +186,44 @@ HOW_API = """\
 errores puede dar. Es el **contrato**: mientras se cumpla, lo de dentro se puede cambiar sin que nadie lo note."""
 
 
-def design_views(requirements: str | None, design: str | None) -> list[View]:
-    """Las ocho vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo)."""
+def _data(parsed: Design, sql: dict[str, str]) -> tuple[str, list[Check]]:
+    """La vista de datos: los diagramas entidad-relación del documento y, si el proyecto tiene .sql, lo que hay en
+    el código, dibujado a partir de sus CREATE TABLE. A los dos se les aplican los mismos avisos."""
+    parts, checks = [], []
+    for d in parsed.diagrams:
+        if d.kind == "erDiagram":
+            checks += data_checks(parse_er(d.code, DESIGN_SOURCE))
+    if diagrams := _blocks(parsed, "erDiagram"):
+        parts.append(diagrams)
+    for path, text in sorted(sql.items()):
+        model = parse_sql(text, path)
+        if model.tables:
+            parts.append(f"**En el código** (`{path}`)\n\n```mermaid\n{model.to_mermaid()}\n```")
+            checks += data_checks(model)
+    return "\n\n".join(parts), checks
+
+
+def design_views(requirements: str | None, design: str | None, sql: dict[str, str] | None = None) -> list[View]:
+    """Las ocho vistas del diseño. Las fichas pueden estar en cualquiera de los dos documentos (proceso antiguo).
+    sql: ruta → contenido de los .sql del proyecto, para dibujar y revisar la base de datos real."""
     text = (requirements or "") + "\n" + (design or "")
     parsed = Design.parse(text)
     cards = parsed.cards
     pseudocode = _section(text, "pseudocodigo")
     sequence = _blocks(parsed, "sequenceDiagram") or (f"**Pseudocódigo**\n\n{pseudocode}" if pseudocode else "")
+    checks = tuple(design_checks(cards, parsed.relations))
+    data, data_found = _data(parsed, sql or {})
     return [
         View("fichas", "Fichas", _cards_markdown(cards), HOW_CARDS,
-             "Aún no hay fichas: llegan en la inmersión (parte 7 del proceso), o añádelas en el editor."),
+             "Aún no hay fichas: llegan en la inmersión (parte 7 del proceso), o añádelas en el editor.", checks),
         View("clases", "Clases", class_diagram(cards, parsed.relations) if cards else "", HOW_CLASSES,
-             "El diagrama sale de las fichas y de la tabla de relaciones: cuando haya fichas, aparece solo."),
+             "El diagrama sale de las fichas y de la tabla de relaciones: cuando haya fichas, aparece solo.", checks),
         View("secuencia", "Secuencia", sequence, HOW_SEQUENCE,
              "Aún no hay secuencias: llegan en la inmersión, después de las fichas y las relaciones."),
         View("estados", "Estados", _blocks(parsed, "stateDiagram", "stateDiagram-v2"), HOW_STATES,
              "Aún no hay diagramas de estados: en la inmersión se decide si alguna clase pasa por etapas."),
-        View("datos", "Entidad-relación", _blocks(parsed, "erDiagram"), HOW_ER,
-             "Aún no hay modelo de datos: llega en la parte 6 del proceso (Datos)."),
+        View("datos", "Entidad-relación", data, HOW_ER,
+             "Aún no hay modelo de datos: llega en la parte 6 del proceso (Datos).", tuple(data_found)),
         View("sistema", "Sistema", _blocks(parsed, "flowchart", "graph"), HOW_SYSTEM,
              "Aún no hay diagrama del sistema: llega en la parte 5 (Arquitectura de alto nivel)."),
         View("api", "API", _section(text, "contratos", "api"), HOW_API,

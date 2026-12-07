@@ -136,7 +136,16 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 ### DesignChecks
 - Rol: lógica
 - Responsabilidad: avisos que se calculan sobre el diseño: cohesión, acoplamiento, ciclos, herencia, interfaces con una sola implementación, clases sin invariante, tablas sin clave, normalización, índices.
-- Colabora con: Design
+- Métodos: design_checks(fichas, relaciones): avisos, data_checks(modelo de datos): avisos
+- Colabora con: Design, DataModel
+- Notas: cada aviso dice qué pasa, por qué importa y cómo se suele arreglar. No son errores, son preguntas: el de la «y» solo salta si la «y» va seguida de un verbo (no cuando cierra una lista).
+
+### DataModel
+- Rol: dominio
+- Responsabilidad: el modelo de datos como tablas, columnas y relaciones, leído de un `erDiagram` o de los CREATE TABLE de un `.sql`.
+- Métodos: parse_er(código): modelo, parse_sql(texto): modelo, to_mermaid(): texto
+- Colabora con: nadie
+- Notas: Mermaid no tiene índices; en el diagrama se marcan con «índice» en el comentario de la columna.
 
 ### Diagrams
 - Rol: lógica
@@ -171,7 +180,7 @@ erDiagram
   }
   messages {
     INTEGER id PK
-    INTEGER conversation_id FK "NOT NULL"
+    INTEGER conversation_id FK "NOT NULL, índice"
     TEXT role "NOT NULL"
     TEXT content "NOT NULL"
   }
@@ -184,7 +193,7 @@ erDiagram
 ```
 
 - **Relacional (SQLite):** las conversaciones se leen siempre por conversación y en orden, y las descripciones por (carpeta, archivo): consultas simples con claves claras.
-- **Pendiente del propio Grasp:** `messages.conversation_id` no tiene índice; cada vez que se abre una conversación se recorre la tabla entera. Es el aviso «clave foránea sin índice» que Grasp enseñará; se añade el índice en la reorganización.
+- **Índice de `messages.conversation_id`:** sin él, cada vez que se abría una conversación se recorría la tabla entera. Es el aviso «clave foránea sin índice» que Grasp enseña; se añadió en la reorganización (`messages_by_conversation`). Como Mermaid no tiene índices, en el diagrama se marca con «índice» en el comentario de la columna.
 - **Archivos:** `settings.json` (modelo y clave de API), `window.json` (ventana), `fotos/` (código al empezar cada paso). En el proyecto: `REQUISITOS.md`, `DISEÑO.md` y `ARQUITECTURA.md`, legibles y editables a mano.
 
 ## Inmersión 1: que todo quepa en la memoria del modelo
@@ -289,7 +298,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Calculadora de escala
   - `domain/scale.py` (cuentas puras, cada cifra con su cuenta y una frase de qué quiere decir), `POST /design/scale`, pestaña «Escala» en «Ver diseño» y un botón que escribe o sustituye «## Escala» en REQUISITOS.md (se deshace como el editor)
   - Comprueba: dados 1000 usuarios con 20 acciones al día, cuando se calcula, entonces salen unas 0,23 peticiones por segundo de media
-- [ ] Avisos del diseño y del modelo de datos (y diagrama entidad-relación a partir de los `.sql` del proyecto)
+- [x] Avisos del diseño y del modelo de datos (y diagrama entidad-relación a partir de los `.sql` del proyecto)
+  - `domain/data_model.py`, `logic/design_checks.py`; los avisos salen en cada vista (diseño en Fichas y Clases y en la ficha que se edita; datos en Entidad-relación, también para «En el código»). Aceptar un aviso con un motivo llega con las decisiones del proyecto
   - Comprueba: dada una tabla sin clave primaria, cuando se evalúa, entonces sale el aviso con su porqué
 - [ ] Perfil por roles y test del import en los proyectos de la persona; avisos del manual en el código
 - [ ] Decisiones del proyecto y «leer el diseño antes de proponer»

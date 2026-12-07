@@ -210,3 +210,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .scale-results td strong { display: block; font-size: 15px; }
 .scale-results td small { color: var(--muted); }
 .scale-results .meaning { padding-left: 18px; font-size: 14px; }
+/* Avisos del diseño y de los datos */
+.checks-list { border: 1px solid var(--line); border-left: 3px solid #c58a00; border-radius: 8px; padding: 8px 12px; margin-bottom: 14px; font-size: 13px; }
+.checks-list summary { cursor: pointer; font-weight: 600; color: #8a5a00; }
+.checks-list ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; }
+.checks-list li span { color: var(--muted); }
+.checks-list li .fix { display: block; }
+@media (prefers-color-scheme: dark) { .checks-list summary { color: #e0b44c; } }

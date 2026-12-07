@@ -22,14 +22,16 @@ class Workspace:
         self.ignored_dirs = IGNORED_DIRS | set(ignored_dirs)
         self.listed_suffixes = listed_suffixes
 
-    def list_files(self) -> list[str]:
-        """Rutas relativas (con /) de los archivos del proyecto, sin las carpetas ignoradas."""
+    def list_files(self, suffixes: tuple[str, ...] | None = None) -> list[str]:
+        """Rutas relativas (con /) de los archivos del proyecto, sin las carpetas ignoradas. suffixes: solo los que
+        acaban así (si no, los que pida el perfil)."""
+        wanted = suffixes or self.listed_suffixes
         files = []
         for dirpath, dirnames, filenames in os.walk(self.root):
             # quitar de dirnames hace que os.walk no entre en esas carpetas
             dirnames[:] = sorted(d for d in dirnames if d not in self.ignored_dirs and not d.startswith("."))
             for name in sorted(filenames):
-                if self.listed_suffixes and not name.endswith(self.listed_suffixes):
+                if wanted and not name.endswith(wanted):
                     continue
                 path = Path(dirpath) / name
                 if path.stat().st_size <= MAX_FILE_BYTES:

@@ -1028,3 +1028,44 @@ Un modelo de lenguaje se equivoca con facilidad en esas cuentas, y además no ha
 - que guardar completa la parte de escala y se deshace.
 
 En Chrome, con el proyecto de prueba: las cuentas, el cambio al poner millones de usuarios, el error con 0 usuarios, el guardado y la sección en su sitio.
+
+## Avisos del diseño y del modelo de datos
+
+**Qué son:** las preguntas que haría alguien con experiencia al mirar un diseño. Se calculan sin IA (`logic/design_checks.py`) y salen donde se arreglan: los del diseño encima de Fichas y Clases (y en la ficha que se está editando), y los de datos encima de Entidad-relación. Cada aviso tiene tres partes: **qué pasa**, **por qué importa** y **cómo se suele arreglar**. Lo que se quiere enseñar es el criterio, no solo la regla.
+
+**Avisos y errores son cosas distintas.** Un error (una relación con una ficha que no existe) lo da `Design.problems()` y sale arriba del panel. Un aviso puede no aplicarse: un `DocsStore` que «lee y escribe» hace un solo trabajo visto por dos lados. Por eso los avisos se escriben como preguntas («¿«Session» tiene dos trabajos?»). Aceptarlos con un motivo, para que dejen de salir, llegará con el paso de las decisiones del proyecto.
+
+**Del diseño:**
+- **Cohesión:** una responsabilidad que une dos acciones con «y».
+- **Acoplamiento:** cinco colaboradores o más.
+- Colaboradores que no tienen ficha, en un solo aviso por ficha.
+- **Ciclos de dependencias:** A → B → C → A.
+- **Flechas entre roles en la dirección equivocada**, con la misma regla de las flechas que siguen las carpetas de Grasp. El dominio no depende de nadie; la lógica y los efectos, solo del dominio; la coordinación, de todos; la frontera, de la coordinación y del dominio.
+- Herencia de más de dos niveles.
+- Una interfaz con una sola implementación.
+- Una clase de dominio sin invariantes.
+
+**Un ajuste que salió al probarlo con Grasp:** al principio, el aviso de la «y» saltaba con cualquier «y», y daba diez avisos sobre el propio diseño de Grasp. Casi todos eran listas («fichas, clases, secuencia y estados»), no dos trabajos. Ahora solo salta si la «y» va seguida de un verbo («habla con la IA y guarda la conversación»), sin contar lo que va entre paréntesis o comillas. Es una pista con falsos positivos posibles, y por eso pregunta en vez de afirmar. La pista del formulario usa la misma regla.
+
+**Del modelo de datos** (`domain/data_model.py` lo lee como tablas, columnas y relaciones):
+- tabla sin clave primaria;
+- **clave foránea sin índice**: cada búsqueda «los mensajes de esta conversación» recorre la tabla entera;
+- columnas numeradas (`telefono1`, `telefono2`): no cumple la primera forma normal;
+- relaciones con tablas que no están descritas.
+
+**Mermaid no tiene índices,** así que en el diagrama una columna con índice lleva la palabra «índice» en su comentario. El diagrama de Grasp ya lo hace con `messages.conversation_id`, el índice que se añadió en la reorganización. Así el propio Grasp no tiene avisos de datos.
+
+**La base de datos real, no solo la diseñada:** si el proyecto tiene archivos `.sql`, Grasp lee sus CREATE TABLE (y CREATE INDEX), los dibuja bajo «En el código» y les aplica los mismos avisos. Así se ve si lo diseñado y lo construido coinciden. El lector solo entiende el SQL sencillo, porque lo que importa son las claves y los índices; lo que no entiende, lo ignora.
+
+**Comprobado:** 9 tests:
+- cuándo salta la «y» y cuándo no;
+- cohesión, acoplamiento y fichas que faltan;
+- las flechas entre roles;
+- ciclos, herencia e interfaces;
+- dominio sin invariantes;
+- avisos del erDiagram;
+- lectura y dibujo del SQL;
+- la vista de datos con «En el código»;
+- que el diseño de Grasp no tiene avisos de datos.
+
+En Chrome, con una copia de los documentos de Grasp y un `.sql` con fallos: los avisos en Fichas, en la ficha que se edita y en Entidad-relación, con los dos diagramas dibujados.
