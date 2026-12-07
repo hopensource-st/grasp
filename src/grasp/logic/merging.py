@@ -10,6 +10,10 @@ OMISSION = re.compile(r"^\s*(?:#|//|/\*|<!--)\s*(?:\.\.\.|…|\(?resto|el resto|
                       re.M | re.I)
 
 
+# Un párrafo final de una sola línea que cierra la respuesta: una pregunta, «de acuerdo», «Parte hecha» o «---»
+CLOSING = re.compile(r"\?\s*\**\s*$|^\s*\**¿|de acuerdo|parte hecha|^\s*-{3,}\s*$", re.I)
+
+
 def _md_sections(doc: str) -> tuple[str, list[tuple[str, str]]]:
     """(lo que va antes del primer "## ", [(título en minúsculas, texto de la sección)]).
     Los "## " dentro de bloques de código no cuentan."""
@@ -45,6 +49,30 @@ def merge_markdown(old: str, new: str) -> str | None:
         after = t
     head = new_head if new_head.strip() else old_head
     return head + "".join(s if s.endswith("\n") else s + "\n" for _, s in result)
+
+
+def reply_sections(reply: str) -> str:
+    """Las secciones «## » de una respuesta del modelo (lo de antes del primer título no cuenta), o "" si no hay."""
+    sections = _md_sections(reply)[1]
+    if not sections:
+        return ""
+    paragraphs = "".join(s if s.endswith("\n") else s + "\n" for _, s in sections).strip().split("\n\n")
+    # el cierre del tutor («¿Estás de acuerdo?», «Cuando lo estés, pulsa Parte hecha») no es parte del documento
+    while len(paragraphs) > 1 and CLOSING.search(paragraphs[-1]) and "\n" not in paragraphs[-1].strip():
+        paragraphs.pop()
+    return "\n\n".join(paragraphs).strip() + "\n"
+
+
+def add_sections(document: str | None, sections: str, title: str) -> str:
+    """El documento con esas secciones: las del mismo título se sustituyen y las nuevas van al final. Si el documento
+    no existe, empieza con su título («# Diseño de la aplicación»)."""
+    if not document or not document.strip():
+        return title + "\n" + sections
+    head, old = _md_sections(document)
+    new = dict(_md_sections(sections)[1])
+    kept = [(t, new.pop(t, s)) for t, s in old]
+    body = "".join(s if s.endswith("\n\n") else s.rstrip("\n") + "\n\n" for _, s in kept + list(new.items()))
+    return (head if head.endswith("\n") else head + "\n") + body.rstrip("\n") + "\n"
 
 
 def _indent(line: str) -> str:

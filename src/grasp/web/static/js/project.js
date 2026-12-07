@@ -1,6 +1,7 @@
 // La carpeta del proyecto: archivos, mapa de arquitectura, plan de pasos y «Comprobar».
 import { ask } from "./chat.js";
 import { $, api, el, send } from "./dom.js";
+import { setCycleOptions } from "./development.js";
 import { bubble } from "./messages.js";
 import { showProposal } from "./proposals.js";
 import { render } from "./render.js";
@@ -44,7 +45,8 @@ function showWorkspace(ws) {
 // Barra del plan: sale de las casillas "- [ ] paso" de REQUISITOS.md
 function showPlan(plan) {
   $("steps").hidden = !plan;
-  $("cycle").hidden = !plan;  // con plan, la persona elige: seguir el paso, funcionalidad nueva o cambio pequeño
+  // con plan: el paso, funcionalidad nueva, cambio pequeño o pregunta suelta; sin plan: pregunta suelta o desarrollo nuevo
+  setCycleOptions(!!plan, projectFiles.includes("REQUISITOS.md") || projectFiles.includes("DISEÑO.md"));
   if (!plan) return;
   const total = plan.steps.length, done = plan.steps.filter((s) => s.done).length;
   $("stepsBar").max = total; $("stepsBar").value = done;
@@ -263,6 +265,7 @@ async function closeFolder() {
 
 export const refreshWorkspace = () => api("GET", "/workspace").then((r) => r.json()).then(showWorkspace).catch(() => {});
 
+document.addEventListener("workspace-changed", refreshWorkspace);  // «Parte hecha» o el borrador han escrito documentos
 $("openFolder").onclick = openFolder;
 $("closeFolder").onclick = closeFolder;
 $("filter").oninput = renderFiles;

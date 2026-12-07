@@ -1207,3 +1207,35 @@ La regla ya estaba escrita como invariante en la ficha de `ProposalService` de D
 - el modelo recibe el límite.
 
 En Chrome no hay nada nuevo que ver sin un modelo que proponga cambios: el recorrido completo (respuesta del modelo, propuesta, aplicar) lo cubre el test de integración.
+
+## «Desarrollo nuevo», también sin carpeta, y un tutor que arranca
+
+**Lo que se vio en la conversación de prueba** (una app para viajes personales, sin carpeta abierta): el modelo se saltó Aclarar y soltó unos requisitos enteros, con administrador, inicio de sesión y cifrado. No era culpa suya: sin carpeta no recibía el proceso, solo las instrucciones generales, y esas aún decían «propón tú un borrador del documento de requisitos… la seguridad va siempre». Con carpeta pasaba lo contrario: la nota de cada parte decía «si aún no ha dado su idea, hazle UNA pregunta», y un modelo pequeño volvía a preguntar lo que ya se le había contado.
+
+**El selector junto al modo sale siempre.** Sin plan: «Pregunta suelta» (por defecto) o «Desarrollo nuevo». Con plan: paso del plan, funcionalidad nueva, cambio pequeño o pregunta suelta. Si la carpeta ya tiene documentos a medias, o la conversación tiene borrador, se elige «Desarrollo nuevo» solo.
+- **Por qué «Pregunta suelta» por defecto:** una duda no tiene que pasar por nueve partes. El proceso se elige a propósito.
+
+**Sin carpeta, el borrador.** Lo acordado se guarda con la conversación (tabla `drafts`, un texto por documento). La parte en que estás se calcula igual que con carpeta, por las secciones ya escritas: `current_part` no sabe ni le importa de dónde vienen los textos. «Guardar en esta carpeta» encaja el borrador en REQUISITOS.md y DISEÑO.md y lo borra: desde ahí manda la carpeta.
+
+**«Parte hecha»** coge las secciones «## » de la última respuesta del tutor y las guarda en su documento (o en el borrador). No hace falta el modo Editar.
+- **Pulsar el botón es el permiso**, como en el editor de diseño.
+- **El cierre del tutor no se guarda:** «¿Estás de acuerdo?», «pulsa Parte hecha» o una raya final quedan fuera (`reply_sections` en `logic/merging.py`).
+- **Si la respuesta no trae la sección de la parte actual**, no guarda nada y lo dice. Así no se salta una parte por error.
+
+**Los textos para el modelo:**
+- **Instrucciones generales:** pierden el «orden de trabajo» antiguo. Ahora dicen que una aplicación nueva se diseña por partes, que si alguien quiere empezar una elija «Desarrollo nuevo», y que no invente lo que no se ha pedido (en una app local de una persona no hay usuarios, login, roles ni servidor).
+- **Nota de cada parte:** solo pregunta si la persona no ha contado nada. Si ha contado algo, aunque sea una frase, arranca con ello y escribe la sección completa, marcando lo que supone con *(supongo)* para que lo corrija. Y termina invitando a pulsar «Parte hecha».
+
+**Nombres:** el servicio nuevo se iba a llamar `app/process.py`, y ya había `domain/process.py` y `prompts/process.py`. Es habitual repetir nombre en carpetas de roles distintos (la carpeta dice el rol), pero un nombre que diga qué hace se encuentra antes y no obliga a mirar la carpeta en cada import. Se llama `app/new_development.py` (`NewDevelopmentService`).
+
+**Comprobado:** 5 tests nuevos:
+- las secciones de la respuesta, sin el cierre;
+- la fase sin carpeta solo en «Desarrollo nuevo»;
+- de parte en parte con el borrador (el modelo recibe la parte 1 y después la 2);
+- guardar el borrador en la carpeta;
+- «Parte hecha» con carpeta escribe el documento.
+
+En Chrome:
+- sin carpeta, «Pregunta suelta» por defecto y la barra al elegir «Desarrollo nuevo»;
+- «Parte hecha» lo guarda en el borrador y pasa a Requisitos;
+- al abrir una carpeta aparece «Guardar en esta carpeta», que crea REQUISITOS.md.

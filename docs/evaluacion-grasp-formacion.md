@@ -291,14 +291,11 @@ no pasarse:
 
 Cada paso, con su sección en `NOTAS_DEV.md` y su comprobación en el banco de pruebas.
 
-## Preguntas para decidir
+## Decisiones pendientes antes de empezar
 
-1. ¿Te parece bien empezar por B (eficiencia) y dejar A (lo que enseña) para después, o prefieres
-   al revés?
-2. Para A: ¿las preguntas nuevas solo en proyectos «en red», como se propone, o también una
-   versión corta en proyectos locales?
-3. Para B4: ¿te parece bien que Grasp «olvide» la parte vieja de la conversación, ya que lo
-   acordado vive en los documentos?
-4. Tienes cambios a medias en el repositorio (decisiones del proyecto, comprobaciones de
-   propuestas, diagramas). ¿Los terminamos y hacemos commit antes de empezar con esto, para no
-   mezclar?
+1. Si se empieza por B (eficiencia) o por A (lo que enseña).
+2. Para A: si las preguntas nuevas van solo en proyectos «en red» o también, en versión corta, en
+   los locales.
+3. Para B4: si Grasp puede dejar fuera la parte vieja de la conversación, ya que lo acordado vive
+   en los documentos.
+4. Cerrar con un commit el trabajo que esté a medias antes de empezar, para no mezclar cambios.

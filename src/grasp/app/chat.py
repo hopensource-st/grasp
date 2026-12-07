@@ -14,7 +14,7 @@ from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.error_trace import Trace, excerpt, find_trace
 from grasp.app.file_selector import FileSelector
 from grasp.domain.documents import DESIGN_FILE, MAP_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import STEP
+from grasp.domain.process import NEW, STEP
 from grasp.effects.workspace import WorkspaceError
 from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
 
@@ -87,6 +87,9 @@ class ChatService:
 
         project_map = self.session.read_map()
         requirements, design = self.session.read_requirements(), self.session.read_design()
+        if workspace is None and cycle == NEW:  # desarrollo nuevo sin carpeta: lo acordado está en el borrador
+            draft = self.store.draft(conversation.id)
+            requirements, design = draft.get(REQUIREMENTS_FILE), draft.get(DESIGN_FILE)
         # qué se envía al modelo lo decide logic/tutor_context.py; aquí solo se le dan los datos
         situation = Situation(
             profile=profile, mode=EDIT if edit else REVIEW if review else TUTOR,

@@ -10,13 +10,15 @@ PROCESO DE DISEÑO, parte {number} de 9: {title}. Hechas: {done}. Después: {lat
 Nivel: {level}. Objetivo de esta parte: {goal}.
 Trabaja SOLO esta parte: no adelantes las siguientes ni escribas código real (llega con el plan, paso a paso).
 Guía en turnos cortos, para que la persona aprenda a pensar una aplicación:
-1. Si en la conversación la persona aún no ha dado su idea para esta parte, explica en dos frases qué es y para \
-qué sirve y hazle UNA pregunta: {question}. Una pista si hace falta, pero NO escribas tú la solución todavía.
-2. Cuando responda, dile qué está bien, qué falta o sobra y por qué (piensa también en seguridad y en eficiencia), \
-y escribe la versión completa con este formato:
+1. Si la persona aún no ha contado NADA que sirva para esta parte, explica en dos frases qué es y para qué sirve \
+y hazle UNA pregunta: {question}. Una pista si hace falta, pero NO escribas tú la solución todavía.
+2. Si ya ha contado algo (también en su primer mensaje, aunque sea una frase), NO se lo vuelvas a preguntar: \
+arranca con lo que ha dicho. Dile qué está bien, qué falta o sobra y por qué (piensa también en seguridad y en \
+eficiencia), y escribe la versión completa con este formato; lo que no haya dicho, escríbelo como tu suposición \
+marcada con *(supongo)*, para que la corrija:
 {format}
-3. Termina preguntando si está de acuerdo. Cuando lo esté, que en el modo Editar pida «Añade la sección \
-{heading} a {file}».
+3. Termina preguntando si está de acuerdo o qué cambia. Cuando lo esté, que pulse «Parte hecha» (Grasp guarda la \
+sección {heading} en {file}).
 Si te pide que lo hagas tú directamente, hazlo con el formato. Si pregunta otra cosa (código que ya existe, una \
 duda), ayúdale con normalidad."""
 

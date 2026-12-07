@@ -17,7 +17,7 @@ from grasp.logic.data_question import is_data_question
 from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.process import CYCLES, PLAN, STEP, current_part, full_cycle, plain
+from grasp.domain.process import CYCLES, FREE, NEW, PLAN, STEP, current_part, full_cycle, plain
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.logic.edit_limits import MAX_LINES
@@ -112,9 +112,10 @@ def mode_instructions(s: Situation) -> str | None:
 
 
 def wants_phase(s: Situation) -> bool:
-    """¿Se le dice al modelo en qué fase estáis? No sin carpeta, ni en Editar sin plan (ya lo dice su nota),
-    ni en un proyecto de datos sin REQUISITOS.md: quien analiza datos viene a por consejo, no a seguir un proceso."""
-    return (s.has_workspace and not (s.mode == EDIT and not s.has_plan)
+    """¿Se le dice al modelo en qué fase estáis? No en una pregunta suelta, ni sin carpeta salvo en «Desarrollo
+    nuevo» (lo acordado va al borrador), ni en Editar sin plan (ya lo dice su nota), ni en un proyecto de datos sin
+    REQUISITOS.md: quien analiza datos viene a por consejo, no a seguir un proceso."""
+    return ((s.has_workspace or s.cycle == NEW) and s.cycle != FREE and not (s.mode == EDIT and not s.has_plan)
             and not (s.profile is DATOS and s.requirements is None and s.design is None))
 
 

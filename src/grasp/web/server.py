@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from grasp.app.ai_model import AIModelController
 from grasp.app.services import Services
+from grasp.app.new_development import DevelopmentError
 from grasp.domain.debugging import STEPS as DEBUG_STEPS
 from grasp.domain.design import DesignError
 from grasp.domain.scale import ScaleError
@@ -47,7 +48,8 @@ class Question(BaseModel):
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
     mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
-    cycle: Literal["paso", "funcionalidad", "cambio"] = "paso"  # con plan: el paso, algo nuevo o un cambio pequeño
+    # con plan: el paso, algo nuevo o un cambio pequeño; sin plan: desarrollo nuevo (las nueve partes) o pregunta suelta
+    cycle: Literal["paso", "funcionalidad", "cambio", "nuevo", "suelta"] = "paso"
     debug_step: int | None = Field(None, ge=1, le=len(DEBUG_STEPS))  # depuración en seis pasos: en cuál está
 
 
@@ -259,6 +261,26 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
         steps = [s.as_dict() for s in DEBUG_STEPS]  # si fallan, la página guía la depuración con estos pasos
         return ({"status": result.status, "output": result.output, "debug_steps": steps} if result
                 else {"status": None, "output": "", "debug_steps": steps})
+
+    # --- «Desarrollo nuevo»: en qué parte estás, «Parte hecha» y el borrador sin carpeta ---
+
+    @app.get("/process")
+    def process_status(conversation: int | None = None):
+        return services.development.status(conversation)
+
+    @app.post("/conversations/{conversation_id}/part-done")
+    def part_done(conversation_id: int):
+        try:
+            return services.development.part_done(conversation_id)
+        except (DevelopmentError, WorkspaceError) as e:
+            raise HTTPException(409, str(e))
+
+    @app.post("/conversations/{conversation_id}/draft/save")
+    def save_draft(conversation_id: int):
+        try:
+            return services.development.save_draft(conversation_id)
+        except (DevelopmentError, WorkspaceError) as e:
+            raise HTTPException(409, str(e))
 
     @app.get("/workspace/closing")
     def closing_checklist():

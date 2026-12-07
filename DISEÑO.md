@@ -14,6 +14,7 @@ Lo que entra y sale de Grasp, antes de decidir cómo se hace por dentro.
 | Conversaciones | `GET/POST/DELETE /conversations`, `GET/DELETE /conversations/{id}`, `DELETE /conversations/{id}/messages`, `GET /conversations/{id}/usage` | Conversaciones y mensajes guardados; el gasto de tokens de la última respuesta |
 | Chat | `POST /conversations/{id}/chat` | Pregunta, modo (tutor, revisar, editar) y archivos → respuesta trozo a trozo |
 | Proyecto | `GET/POST/DELETE /workspace`, `GET/POST /workspace/map`, `POST /workspace/check`, `POST /workspace/plan/step-done` | Carpeta abierta, perfil y archivos; el mapa; resultado de los tests; avanzar de paso |
+| Desarrollo nuevo | `GET /process`, `POST /conversations/{id}/part-done`, `POST /conversations/{id}/draft/save` | En qué parte estás, si hay borrador y si se puede guardar; guardar la sección de la última respuesta del tutor; pasar el borrador a la carpeta abierta |
 | Propuestas | `GET/DELETE /conversations/{id}/proposal`, `POST .../proposal/quiz`, `POST .../proposal/apply`, `POST /changes/undo` | Cambios propuestos con su diff; pregunta de comprensión; aplicar y deshacer |
 | **Diseño (nuevo)** | `GET /design` | Diseño leído de `DISEÑO.md`: elementos, diagramas en Mermaid con su «cómo se lee» y avisos |
 | | `POST /design/elements` (con `remove` para quitar), `POST /design/preview`, `POST /design/undo` | Una operación del editor (añadir, cambiar o quitar una ficha o una relación) → diseño actualizado o error con el motivo; la vista previa no guarda; deshacer, el último cambio. Quitar va por `POST` y no por `DELETE` porque una relación no tiene nombre: se identifica por sus cuatro campos |
@@ -310,5 +311,8 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
   - `logic/edit_limits.py` (sin IA): por archivo de código, como mucho 10 líneas cambiadas y ningún archivo nuevo; documentos y tests sin límite. Lo que se pasa se quita de la propuesta con su motivo (el resto se puede aplicar) y se invita a escribirlo y pedir «Revisar mi intento»; el modelo recibe el límite (`EDIT_LIMIT_NOTE`). El encargo llega en el paso siguiente
   - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo
+- [x] «Desarrollo nuevo» (también sin carpeta) y arrancar en cada parte
+  - Junto al modo, sin plan: «Pregunta suelta» (por defecto) o «Desarrollo nuevo». Sin carpeta, lo acordado va al borrador de la conversación (tabla `drafts`); «Parte hecha» guarda las secciones de la última respuesta del tutor y «Guardar en esta carpeta» pasa el borrador a los documentos (`app/new_development.py`). El tutor ya no pregunta lo que la persona ha contado: arranca con ello y marca sus suposiciones con *(supongo)*; las instrucciones generales pierden el orden de trabajo antiguo (requisitos con login y seguridad de golpe)
+  - Comprueba: dada una conversación sin carpeta con la sección Aclarar en la última respuesta, cuando se pulsa «Parte hecha», entonces el borrador la guarda y la parte actual pasa a Requisitos
 - [ ] Encargo para tu IA y revisión contra el diseño
 - [ ] Guía de consulta a partir del manual

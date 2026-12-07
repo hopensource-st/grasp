@@ -11,8 +11,10 @@ Una parte está hecha cuando su sección está en alguno de los dos documentos: 
 preguntar al modelo. Las secciones del proceso antiguo cuentan por su equivalente («## Clases» son las fichas,
 «## Pseudocódigo» la secuencia), así un proyecto empezado antes sigue desde la primera parte que le falte.
 
-Ese es el ciclo completo (una aplicación nueva). Con el plan hecho, la persona elige en cada pregunta: seguir el
-paso del plan, diseñar una funcionalidad nueva (ciclo de funcionalidad) o un cambio pequeño (ciclo corto).
+Ese es el ciclo completo (una aplicación nueva): la persona lo elige con «Desarrollo nuevo», y si no hay carpeta
+abierta lo acordado se guarda como borrador de la conversación. Sin plan también puede hacer una pregunta suelta.
+Con el plan hecho, elige en cada pregunta: seguir el paso del plan, diseñar una funcionalidad nueva (ciclo de
+funcionalidad) o un cambio pequeño (ciclo corto).
 En un proyecto local de una persona, escala, arquitectura y cuellos de botella se resumen en una línea.
 """
 import re
@@ -23,7 +25,8 @@ from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 
 SYSTEM, OBJECTS = "sistema", "objetos"     # nivel de cada parte
 STEP, FEATURE, CHANGE = "paso", "funcionalidad", "cambio"  # ciclo elegido cuando ya hay plan
-CYCLES = (STEP, FEATURE, CHANGE)
+NEW, FREE = "nuevo", "suelta"  # sin plan: desarrollo nuevo (las nueve partes, también sin carpeta) o pregunta suelta
+CYCLES = (STEP, FEATURE, CHANGE, NEW, FREE)
 
 # «- Alcance: local, una persona», también con negritas: «- **Alcance:** local» o «- **Alcance**: local»
 SCOPE = re.compile(r"^[ \t]*[-*][ \t]+\**alcance\**[ \t]*:[ \t*]*(?P<value>.*?)[ \t*]*\r?$", re.M | re.I)

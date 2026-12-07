@@ -1,4 +1,5 @@
 // Conversaciones (lista, abrir, borrar), enviar una pregunta y «Explícame esto».
+import { refreshDevelopment } from "./development.js";
 import { $, api, form, list, log, send, text } from "./dom.js";
 import { WELCOME, bubble, foldCode } from "./messages.js";
 import { showProposal } from "./proposals.js";
@@ -29,6 +30,7 @@ export function newConversation() {
   log.replaceChildren();
   bubble("assistant", WELCOME);
   refreshList();
+  refreshDevelopment();
   document.body.classList.remove("menu");
   text.focus();
 }
@@ -40,6 +42,7 @@ export async function openConversation(id) {
   if (!conv.messages.length) bubble("assistant", WELCOME);
   conv.messages.forEach((m) => bubble(m.role, m.content));
   refreshList();
+  refreshDevelopment();  // si la conversación tiene borrador, sigue en su parte
   document.body.classList.remove("menu");
 }
 
@@ -85,7 +88,7 @@ export async function ask(question, mode) {
       state.currentId = (await (await api("POST", "/conversations")).json()).id;
     }
     const resp = await api("POST", "/conversations/" + state.currentId + "/chat", { text: question, files: [...state.selected], mode, auto_files: $("autoFiles").checked,
-      cycle: $("cycle").hidden ? "paso" : $("cycle").value,
+      cycle: $("cycle").value,
       debug_step: mode === "tutor" ? state.debugStep : null });  // depurando: el tutor ayuda solo en ese paso  // con plan: el paso, algo nuevo o un cambio pequeño
     const reader = resp.body.getReader(), decoder = new TextDecoder();
     let md = "";
@@ -102,6 +105,7 @@ export async function ask(question, mode) {
     drawDiagrams(out);
     if (mode === "edit") foldCode(out);
     showUsage(out, state.currentId);
+    refreshDevelopment();  // «Parte hecha» ya tiene una respuesta que guardar
     if (mode === "edit") await showProposal(state.currentId, ask);
     refreshList();  // el título sale de la primera pregunta y la conversación sube arriba
   } catch (err) {

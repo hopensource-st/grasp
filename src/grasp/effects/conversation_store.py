@@ -22,6 +22,13 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 -- al abrir una conversación se buscan sus mensajes: sin índice, SQLite recorrería la tabla entera
 CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id);
+-- «Desarrollo nuevo» sin carpeta: lo acordado en cada parte, por documento, hasta guardarlo en una carpeta
+CREATE TABLE IF NOT EXISTS drafts (
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id),
+    document        TEXT NOT NULL,
+    content         TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, document)
+);
 """
 
 
@@ -80,12 +87,29 @@ class ConversationStore:
             db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
         return found
 
+    def draft(self, conversation_id: int) -> dict[str, str]:
+        """Documento → texto del borrador de la conversación (vacío si no hay)."""
+        with self._db() as db:
+            return dict(db.execute("SELECT document, content FROM drafts WHERE conversation_id = ?", (conversation_id,)))
+
+    def save_draft(self, conversation_id: int, document: str, content: str) -> None:
+        with self._db() as db:
+            db.execute("INSERT INTO drafts (conversation_id, document, content) VALUES (?, ?, ?) "
+                       "ON CONFLICT (conversation_id, document) DO UPDATE SET content = excluded.content",
+                       (conversation_id, document, content))
+
+    def clear_draft(self, conversation_id: int) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM drafts WHERE conversation_id = ?", (conversation_id,))
+
     def delete_all(self) -> None:
         with self._db() as db:
+            db.execute("DELETE FROM drafts")
             db.execute("DELETE FROM messages")
             db.execute("DELETE FROM conversations")
 
     def delete(self, conversation_id: int) -> bool:
         with self._db() as db:
+            db.execute("DELETE FROM drafts WHERE conversation_id = ?", (conversation_id,))
             db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
             return db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0

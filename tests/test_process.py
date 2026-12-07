@@ -19,7 +19,7 @@ def test_sin_documentos_empieza_por_aclarar_en_requisitos():
     note = phase_note(None, None)
     assert "PROCESO DE DISEÑO, parte 1 de 9: ACLARAR" in note and "Hechas: ninguna" in note
     assert "- Alcance: local, una persona" in note  # la línea que Grasp leerá después
-    assert "«Añade la sección Aclarar a REQUISITOS.md»" in note
+    assert "«Parte hecha» (Grasp guarda la sección Aclarar en REQUISITOS.md)" in note
     assert "NO escribas tú la solución todavía" in note
 
 
@@ -29,7 +29,7 @@ def test_cada_seccion_hecha_pasa_a_la_siguiente_parte_y_a_su_documento():
     assert current_part(REQS, None) is CONTRATOS
     note = phase_note(REQS, None)
     assert "parte 4 de 9: CONTRATOS" in note and "Hechas: Aclarar, Requisitos, Escala" in note
-    assert "a DISEÑO.md»" in note and "| Operación | Qué entra |" in note
+    assert "en DISEÑO.md)" in note and "| Operación | Qué entra |" in note
 
 
 def test_la_inmersion_baja_al_nivel_de_objetos():

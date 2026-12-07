@@ -104,7 +104,7 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
    - **Editar:** propone cambios en tus documentos, tus tests y arreglos de hasta 10 líneas en tu código. Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el proceso:** si empiezas una aplicación, Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges **Funcionalidad nueva** (la diseñáis antes de programarla) o **Cambio pequeño** (frase completa, fichas afectadas y blindar).
+4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cuando estés de acuerdo con una parte, pulsa **Parte hecha**. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges **Funcionalidad nueva** (la diseñáis antes de programarla) o **Cambio pequeño** (frase completa, fichas afectadas y blindar).
 
 **Ideas para empezar:**
 - *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
@@ -193,6 +193,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── proposals.py            cambios del modo Editar: proponer, aplicar y deshacer
 │   ├── project.py              mapa, plan, «Comprobar» y «Paso hecho»
 │   ├── design.py               «Ver diseño» y el editor: guardar, vista previa y deshacer
+│   ├── new_development.py      «Desarrollo nuevo»: en qué parte estás, «Parte hecha» y el borrador sin carpeta
 │   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat

@@ -50,6 +50,11 @@
     <button class="ghost" id="check" title="Ejecuta los tests del proyecto (pytest) y te dice si pasan">Comprobar</button>
     <button class="ghost" id="stepDone" title="Repasa el checklist de cierre y marca el paso como hecho">Paso hecho</button>
   </div>
+  <div id="devBar" hidden>
+    <span id="devText"></span>
+    <button class="ghost" id="partDone">Parte hecha</button>
+    <button class="ghost" id="saveDraft" hidden title="Escribe lo acordado en REQUISITOS.md y DISEÑO.md de la carpeta abierta">Guardar en esta carpeta</button>
+  </div>
   <div id="debugBar" hidden>
     <strong id="debugTitle"></strong>
     <span id="debugGoal"></span>
@@ -64,10 +69,12 @@
       <option value="review">Revisar mi intento</option>
       <option value="edit">Editar</option>
     </select>
-    <select id="cycle" aria-label="Qué estás haciendo" hidden title="Paso del plan: el tutor te acompaña en el paso actual. Funcionalidad nueva: la diseñáis antes de programarla. Cambio pequeño: frase completa, fichas afectadas y blindar">
-      <option value="paso">Paso del plan</option>
-      <option value="funcionalidad">Funcionalidad nueva</option>
-      <option value="cambio">Cambio pequeño</option>
+    <select id="cycle" aria-label="Qué estás haciendo" title="Pregunta suelta: una duda, sin seguir el proceso. Desarrollo nuevo: una aplicación desde cero, por sus nueve partes (también sin carpeta). Paso del plan: el tutor te acompaña en el paso actual. Funcionalidad nueva: la diseñáis antes de programarla. Cambio pequeño: frase completa, fichas afectadas y blindar">
+      <option value="suelta">Pregunta suelta</option>
+      <option value="nuevo">Desarrollo nuevo</option>
+      <option value="paso" hidden>Paso del plan</option>
+      <option value="funcionalidad" hidden>Funcionalidad nueva</option>
+      <option value="cambio" hidden>Cambio pequeño</option>
     </select>
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
     <button id="send">Enviar</button>
