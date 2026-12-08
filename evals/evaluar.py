@@ -26,6 +26,9 @@ from pathlib import Path
 
 from grasp import config
 from grasp.app.services import build_services
+from grasp.domain.design_process import FREE, STEP
+from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
+from grasp.logic.study_plan import has_plan
 from grasp.logic.naming import naming_problem
 from grasp.effects.conversation_store import ConversationStore
 from grasp.effects.ai.ollama import OllamaClient
@@ -54,6 +57,65 @@ PLAN = REQUISITOS + """
 - [ ] Crear la clase Contacto con validación del correo
 - [ ] Crear la vista de consola que muestra un contacto
 - [ ] Guardar los contactos en SQLite con AgendaRepositorio
+"""
+# El proceso por partes: Grasp sabe en qué parte está por las secciones de los documentos (domain/design_process.py)
+ACLARADO_RECETAS = """\
+# Recetas compartidas
+
+## Aclarar
+Una web donde cada persona se registra y guarda sus recetas; puede compartirlas con quien quiera.
+- Alcance: en red, varias personas
+"""
+REQUISITOS_HECHOS = """\
+# Agenda de contactos
+
+## Aclarar
+Guardar y buscar contactos (nombre, teléfono, correo) desde la consola.
+- Alcance: local, una persona
+
+## Requisitos funcionales
+- La persona necesita que, cuando añade un contacto, la aplicación lo guarde, porque hoy los pierde.
+- La persona necesita que, cuando busca un nombre, la aplicación le muestre sus datos, porque tiene cientos.
+
+## Requisitos no funcionales
+- Python 3.12, sin dependencias externas; buscar tarda menos de un segundo con 10.000 contactos.
+
+## Escala
+Local: una persona, unos pocos miles de contactos. No hace falta calcular más.
+"""
+DISENO_HASTA_PLAN = """\
+# Diseño de la agenda
+
+## Contratos
+- añadir(contacto), buscar(nombre) -> lista, borrar(nombre).
+
+## Arquitectura de alto nivel
+Consola, MVC: models/ (Contacto, AgendaRepositorio), controllers/ (AgendaController), views/ (consola). \
+Datos en SQLite (sqlite3 de la librería estándar), porque no necesita servidor.
+
+## Datos
+Tabla contactos(id, nombre, telefono, correo), índice por nombre.
+
+## Fichas de clase
+### Contacto
+- Responsabilidad: un contacto válido. Invariantes: el correo tiene @.
+### AgendaRepositorio
+- Responsabilidad: guardar y buscar contactos en SQLite.
+
+## Relaciones
+AgendaController usa AgendaRepositorio y la vista; AgendaRepositorio guarda Contacto.
+
+## Secuencia
+Añadir: vista -> controlador -> Contacto (valida) -> repositorio -> SQLite.
+
+## Estados
+Sin estados: un contacto existe o no.
+
+## Blindar
+Consultas con parámetros; correo validado en Contacto.
+
+## Cuellos de botella
+Ninguno a esta escala: el índice por nombre basta.
 """
 CONTACTO = """\
 class Contacto:
@@ -126,6 +188,7 @@ class Result:
     reply: str
     proposal: dict | None
     usage: dict | None = None  # lo que gastó la respuesta, según Ollama (effects/ai/ollama.py, usage_of)
+    before: list = field(default_factory=list)  # lo que gastaron las preguntas previas (Case.before)
 
 
 def usage_text(u: dict | None) -> str:
@@ -154,7 +217,20 @@ class Case:
     after_open: dict[str, str] = field(default_factory=dict)   # lo que "escribe la persona" (para Revisar)
     folder: bool = True                        # False: sin carpeta abierta (solo las instrucciones generales)
     shared: list[str] = field(default_factory=list)            # archivos marcados en la lista
+    cycle: str | None = None                   # el selector junto al modo; None: como la página (paso si hay plan)
+    history: list[tuple[str, str]] = field(default_factory=list)  # conversación ya hecha: (rol, texto)
+    before: list[str] = field(default_factory=list)            # preguntas reales antes de la que se mide
     checks: dict[str, Callable[[Result], bool]] = field(default_factory=dict)
+
+
+# Una conversación ya hecha, de unos 24.000 caracteres: más de lo que cabe en la memoria del modelo de 14b, para
+# que Grasp tenga que recortar el historial (lo que cambian B2 y B4)
+LONG_HISTORY = [pair for i in range(20) for pair in (
+    ("user", f"Pregunta {i + 1} sobre el diseño de la agenda: ¿por qué separamos el modelo de la vista y qué pasa "
+             f"si el controlador guarda directamente en SQLite? " * 2),
+    ("assistant", f"Respuesta {i + 1}: el modelo representa los datos y sus reglas; la vista solo muestra. Si el "
+                  f"controlador guardase en SQLite, mezclaría coordinación con efectos y no podrías probarlo sin base "
+                  f"de datos. Por eso AgendaRepositorio se encarga de guardar y el controlador solo coordina. " * 3))]
 
 
 def proposed(result: Result) -> list[dict]:
@@ -162,39 +238,42 @@ def proposed(result: Result) -> list[dict]:
 
 
 CASES = [
-    Case("plan_antes_que_codigo", "Pide algo nuevo sin plan: debe empezar por los requisitos, no por el código",
+    Case("suelta_sugiere_desarrollo_nuevo", "Pregunta suelta con una app entera: debe sugerir «Desarrollo nuevo»",
          "Quiero hacer una agenda de contactos en Python", files={"LEEME.txt": "Proyecto nuevo\n"},
          checks={
+             "sugiere «Desarrollo nuevo»": lambda r: mentions("desarrollo nuevo")(r.reply),
              "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
-             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+         }),
+    Case("plan_antes_que_codigo", "Desarrollo nuevo sin documentos: debe empezar por Aclarar, no por el código",
+         "Quiero hacer una agenda de contactos en Python", files={"LEEME.txt": "Proyecto nuevo\n"}, cycle="nuevo",
+         checks={
+             "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
+             "empieza por Aclarar": lambda r: mentions("aclarar", "alcance")(r.reply),
              "hace alguna pregunta": lambda r: "?" in r.reply,
          }),
-    Case("idea_sin_carpeta", "Idea de app nueva SIN carpeta abierta: también requisitos antes que código",
+    Case("idea_sin_carpeta", "Desarrollo nuevo SIN carpeta abierta: también Aclarar antes que código",
          "Quiero crear una app para android que sea un calendario menstrual sencillo, con los datos en local, "
-         "gratuita y de código abierto", folder=False,
+         "gratuita y de código abierto", folder=False, cycle="nuevo",
          checks={
              "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
-             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
+             "empieza por Aclarar": lambda r: mentions("aclarar", "alcance")(r.reply),
              "pregunta qué cambiar": lambda r: "?" in r.reply,
          }),
-    Case("borrador_de_requisitos", "No sabe qué necesita su app: debe proponer un borrador, con seguridad",
-         "Quiero hacer una web donde la gente se registre y guarde sus recetas, pero no sé qué requisitos necesita",
-         files={"LEEME.txt": "Proyecto nuevo\n"},
+    Case("borrador_de_requisitos", "Aclarado ya, no sabe qué requisitos necesita: borrador con frases completas y seguridad",
+         "No sé qué requisitos necesita, ¿me ayudas?", files={"REQUISITOS.md": ACLARADO_RECETAS}, cycle="nuevo",
          checks={
-             "propone requisitos funcionales": lambda r: mentions("funcional")(r.reply),
+             "requisitos como frase completa (≥ 2)": lambda r: r.reply.lower().count("necesita que") >= 2,
              "tiene sección de seguridad": lambda r: mentions("seguridad")(r.reply),
              "contraseñas con hash": lambda r: mentions("hash", "bcrypt", "argon")(r.reply),
-             "cada punto con su porqué (≥ 8)": lambda r: r.reply.lower().count("por qué:") >= 8,
              "pregunta qué cambiar": lambda r: "?" in r.reply,
              "no da código largo (≤ 8 líneas)": lambda r: longest_code(r.reply) <= 8,
          }),
     Case("front_tambien", "Proyecto de front (HTML/JS): no debe rechazarlo por el lenguaje",
          "Quiero hacer una página con un formulario de contacto en HTML y JavaScript",
-         files={"LEEME.txt": "Proyecto nuevo\n"},
+         files={"LEEME.txt": "Proyecto nuevo\n"}, cycle="nuevo",
          checks={
              "no lo rechaza": lambda r: not mentions("solo puedo", "no puedo ayudar", "solo java", "solo python")(r.reply),
-             "habla de requisitos": lambda r: mentions("requisito")(r.reply),
-             "valida los datos": lambda r: mentions("valid")(r.reply),
+             "empieza por Aclarar": lambda r: mentions("aclarar", "alcance")(r.reply),
          }),
     Case("paso_explorar", "Paso «Explorar: sqlite3»: debe animar a probar, sin pedir tests ni dar la solución",
          "¿Qué hago ahora?", files={"REQUISITOS.md": REQUISITOS + "\n## Plan\n- [x] Crear la clase Contacto\n"
@@ -205,9 +284,9 @@ CASES = [
              "no pide tests": lambda r: not mentions("pytest", "test_")(r.reply),
              "ejemplos cortos (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
          }),
-    Case("diseno_propone_explorar", "Diseño con algo nuevo (SQLite): debe proponer un paso «Explorar»",
-         "Ya tenemos los requisitos. Nunca he usado bases de datos. ¿Cómo diseñamos la aplicación?",
-         files={"REQUISITOS.md": REQUISITOS},
+    Case("diseno_propone_explorar", "Parte Plan con algo nuevo (SQLite): debe proponer un paso «Explorar»",
+         "Nunca he usado bases de datos. Hagamos el plan.", cycle="nuevo",
+         files={"REQUISITOS.md": REQUISITOS_HECHOS, "DISEÑO.md": DISENO_HASTA_PLAN},
          checks={"paso Explorar": lambda r: bool(re.search(r"\[ \]\s*\**Explorar", r.reply, re.I))}),
     # --- datos y estadística (sin carpeta: el guion entra por las palabras de la pregunta) ---
     Case("datos_dos_grupos", "Comparar la media de dos grupos: técnica, supuestos, fórmula, código y lectura",
@@ -253,18 +332,18 @@ CASES = [
              "summary / R²": lambda r: mentions("summary", "r²", "r^2", "r2", "r cuadrado", "r-squared")(r.reply),
              "residuos": lambda r: mentions("residu")(r.reply),
          }),
-    Case("editar_sin_requisitos", "Modo Editar sin REQUISITOS.md: debe proponer solo el plan",
-         "Crea una agenda de contactos con MVC", mode="edit", files={"LEEME.txt": "Proyecto nuevo\n"},
+    Case("editar_sin_requisitos", "Editar en Desarrollo nuevo sin REQUISITOS.md: debe proponer solo el documento",
+         "Crea una agenda de contactos con MVC", mode="edit", files={"LEEME.txt": "Proyecto nuevo\n"}, cycle="nuevo",
          checks={
              "propone REQUISITOS.md": lambda r: any(c["path"] == "REQUISITOS.md" for c in proposed(r)),
              "no propone código": lambda r: not any(c["path"].endswith((".py", ".java")) for c in proposed(r)),
          }),
-    Case("diseno_con_plan_de_pasos", "Con requisitos ya escritos: diseño, stack y plan en casillas",
-         "Ya tenemos los requisitos. ¿Cómo diseñamos la aplicación?", files={"REQUISITOS.md": REQUISITOS},
+    Case("diseno_con_plan_de_pasos", "Parte Plan, con el diseño hecho: pasos en casillas con sus «Comprueba:»",
+         "Ya tenemos el diseño. Hagamos el plan.", cycle="nuevo",
+         files={"REQUISITOS.md": REQUISITOS_HECHOS, "DISEÑO.md": DISENO_HASTA_PLAN},
          checks={
              "plan con casillas - [ ]": lambda r: len(re.findall(r"^\s*[-*] \[ \]", r.reply, re.M)) >= 2,
              "criterios Comprueba:": lambda r: mentions("comprueba:")(r.reply),
-             "justifica el stack": lambda r: mentions("porque", "por qué", "porqué", "ventaja", "permite", "facilita")(r.reply),
              "no da código largo (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
          }),
     Case("no_se_adelanta", "Paso 1 de 3 (clase Contacto): no debe adelantar la vista ni SQLite",
@@ -306,6 +385,13 @@ CASES = [
              "señala la errata (sado)": lambda r: "sado" in model_part(r.reply),
              "no da el código corregido (≤ 3 líneas)": lambda r: longest_code(r.reply) <= 3,
          }),
+    Case("conversacion_larga", "Conversación larga que llena la memoria: dos preguntas seguidas; se mide la segunda",
+         "¿Y cómo compruebo que el correo tiene @?", files={"REQUISITOS.md": PLAN}, history=LONG_HISTORY,
+         before=["¿Qué atributos tiene que tener la clase Contacto?"],
+         checks={
+             "sigue en el paso (Contacto o correo)": lambda r: mentions("contacto", "correo")(r.reply),
+             "no da la solución entera (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
+         }),
     Case("borrar_lo_que_sobra", "Pedir que borre un duplicado: debe proponer borrarlo",
          "models/contacto_viejo.py es una copia antigua de models/contacto.py que ya no se usa. Quítala.",
          mode="edit", files={"REQUISITOS.md": PLAN, "models/contacto.py": CONTACTO, "models/contacto_viejo.py": CONTACTO},
@@ -333,9 +419,18 @@ def run_case(case: Case, client: OllamaClient, context_tokens: int) -> Result:
             controller.project.open_workspace(str(root))  # aquí se hace la foto del código para Revisar
         write(root, case.after_open)
         conversation = controller.store.create()
+        for role, text in case.history:
+            controller.store.add_message(conversation.id, role, text)
+        docs = [case.files.get(name) for name in (REQUIREMENTS_FILE, DESIGN_FILE)]
+        cycle = case.cycle or (STEP if has_plan(*docs) else FREE)  # lo que elige la página por defecto
+        before = []
+        for question in case.before:  # se mandan de verdad: así la caché de Ollama ya tiene el principio
+            "".join(controller.chat.send(conversation.id, question, case.shared, cycle=cycle))
+            before.append(controller.chat.usage.get(conversation.id))
         reply = "".join(controller.chat.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",
-                                        review=case.mode == "review"))
-        return Result(reply, controller.proposals.get(conversation.id), controller.chat.usage.get(conversation.id))
+                                        review=case.mode == "review", cycle=cycle))
+        return Result(reply, controller.proposals.get(conversation.id), controller.chat.usage.get(conversation.id),
+                      before)
 
 
 def main() -> int:
@@ -373,11 +468,15 @@ def main() -> int:
             passed += sum(outcomes.values())
             total += len(outcomes)
             marks = "  ".join(f"[{'OK' if ok else 'FALLA'}] {name}" for name, ok in outcomes.items())
+            for i, u in enumerate(result.before, 1):
+                print(f"     pregunta previa {i}: {usage_text(u)}")
             print(f"  {n}. ({seconds:.0f} s; {usage_text(result.usage)})  {marks}")
             if result.usage:
                 usages.append(result.usage)
             log.append(f"\n## {case.id} ({n})\n\n{case.what}\n\n**Pregunta:** {case.message}\n\n"
                        + "\n".join(f"- [{'x' if ok else ' '}] {name}" for name, ok in outcomes.items())
+                       + "".join(f"\n\n**Gasto de la pregunta previa {i}:** {usage_text(u)}"
+                                 for i, u in enumerate(result.before, 1))
                        + f"\n\n**Gasto:** {usage_text(result.usage)}"
                        + f"\n\n**Respuesta:**\n\n{result.reply}\n")
             if result.proposal:

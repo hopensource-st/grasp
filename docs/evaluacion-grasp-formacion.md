@@ -67,6 +67,30 @@ tokens.
 - **Por qué primero**: sin estas cifras, B2 a B5 son suposiciones. Con ellas, cada cambio se
   puede comparar antes y después.
 
+### Medido con B1 (8 de diciembre, `qwen2.5-coder:14b`, banco de pruebas al día)
+
+| Qué | Tokens leídos | Leer | Escribir |
+|---|---|---|---|
+| Media de los 20 casos (una pregunta cada uno) | 1.613 | 0,4 s | 4,7 s (218 tokens) |
+| Conversación larga, pregunta previa | 5.423 | 2,2 s | 1,2 s |
+| Conversación larga, **la pregunta siguiente** | **5.417** | **2,3 s** | 4,2 s |
+
+- **En conversaciones cortas, lo que tarda es escribir**, no leer: unas 12 veces más. Ahí B3 apenas
+  ahorra tiempo (sigue valiendo para dejar memoria libre y que el modelo obedezca mejor).
+- **En una conversación larga, la caché no sirve de nada:** la segunda pregunta vuelve a leer los
+  5.417 tokens, igual que la primera. Es lo que preveía la nota 1: al recortar el historial de uno en
+  uno, el principio cambia en cada turno. **B2 + B4 podrían ahorrar unos 2 segundos por pregunta** en
+  conversaciones largas, y algo más en ordenadores más lentos. Pasan a ser lo siguiente.
+- **En la conversación larga, el tutor se olvida del estilo:** da la clase entera (15 líneas) en vez
+  de una pista. Con mucho historial, las instrucciones pesan menos. B4 (historial solo desde la parte
+  actual) también debería ayudar aquí.
+- **Una contradicción que confirma B3:** en Editar sin plan, aunque la persona ya esté en «Desarrollo
+  nuevo», el tutor contesta «Elige "Desarrollo nuevo"». Lo manda `TUTOR_PROMPT` («si no te lo dice…»)
+  porque en ese caso no recibe la nota de la parte, solo la de Editar.
+- **Una pregunta para A0:** con Aclarar hecho y «no sé qué requisitos necesita, ¿me ayudas?», el tutor
+  pregunta qué tiene que poder hacer cada usuario en vez de proponer un borrador. Encaja con «primero
+  responde la persona», pero no cuando dice que no lo sabe.
+
 ### B2. Ordenar los mensajes de lo fijo a lo variable (sesión 5: la caché solo sirve si acierta)
 
 - **Hoy**: `context_window` (`domain/conversation.py:75`) monta los mensajes así:

@@ -1282,3 +1282,24 @@ Se guardan con el mismo nombre (`last_usage`) y las mismas claves (`entrada`, `s
 - **en el banco de pruebas** (`evals/evaluar.py`): en cada caso, en la consola y en el informe de `evals/resultados/`, y una **media por respuesta** al final. Es la cifra que se compara antes y después de cada cambio.
 
 **Comprobado:** 2 tests nuevos (`tests/test_ollama_usage.py`) con una respuesta de Ollama simulada: lee tokens y tiempos del último trozo, y sin final no quedan cifras viejas.
+
+## El banco de pruebas, al día con el proceso por partes
+
+**Lo que enseñó la primera medición:** 41 de 55 comprobaciones, pero varios fallos eran del banco, no del modelo. Esperaba el proceso antiguo (los requisitos o el diseño entero de golpe), mientras el tutor ya hacía lo que le pedimos ahora: sugerir «Desarrollo nuevo» en una pregunta suelta, empezar por Aclarar o ir parte a parte. Un banco que da por malo lo correcto deja de servir para decidir.
+
+**Qué cambia en `evals/evaluar.py`:**
+- **El ciclo de cada caso** (`cycle`): por defecto, el que elegiría la página («Paso del plan» si los documentos tienen plan y «Pregunta suelta» si no). Un caso puede pedir otro, como «Desarrollo nuevo».
+- **Documentos rellenos hasta la parte que se mide:** Grasp sabe en qué parte está por las secciones de los documentos. Para medir la parte Requisitos, el caso trae Aclarar hecho (`ACLARADO_RECETAS`). Para medir el Plan, trae todo lo anterior (`REQUISITOS_HECHOS` y `DISENO_HASTA_PLAN`).
+- **Casos que cambian de sentido:** `plan_antes_que_codigo`, `idea_sin_carpeta` y `front_tambien` comprueban ahora que se empieza por Aclarar. `borrador_de_requisitos` comprueba las frases completas («necesita que») en vez de contar «por qué:». `diseno_con_plan_de_pasos` y `diseno_propone_explorar` miden la parte Plan. La justificación del stack ya no se mira ahí, porque pertenece a Arquitectura.
+- **Caso nuevo `suelta_sugiere_desarrollo_nuevo`:** en una pregunta suelta que pide una aplicación entera, el tutor tiene que sugerir «Desarrollo nuevo».
+- **Caso nuevo `conversacion_larga`:** 20 intercambios ya hechos (unos 24.000 caracteres, más de lo que cabe en el modelo de 14b) y dos preguntas reales seguidas. Se mide la segunda. Es el caso que hacía falta para B2 y B4: el resto son conversaciones de una pregunta, y ahí leer el contexto casi no cuesta. El historial se mete directamente en la base de datos (`history`) y no se le pregunta al modelo: así es igual en cada vuelta y no gasta tiempo.
+
+**Comprobado sin Ollama:** con un modelo falso, los 20 casos se ejecutan y el largo obliga a Grasp a recortar el historial.
+
+## B6: un tiempo máximo de espera con Ollama
+
+**Antes:** `stream_chat` abría la conexión sin tiempo máximo. Si Ollama se quedaba colgado, Grasp esperaba para siempre, sin error (sesiones 2 y 12: la red falla, y hay que fallar alto y claro).
+
+**Ahora:** `urlopen(..., timeout=120)`. Ese tiempo **no es para la respuesta entera**: cuenta la espera de cada trozo. Así cubre lo que pedía la nota 3 de la evaluación: hasta dos minutos para que el modelo se cargue y diga su primera palabra, sin cortar una respuesta larga que ya va llegando. Si se agota, al conectar o a mitad, Grasp lo dice en español y con qué probar («puede que el modelo no quepa en la memoria… reiniciarlo o elegir un modelo más pequeño»), en vez de un «timed out».
+
+**Comprobado:** un test con un Ollama simulado que no responde. Falla con el mensaje y con el tiempo de 120 segundos.

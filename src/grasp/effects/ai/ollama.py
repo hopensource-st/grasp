@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import asdict
@@ -6,6 +7,12 @@ from dataclasses import asdict
 from grasp.domain.conversation import Message
 
 NANOSECONDS = 1e9  # Ollama mide los tiempos en nanosegundos
+# B6: cuánto se espera cada trozo de la respuesta. Cuenta la espera de cada trozo, no la respuesta entera: cubre que
+# el modelo se cargue y diga su primera palabra (con un modelo grande o en parte en el procesador, más de medio
+# minuto) sin cortar una respuesta larga que ya va llegando.
+WAIT_SECONDS = 120
+TOO_SLOW = (f"Ollama no ha respondido en {WAIT_SECONDS // 60} minutos. Puede que el modelo no quepa en la memoria "
+            "del ordenador o que Ollama se haya quedado colgado: prueba a reiniciarlo o a elegir un modelo más pequeño.")
 
 
 def usage_of(last: dict) -> dict:
@@ -62,11 +69,18 @@ class OllamaClient:
             "options": {"num_ctx": self.context_tokens},  # tamaño de contexto fijo y conocido
         }).encode()
         req = urllib.request.Request(self.url, body, {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req) as resp:
-            for line in resp:  # Ollama manda un JSON por línea
-                part = json.loads(line)
-                if "error" in part:
-                    raise OSError(part["error"])
-                if part.get("done"):  # el último trozo trae las cifras
-                    self.last_usage = usage_of(part)
-                yield part.get("message", {}).get("content", "")
+        try:
+            with urllib.request.urlopen(req, timeout=WAIT_SECONDS) as resp:
+                for line in resp:  # Ollama manda un JSON por línea
+                    part = json.loads(line)
+                    if "error" in part:
+                        raise OSError(part["error"])
+                    if part.get("done"):  # el último trozo trae las cifras
+                        self.last_usage = usage_of(part)
+                    yield part.get("message", {}).get("content", "")
+        except TimeoutError as e:  # fallar alto y claro, en vez de esperar para siempre
+            raise OSError(TOO_SLOW) from e
+        except urllib.error.URLError as e:
+            if isinstance(e.reason, TimeoutError):  # el tiempo se agotó al conectar
+                raise OSError(TOO_SLOW) from e
+            raise
