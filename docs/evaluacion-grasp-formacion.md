@@ -339,9 +339,9 @@ Si cada concepto de la formación va en los textos de las partes, el contexto cr
 no pasarse:
 
 - **En el texto de la parte**: solo la pregunta y el formato de esa parte (lo de A1 a A9).
-- **En una guía de consulta**: el resto de la formación, para que la persona lo lea cuando quiera
-  (la versión 0.6.0 ya prevé una «guía de consulta»). Así Grasp enseña sin mandarle al modelo la
-  formación entera en cada pregunta.
+- **En la guía de consulta**: el resto, para leerlo cuando se quiera. La guía es el manual en el
+  repositorio (`docs/manual-diseno-orientado-a-objetos.pdf`) y estos apuntes (`docs/apuntes-formacion-diseno.md`),
+  no una parte de Grasp. Así Grasp enseña sin mandarle al modelo la formación entera en cada pregunta.
 
 ### A11. Pensar como una desarrolladora: las preguntas de ingeniera
 
@@ -432,7 +432,7 @@ Repaso honesto, punto por punto, después de escribirlas todas.
 | A1, A4, A5, A6 | **Necesarias para la siguiente etapa** | Hoy los proyectos son casi todos locales, pero Grasp tiene que poder diseñar herramientas en línea para otras personas (ver nota 4). Se diseñan ya como preguntas guía de A0 y solo se activan con «Alcance: en red» |
 | A2, A3, A7, A8, A9 | Razonables | Aplican también en local. Son las que merecen entrar primero |
 | A9 (aviso sin IA) | Más fácil de lo que parecía | Las fichas ya se leen como datos: basta con buscar nombres de clases de otro módulo dentro de sus invariantes |
-| A10 Guía de consulta | Razonable | Es donde va la formación entera sin gastar tokens |
+| A10 Guía de consulta | Hecha | Es el manual y los apuntes en el repositorio: la formación entera, sin gastar tokens |
 | A11 Preguntas de ingeniera | Mucho valor, poco coste | Es el centro de «enseñar a pensar». La parte cara (retirar la ayuda poco a poco) puede esperar |
 | A12 Dibujar en papel | Valiosa y barata | No necesita IA para los pasos ni que el modelo lea imágenes. Empezar por la plantilla imprimible y los pasos de Arquitectura y Fichas |
 
@@ -473,7 +473,7 @@ en red en el banco de pruebas (por ejemplo, el polideportivo de los apuntes).
 | 6 | **A12** Dibujar en papel: plantilla imprimible y pasos de Arquitectura y Fichas | Barato y sin IA; el resto de dibujos después |
 | 7 | **A1, A4, A5 y A6** como preguntas guía solo en red, con el polideportivo como proyecto de prueba | Preparar la etapa de herramientas en línea (nota 4) |
 | 8 | **B5** Llamadas extra sin IA o en cola | Solo si B1 muestra que pesan |
-| Más adelante | Aviso automático de invariantes (A9), guía de consulta (A10), retirar la ayuda poco a poco (A11) y leer fotos del papel (A12) | Hay que diseñarlos antes, o dependen de modelos que aún no se usan |
+| Más adelante | Aviso automático de invariantes (A9), retirar la ayuda poco a poco (A11) y leer fotos del papel (A12) | Hay que diseñarlos antes, o dependen de modelos que aún no se usan |
 
 Cada paso, con su sección en `NOTAS_DEV.md` y su comprobación en el banco de pruebas.
 

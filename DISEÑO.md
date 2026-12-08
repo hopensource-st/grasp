@@ -318,4 +318,5 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
 - [x] Grasp escribe el código, con el interruptor «Lo escribo yo»
   - Sin límite de líneas en Editar y sin encargo para otra IA: Grasp escribe el código, con permiso y siguiendo el diseño (sin plan no crea código nuevo; avisos de clases sin ficha y dependencias al revés). La casilla «Lo escribo yo», junto al modo y solo en Editar, deja fuera los archivos de código (`logic/write_myself.py`, sin IA) y el modelo recibe la regla (`WRITE_MYSELF_NOTE`)
   - Comprueba: dada una propuesta con un controlador y un test, cuando se aplica, entonces se escriben los dos; con «Lo escribo yo», solo el test, y el controlador sale con su motivo
-- [ ] Guía de consulta a partir del manual
+- [x] Guía de consulta a partir del manual
+  - Es el propio manual, en el repositorio (`docs/manual-diseno-orientado-a-objetos.pdf`) y enlazado desde las fuentes de `GRASP_PLAN.md`: se consulta allí, no dentro de Grasp

@@ -40,7 +40,7 @@ En cada parte, primero piensa la persona (con una pregunta de Grasp) y después 
 
 ## Versiones
 
-- **0.6.0 (en curso):** perfil Android, reorganización de Grasp por roles, el proceso nuevo, `DISEÑO.md` con diagramas y editor, evaluación automática del diseño y de los datos, cierre con predicción, modo Editar que escribe código siguiendo el diseño, con el interruptor «Lo escribo yo», guía de consulta. Pasos en el plan de [DISEÑO.md](DISEÑO.md).
+- **0.6.0 (pasos hechos):** perfil Android, reorganización de Grasp por roles, el proceso nuevo, `DISEÑO.md` con diagramas y editor, evaluación automática del diseño y de los datos, cierre con predicción, modo Editar que escribe código siguiendo el diseño, con el interruptor «Lo escribo yo», y el manual en el repositorio como guía de consulta. Pasos en el plan de [DISEÑO.md](DISEÑO.md).
 - **Después, si hace falta:** lienzo para arrastrar fichas y clases (fase B del editor).
 
 ## Aplazado
