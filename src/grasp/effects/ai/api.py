@@ -169,7 +169,7 @@ class AIClient:
 
     @property
     def last_usage(self):
-        return getattr(self.active, "last_usage", None)  # Ollama no lo dice: None
+        return getattr(self.active, "last_usage", None)
 
     def stream_chat(self, messages: list[Message]) -> Iterator[str]:
         return self.active.stream_chat(messages)

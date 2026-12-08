@@ -5,6 +5,17 @@ from dataclasses import asdict
 
 from grasp.domain.conversation import Message
 
+NANOSECONDS = 1e9  # Ollama mide los tiempos en nanosegundos
+
+
+def usage_of(last: dict) -> dict:
+    """Lo que gastó la respuesta, del último trozo de Ollama: tokens leídos y escritos, y cuánto tardó en cargar
+    el modelo, en leer el contexto y en escribir. Con la caché, «entrada» cuenta solo lo que tuvo que leer de nuevo."""
+    seconds = lambda key: round(last.get(key, 0) / NANOSECONDS, 1)
+    return {"entrada": last.get("prompt_eval_count", 0), "salida": last.get("eval_count", 0),
+            "carga_s": seconds("load_duration"), "leer_s": seconds("prompt_eval_duration"),
+            "escribir_s": seconds("eval_duration")}
+
 
 class OllamaClient:
     """Habla con la API HTTP de Ollama. Solo usa la librería estándar (urllib)."""
@@ -14,6 +25,7 @@ class OllamaClient:
         self.url = self.base_url + "/api/chat"
         self.model = model
         self.context_tokens = context_tokens
+        self.last_usage: dict | None = None  # lo que gastó la última respuesta (usage_of)
 
     def installed_models(self) -> list[str]:
         """Modelos descargados en Ollama. Lanza OSError si Ollama no está encendido."""
@@ -40,7 +52,9 @@ class OllamaClient:
         urllib.request.urlopen(req, timeout=30).close()
 
     def stream_chat(self, messages: list[Message]) -> Iterator[str]:
-        """Devuelve la respuesta trozo a trozo. Lanza OSError si Ollama no responde."""
+        """Devuelve la respuesta trozo a trozo. Lanza OSError si Ollama no responde.
+        Al terminar, last_usage dice lo que ha gastado (None si Ollama no llegó al final)."""
+        self.last_usage = None
         body = json.dumps({
             "model": self.model,
             "messages": [asdict(m) for m in messages],
@@ -53,4 +67,6 @@ class OllamaClient:
                 part = json.loads(line)
                 if "error" in part:
                     raise OSError(part["error"])
+                if part.get("done"):  # el último trozo trae las cifras
+                    self.last_usage = usage_of(part)
                 yield part.get("message", {}).get("content", "")

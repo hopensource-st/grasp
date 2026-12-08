@@ -1265,3 +1265,20 @@ Solo cambian los nombres y las importaciones (con `git mv`, para que git siga la
 **Qué es un test** no cambia: la misma función `is_test`, que usan también los avisos de clases sin ficha.
 
 **Comprobado:** los tests del límite se sustituyen por los de la casilla (el código se queda fuera, aunque sea un arreglo de una línea; qué es un test; el modelo solo recibe la regla con la casilla), y el de integración se parte en dos: sin casilla se aplican el controlador y el test; con ella, solo el test.
+
+## B1: medir lo que gasta cada respuesta con Ollama
+
+**Por qué primero** (sesión 2 de la formación: medir antes de culpar): las propuestas B2 a B5 de `docs/evaluacion-grasp-formacion.md` prometen gastar menos, pero sin cifras son suposiciones. Hasta ahora, el gasto solo se sabía con una IA de internet.
+
+**De dónde salen las cifras:** Ollama ya las manda en el último trozo de cada respuesta (el que trae `"done": true`), y Grasp las tiraba. Ahora `effects/ai/ollama.py` (`usage_of`) se queda con cinco:
+- `entrada`: tokens que ha tenido que **leer** (`prompt_eval_count`). Ojo: si Ollama reutiliza el principio de la conversación anterior (su caché), solo cuenta lo nuevo. Por eso esta cifra es justo la que dirá si B2 funciona: si los mensajes van de lo fijo a lo variable, debería bajar mucho en la segunda pregunta;
+- `salida`: tokens escritos (`eval_count`);
+- `leer_s`, `escribir_s` y `carga_s`: segundos en leer el contexto, en escribir la respuesta y en cargar el modelo en memoria. Ollama los da en nanosegundos; se pasan a segundos con un decimal.
+
+Se guardan con el mismo nombre (`last_usage`) y las mismas claves (`entrada`, `salida`) que el gasto de la API. Así `ChatService`, el servidor y la página no distinguen de dónde vienen: solo hay más datos cuando los hay. Si la respuesta se corta antes del final, `last_usage` queda en `None`, para no enseñar las cifras de la respuesta anterior.
+
+**Dónde se ve:**
+- **en la página**, debajo de cada respuesta: «11.800 tokens de entrada (leídos en 8,2 s) · 320 de salida (escritos en 14,1 s)», y el tiempo de carga solo si pasa de un segundo (la primera pregunta tras encender el modelo);
+- **en el banco de pruebas** (`evals/evaluar.py`): en cada caso, en la consola y en el informe de `evals/resultados/`, y una **media por respuesta** al final. Es la cifra que se compara antes y después de cada cambio.
+
+**Comprobado:** 2 tests nuevos (`tests/test_ollama_usage.py`) con una respuesta de Ollama simulada: lee tokens y tiempos del último trozo, y sin final no quedan cifras viejas.

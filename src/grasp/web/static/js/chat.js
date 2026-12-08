@@ -66,15 +66,19 @@ async function deleteAll() {
 
 // Envía una pregunta y muestra la respuesta según llega. mode: tutor | review | edit.
 // También la usan «Explícame esto» y la pregunta antes de aplicar (siempre en modo Tutor).
-// con una IA de internet: lo que ha gastado la respuesta, debajo (no se guarda ni se le manda al modelo)
+// lo que ha gastado la respuesta, debajo (no se guarda ni se le manda al modelo); con Ollama, también los tiempos
 async function showUsage(out, id) {
   try {
     const u = await (await api("GET", "/conversations/" + id + "/usage")).json();
     if (!u || u.entrada == null) return;
     const note = document.createElement("div");
     note.className = "usage";
-    note.textContent = u.entrada.toLocaleString("es-ES") + " tokens de entrada · "
-      + (u.salida ?? 0).toLocaleString("es-ES") + " de salida";
+    const secs = (s) => s.toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " s";
+    note.textContent = u.entrada.toLocaleString("es-ES") + " tokens de entrada"
+      + (u.leer_s != null ? " (leídos en " + secs(u.leer_s) + ")" : "") + " · "
+      + (u.salida ?? 0).toLocaleString("es-ES") + " de salida"
+      + (u.escribir_s != null ? " (escritos en " + secs(u.escribir_s) + ")" : "")
+      + (u.carga_s >= 1 ? " · modelo cargado en " + secs(u.carga_s) : "");
     out.after(note);
   } catch { /* sin la cifra se sigue igual */ }
 }

@@ -11,6 +11,8 @@ Uso (con Ollama encendido):
     .venv\\Scripts\\python evals\\evaluar.py --solo revisar_da_pista
 
 Las respuestas completas se guardan en evals/resultados/ para leerlas: una regla fija no lo ve todo.
+Cada respuesta apunta también lo que gastó (tokens leídos y escritos, y segundos), con la media al final:
+así se puede comparar un cambio en lo que se manda al modelo antes y después.
 """
 import argparse
 import re
@@ -123,6 +125,23 @@ def mentions(*words: str) -> Callable[[str], bool]:
 class Result:
     reply: str
     proposal: dict | None
+    usage: dict | None = None  # lo que gastó la respuesta, según Ollama (effects/ai/ollama.py, usage_of)
+
+
+def usage_text(u: dict | None) -> str:
+    if not u:
+        return "sin cifras"
+    return (f"{u['entrada']} tokens leídos en {u['leer_s']} s, {u['salida']} escritos en {u['escribir_s']} s"
+            + (f", modelo cargado en {u['carga_s']} s" if u["carga_s"] >= 1 else ""))
+
+
+def mean_usage(usages: list[dict]) -> str:
+    """La media por respuesta, para comparar antes y después de un cambio en lo que se manda al modelo."""
+    if not usages:
+        return "Sin cifras de gasto."
+    mean = lambda key: sum(u[key] for u in usages) / len(usages)
+    return (f"Media por respuesta: {mean('entrada'):.0f} tokens leídos en {mean('leer_s'):.1f} s, "
+            f"{mean('salida'):.0f} escritos en {mean('escribir_s'):.1f} s")
 
 
 @dataclass
@@ -316,7 +335,7 @@ def run_case(case: Case, client: OllamaClient, context_tokens: int) -> Result:
         conversation = controller.store.create()
         reply = "".join(controller.chat.send(conversation.id, case.message, case.shared, edit=case.mode == "edit",
                                         review=case.mode == "review"))
-        return Result(reply, controller.proposals.get(conversation.id))
+        return Result(reply, controller.proposals.get(conversation.id), controller.chat.usage.get(conversation.id))
 
 
 def main() -> int:
@@ -343,6 +362,7 @@ def main() -> int:
     report = RESULTS / f"{args.modelo.replace(':', '_')}-{datetime.now():%Y%m%d-%H%M}.md"
     log = [f"# {args.modelo} · {datetime.now():%Y-%m-%d %H:%M} · {args.veces} vez/veces por caso\n"]
     passed = total = 0
+    usages = []
     for case in cases:
         print(f"\n{case.id}: {case.what}")
         for n in range(1, args.veces + 1):
@@ -353,17 +373,21 @@ def main() -> int:
             passed += sum(outcomes.values())
             total += len(outcomes)
             marks = "  ".join(f"[{'OK' if ok else 'FALLA'}] {name}" for name, ok in outcomes.items())
-            print(f"  {n}. ({seconds:.0f} s)  {marks}")
+            print(f"  {n}. ({seconds:.0f} s; {usage_text(result.usage)})  {marks}")
+            if result.usage:
+                usages.append(result.usage)
             log.append(f"\n## {case.id} ({n})\n\n{case.what}\n\n**Pregunta:** {case.message}\n\n"
                        + "\n".join(f"- [{'x' if ok else ' '}] {name}" for name, ok in outcomes.items())
+                       + f"\n\n**Gasto:** {usage_text(result.usage)}"
                        + f"\n\n**Respuesta:**\n\n{result.reply}\n")
             if result.proposal:
                 log.append("\n**Propuesta:** " + ", ".join(
                     c["path"] + (" (borrar)" if c["deleted"] else " (nuevo)" if c["new_file"] else "")
                     for c in result.proposal["changes"]) + "\n")
     summary = f"Total: {passed}/{total} comprobaciones ({passed * 100 // max(total, 1)} %)"
-    print(f"\n{summary}\nRespuestas completas en {report}")
-    log.insert(1, f"\n**{summary}**\n")
+    spent = mean_usage(usages)
+    print(f"\n{summary}\n{spent}\nRespuestas completas en {report}")
+    log.insert(1, f"\n**{summary}**\n\n{spent}\n")
     report.write_text("".join(log), encoding="utf-8")
     return 0
 
