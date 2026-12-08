@@ -103,19 +103,16 @@ tokens.
 
 ### B3. Instrucciones del tutor más cortas y sin contradicciones (sesión 1: solo lo que cambia el diseño)
 
-- **Hoy**: `TUTOR_PROMPT` (~1.150 tokens, `prompts/tutor.py`) va en cada pregunta y tiene dos
-  problemas:
-  - **Describe el proceso antiguo** (línea 12: «1. Requisitos, 2. Diseño: fichas, arquitectura,
-    pseudocódigo, stack..., 3. Paso a paso»), mientras la nota de fase describe el de nueve
-    partes. A un modelo pequeño, dos órdenes contradictorias le confunden.
-  - **Lleva las reglas de nombres de todos los lenguajes** (línea 45: Python, Java, Kotlin, C#,
-    recursos de Android) aunque el proyecto sea de uno solo.
+- **Hoy**: `TUTOR_PROMPT` (~980 tokens, `prompts/tutor.py`) va en cada pregunta.
+  - *Ya resuelto* (commit 79ba399): describía el proceso antiguo y contradecía a la nota de fase.
+    Ahora remite a las partes.
+  - **Sigue llevando las reglas de nombres de todos los lenguajes** (línea 39: Python, Java,
+    Kotlin, C#, recursos de Android), aunque el proyecto use uno solo.
 - **Propuesta**:
-  - Dejar solo la identidad, el método y el estilo (objetivo: unos 500 tokens).
-  - Quitar el orden de trabajo: ya lo dice la nota de fase, que sabe en qué parte estáis.
   - Llevar las reglas de nombres a cada perfil (`layout_rules`), para que solo vaya la del
     lenguaje del proyecto.
-- **Qué se gana**: unos 600 tokens menos por pregunta y ninguna contradicción.
+  - Repasar el resto con el objetivo de unos 500 tokens: identidad, método y estilo.
+- **Qué se gana**: unos 400 tokens menos por pregunta.
 - **Coste**: bajo en código, pero hay que repasar con el banco de pruebas que el modelo sigue
   obedeciendo.
 
@@ -177,6 +174,76 @@ línea**; en proyectos en red, la pregunta completa. Grasp ya distingue los dos 
 
 También hay que cuidar no convertir cada parte en un examen. Una pregunta más por parte como
 mucho, y solo si cambia el diseño.
+
+### A0. Primero responde la persona, después corrige Grasp: «cuéntamelo a tu manera» o pregunta a pregunta
+
+*Propuesta de la usuaria (2026-12-07).*
+
+- **Hoy**: en cada parte, Grasp escribe enseguida la versión completa, con ejemplos, y pregunta si
+  le parece bien. La regla actual (`PART_NOTE`, paso 2, en `prompts/process_scripts.py`) lo pide
+  así: si la persona ha contado algo, aunque sea una frase, Grasp escribe la sección entera y
+  rellena lo que falta como *(supongo)*. Además, los formatos de cada parte llevan filas de
+  ejemplo («¿Cuántas personas la usan a la vez? | Una | ...»), que el modelo tiende a copiar como
+  respuesta.
+- **El problema**: la persona recibe opciones antes de haber pensado. Lo más fácil es decir «sí,
+  me parece bien», y entonces no ha diseñado ella: ha aprobado el diseño de Grasp. Va contra la
+  idea base del manual (primero se piensa) y contra la sesión 1 (las preguntas de aclarar hacen
+  el trabajo de diagnóstico; quien las responde es quien aprende).
+- **Propuesta**: al empezar cada parte se abre una ventana para que la persona cuente su idea
+  antes de que Grasp diga nada. Hay **dos formas de responder, a elegir**, y en las dos Grasp
+  corrige **lo que ella ha dicho**, sin dar opciones de primeras:
+  1. **Las preguntas guía, fijas y sin IA.** Cada parte tiene su lista corta (de 3 a 6), escrita
+     en el código junto a sus textos. Por ejemplo, en Aclarar:
+     - ¿Qué problema resuelve, con tus palabras?
+     - ¿Para quién?
+     - ¿Dónde funcionará: en un ordenador o móvil de una persona, o en red para varias?
+     - ¿Cuántas personas la usarán a la vez?
+     - ¿Qué tiene que recordar entre usos?
+     - ¿Qué es lo que más miedo te da que salga mal?
+  2. **Forma A, «cuéntamelo a tu manera»** (la que sale por defecto). Un solo cuadro de texto
+     libre. Las preguntas guía se ven al lado como recordatorio de qué conviene pensar, no como
+     algo que rellenar. Es la forma natural cuando ya se tiene la idea en la cabeza.
+  3. **Forma B, «pregunta a pregunta»**. Un botón cambia a un cuadro por pregunta. Ayuda cuando
+     no se sabe por dónde empezar. Se puede dejar una en blanco o escribir «no lo sé»; Grasp le
+     da una pista para pensarla, no la respuesta.
+  4. **Grasp corrige sobre lo que ha contado**: qué está bien, qué falta, qué contradice a otra
+     cosa que ha dicho o a una parte anterior, y por qué. Si en la forma A no ha tocado alguna de
+     las preguntas guía, Grasp **le pregunta solo por esas** (como mucho dos a la vez), sin
+     contestarlas por ella. La sección completa con el formato la escribe solo cuando la persona
+     lo pide o pulsa «Parte hecha».
+  5. **Al guardar**, la sección se monta con lo que ha dicho la persona, corregido, no con
+     suposiciones de Grasp.
+- **Por qué dos formas**: la pregunta a pregunta asegura que se piensa todo, pero puede parecer un
+  trámite. La libre respeta cómo piensa cada cual y suele dar respuestas más ricas, pero es más
+  fácil dejarse algo. Con las preguntas guía a la vista y Grasp preguntando solo por lo que falte,
+  la forma libre conserva lo bueno de la otra.
+- **Ya hay piezas parecidas**: la calculadora de escala (`web/static/js/design.js`) es un
+  formulario sin IA para una parte, y el editor de fichas y relaciones lo es para las partes de
+  objetos. El cuestionario generaliza esa idea a las partes de texto (Aclarar, Requisitos,
+  Contratos, Arquitectura, Datos, Cuellos de botella).
+- **Cambios de texto que acompañan**:
+  - En `PART_NOTE`, quitar «escribe la versión completa... con *(supongo)*». En su lugar: corregir
+    las respuestas y no escribir la sección hasta que la persona lo pida o pulse «Parte hecha».
+  - Quitar las filas de ejemplo de los formatos, o dejarlas con contenido que no se pueda copiar
+    (`| (pregunta) | (respuesta) | (qué cambia) |`).
+  - Cada pregunta nueva de A2, A3, A7, A8 y A9 entra como una pregunta guía más de su parte. Las
+    de A1, A4, A5 y A6, solo en proyectos en red.
+  - Una instrucción para la forma libre: comparar lo contado con las preguntas guía y preguntar
+    solo por las que no ha tocado.
+- **Qué se gana**:
+  - En aprendizaje: la persona piensa antes de ver ninguna respuesta.
+  - En tokens: las preguntas no gastan ni una llamada al modelo. Hoy, abrir una parte cuesta un
+    turno del modelo para explicar y preguntar, y otro para corregir. Con la ventana queda un solo
+    turno, el de corregir (en la forma B, con las respuestas ya ordenadas por pregunta).
+  - Con modelos pequeños: corregir respuestas concretas es una tarea más acotada que inventar una
+    sección entera, así que se equivocan menos.
+- **Coste**: medio. Hacen falta las preguntas guía de cada parte (contenido), la ventana con sus
+  dos formas (un formulario como el de la escala, con un botón para cambiar de forma), un endpoint
+  que mande lo contado al chat como un mensaje ordenado, y cambiar `PART_NOTE`.
+- **Cómo se comprueba**: en el banco de pruebas, con las dos formas:
+  - la primera respuesta de Grasp no contiene la sección completa y sí cita lo que ha dicho la
+    persona;
+  - en la forma libre, si falta una pregunta guía, Grasp pregunta por ella sin responderla.
 
 ### A1. La pregunta que se repite: ¿qué cuesta que esto vaya mal? (sesiones 4, 5, 6, 9, 10 y 11)
 
@@ -276,7 +343,123 @@ no pasarse:
   (la versión 0.6.0 ya prevé una «guía de consulta»). Así Grasp enseña sin mandarle al modelo la
   formación entera en cada pregunta.
 
+### A11. Pensar como una desarrolladora: las preguntas de ingeniera
+
+*Propuesta de la usuaria (2026-12-07).*
+
+Más allá de rellenar partes, lo que Grasp quiere enseñar es **un modo de pensar**. La formación lo
+resume en unas pocas preguntas que una desarrolladora con experiencia se hace sola, en cualquier
+parte del diseño (son las ideas que se repiten, del cierre de los apuntes):
+
+| Pregunta de ingeniera | De dónde sale |
+|---|---|
+| ¿Qué cuesta que esto vaya mal? ¿Qué es peor, equivocarse o no contestar? | Sesiones 4, 5, 6, 10 y 11 |
+| ¿Qué pasa si esta pieza falla o va lenta? | Sesiones 2, 6, 8 y 12 |
+| ¿Qué se rompe primero con 10 veces más? | Sesiones 1, 3 y 7 |
+| ¿Dónde está la verdad de este dato? ¿Esto es el dato o una copia? | Sesiones 5, 7 y 11 |
+| ¿Qué regla tiene que cumplirse siempre, y qué necesita ver junto? | Sesiones 4, 7 y 12 |
+| ¿Hay algo más sencillo que funcione? ¿Lo he medido? | Sesiones 2, 3, 5, 7, 11 y 12 |
+| ¿Qué gano, qué pierdo y por qué compensa? | Sesión 1 |
+
+- **Propuesta**:
+  - **Que Grasp las haga, no que las explique.** Cuando corrige una parte, en vez de dar la
+    conclusión («aquí hace falta una caché»), hace la pregunta de ingeniera que lleva a ella («¿qué
+    pasa si 500 personas piden esto a la vez?»). Una por respuesta como mucho, la que más importe
+    en ese momento.
+  - **Nombrarlas siempre igual**, para que la persona las reconozca y acabe haciéndoselas sola.
+    Por ejemplo: «Pregunta de ingeniera: ¿qué pasa si falla?».
+  - **Retirar la ayuda poco a poco.** Cuando la persona ya se hace una pregunta por su cuenta (la
+    responde en lo que cuenta sin que se la pidan), Grasp deja de hacérsela. Es la forma de pasar
+    de que Grasp piense por ella a que piense ella.
+  - **Una tarjeta para tener a mano**: las siete preguntas en la guía de consulta (A10), en una
+    página imprimible.
+- **Coste**: bajo en código (una lista fija y una línea en las instrucciones de corrección). Retirar
+  la ayuda es más difícil: necesita que Grasp recuerde qué preguntas ya se hace la persona. Se
+  puede dejar para después.
+- **Tokens**: la lista ocupa poco, y solo va mientras se diseña.
+
+### A12. Dibujar en papel, guiado
+
+*Propuesta de la usuaria (2026-12-07).*
+
+Dibujar a mano obliga a pensar de otra forma que escribir: hay que decidir qué es una caja, qué
+toca a qué y qué viaja por cada flecha. Las fichas CRC del curso de diseño orientado a objetos son
+justo eso: tarjetas de papel.
+
+- **Propuesta**: en las partes que tienen dibujo, Grasp ofrece «¿Lo dibujamos en papel primero?» y
+  guía el dibujo **paso a paso**, de uno en uno, esperando a que la persona diga «hecho»:
+
+  | Parte | Qué se dibuja | Pasos guiados, por ejemplo |
+  |---|---|---|
+  | Arquitectura | Cajas y flechas | 1. Una caja por cada pieza grande (quien usa la aplicación, la interfaz, la lógica, los datos, servicios de fuera). 2. Une con una flecha lo que habla con quién. 3. Escribe encima de cada flecha qué viaja. 4. Marca con una X lo que pasaría si esa flecha se corta |
+  | Datos | Tablas y líneas | 1. Un rectángulo por cada cosa que hay que recordar. 2. Dentro, sus datos, y subraya el que la identifica. 3. Une con una línea las que se relacionan y escribe «1» o «muchos» en cada punta |
+  | Fichas | Tarjetas CRC | 1. Una tarjeta por clase, con su nombre arriba. 2. A la izquierda, lo que sabe y hace. 3. A la derecha, con quién colabora. 4. Si no cabe en la tarjeta, hace demasiado |
+  | Secuencia | Columnas y flechas en el tiempo | 1. Una columna por pieza, de izquierda a derecha. 2. Bajando, una flecha por cada mensaje, en orden. 3. Rodea el paso donde se valida algo |
+  | Estados | Círculos y flechas | 1. Un círculo por cada etapa. 2. Una flecha por cada cambio, con lo que lo provoca. 3. ¿Hay alguna etapa de la que no se sale? |
+
+- **Después del papel, comparar** (sin necesidad de que el modelo vea la foto):
+  1. La persona pasa su dibujo a Grasp: en el editor de fichas y relaciones que ya existe, o como
+     una lista sencilla («Interfaz → Lógica: la reserva»).
+  2. Grasp dibuja su versión en pantalla con Mermaid y señala las diferencias: una pieza que no
+     está, una flecha al revés, algo que viaja sin validar.
+  3. Corrige sobre el dibujo de la persona, como en A0.
+
+  Si algún día se usa un modelo que lee imágenes, se podría subir la foto del papel. Los modelos
+  locales de ahora (`qwen2.5-coder`) no las leen, así que la propuesta no depende de eso.
+- **Ya hay una pieza que sirve**: «Ver diseño» explica cada vista con su «cómo se lee»
+  (`logic/diagrams.py`). Los pasos de «cómo se dibuja» son ese mismo texto al revés, y pueden vivir
+  a su lado.
+- **Una plantilla para imprimir**: una hoja con los marcos vacíos de cada dibujo y las preguntas
+  de ingeniera (A11) en el margen. Es lo más barato de todo y no gasta tokens.
+- **Coste**: bajo a medio. Los pasos son textos fijos, sin IA. Comparar dibujos se apoya en el
+  editor y en los diagramas que ya existen.
+
 ---
+
+## Revisión crítica: cuánto vale cada propuesta
+
+Repaso honesto, punto por punto, después de escribirlas todas.
+
+| Propuesta | Veredicto | Matiz |
+|---|---|---|
+| B1 Medir | Sólida | Barata, y sin ella no se puede juzgar lo demás. Ollama ya devuelve las cifras |
+| B2 Orden de los mensajes | Probablemente el mayor ahorro, **pero hay que confirmarlo con B1** | Ver nota 1: sola rinde poco en conversaciones largas; necesita B4 |
+| B3 Instrucciones más cortas | Razonable, ahorro modesto | Unos 400 tokens son un 3 % de la memoria del modelo ligero. Vale la pena por lo barata que es, no por el ahorro |
+| B4 Límite al historial | Razonable, **con un cambio** | Ver nota 2: mejor cortar por partes del proceso que por un número de tokens |
+| B5 Llamadas extra | Razonable, impacto por confirmar | La búsqueda por palabras es floja (pide dos palabras en común) y podría elegir peores archivos. La cola del mapa importa si se edita código mientras se chatea, que es justo lo que pasa en «Paso a paso». Decidir con B1 |
+| B6 Tiempo máximo | Sólida | Ver nota 3: el tiempo máximo tiene que ser para empezar a responder, no para la respuesta entera |
+| A0 Contar primero | La de más valor para enseñar | Para que no parezca un trámite: «cuéntamelo a tu manera» por defecto, con la opción de ir pregunta a pregunta |
+| A1, A4, A5, A6 | **Necesarias para la siguiente etapa** | Hoy los proyectos son casi todos locales, pero Grasp tiene que poder diseñar herramientas en línea para otras personas (ver nota 4). Se diseñan ya como preguntas guía de A0 y solo se activan con «Alcance: en red» |
+| A2, A3, A7, A8, A9 | Razonables | Aplican también en local. Son las que merecen entrar primero |
+| A9 (aviso sin IA) | Más fácil de lo que parecía | Las fichas ya se leen como datos: basta con buscar nombres de clases de otro módulo dentro de sus invariantes |
+| A10 Guía de consulta | Razonable | Es donde va la formación entera sin gastar tokens |
+| A11 Preguntas de ingeniera | Mucho valor, poco coste | Es el centro de «enseñar a pensar». La parte cara (retirar la ayuda poco a poco) puede esperar |
+| A12 Dibujar en papel | Valiosa y barata | No necesita IA para los pasos ni que el modelo lea imágenes. Empezar por la plantilla imprimible y los pasos de Arquitectura y Fichas |
+
+**Nota 1: B2 y B4 van juntas.** La caché por prefijo solo acierta si el principio del mensaje no
+cambia. Cuando la conversación llena la memoria, Grasp quita el mensaje más antiguo en cada turno.
+Eso cambia lo que va justo detrás de los documentos, y la caché falla igual que ahora. Para que B2
+rinda, el historial tiene que recortarse **a saltos y no de uno en uno**: cuando se llena, se quita
+un trozo grande de golpe, y los siguientes turnos vuelven a acertar.
+
+**Nota 2: cortar el historial por partes del proceso.** Grasp arranca cada parte con lo que la
+persona ha contado, así que dentro de una parte la conversación sí importa. Lo que no hace falta
+es la discusión de las partes ya guardadas, porque ya está en los documentos. Mejor regla que «un
+cuarto de la memoria»: **historial desde que empezó la parte actual, más los documentos**. Es una
+frontera natural, coincide con el recorte a saltos de la nota 1 y se explica fácil.
+
+**Nota 3: el tiempo máximo de B6.** Con un modelo que no estaba cargado, o que va en parte por el
+procesador, la primera palabra puede tardar más de medio minuto. El tiempo máximo tiene que cubrir
+la carga del modelo (por ejemplo, dos minutos hasta el primer trozo) y no cortar una respuesta
+larga que ya está llegando.
+
+**Nota 4: el proceso entero importa porque Grasp crecerá a herramientas en línea.** Si más
+adelante Grasp tiene que ayudar a diseñar aplicaciones que usen otras personas por internet,
+todo lo de la formación que ahora parece «solo en red» (estado, fallos, coherencia, colas, límites,
+API) pasa a ser central. Lo razonable no es dejarlo fuera, sino tenerlo diseñado como preguntas
+guía que se activan con la línea «Alcance: en red» de Aclarar. Así los proyectos locales no cargan
+con ello, y los de red lo tienen desde el principio. Para probarlo hará falta un proyecto de prueba
+en red en el banco de pruebas (por ejemplo, el polideportivo de los apuntes).
 
 ## Orden propuesto
 
@@ -284,10 +467,13 @@ no pasarse:
 |---|---|---|
 | 1 | **B1** Medir lo que gasta cada respuesta con Ollama | Sin esto no se sabe si lo demás mejora algo |
 | 2 | **B3** Instrucciones del tutor más cortas, **B6** tiempo máximo de espera | Cambios pequeños, con efecto inmediato |
-| 3 | **B2** Orden de los mensajes, **B4** límite al historial | El mayor ahorro esperado; se comprueban con B1 |
-| 4 | **B5** Llamadas extra sin IA o en cola | Ahorro medio; necesita B1 para verlo |
-| 5 | **A1 a A9**, en un solo cambio de `prompts/process_scripts.py` | Cambia lo que enseña: se valida con el banco de pruebas y con un diseño de prueba en local y otro en red |
-| Más adelante | Aviso automático de invariantes que cruzan módulos (A9) y guía de consulta (A10) | Hay que diseñarlos antes |
+| 3 | **B2** Orden de los mensajes, junto con **B4** historial por partes y recortado a saltos | El mayor ahorro esperado; van juntas (notas 1 y 2) y se comprueban con B1 |
+| 4 | **A0** Primero cuenta la persona (a su manera o pregunta a pregunta) | No depende de B: puede ir en paralelo. Es la de más valor para enseñar |
+| 5 | **A11** Preguntas de ingeniera, **A2, A3, A7, A8 y A9** como preguntas guía de A0 | El modo de pensar, y lo que también sirve en local |
+| 6 | **A12** Dibujar en papel: plantilla imprimible y pasos de Arquitectura y Fichas | Barato y sin IA; el resto de dibujos después |
+| 7 | **A1, A4, A5 y A6** como preguntas guía solo en red, con el polideportivo como proyecto de prueba | Preparar la etapa de herramientas en línea (nota 4) |
+| 8 | **B5** Llamadas extra sin IA o en cola | Solo si B1 muestra que pesan |
+| Más adelante | Aviso automático de invariantes (A9), guía de consulta (A10), retirar la ayuda poco a poco (A11) y leer fotos del papel (A12) | Hay que diseñarlos antes, o dependen de modelos que aún no se usan |
 
 Cada paso, con su sección en `NOTAS_DEV.md` y su comprobación en el banco de pruebas.
 
