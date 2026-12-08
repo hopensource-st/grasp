@@ -10,6 +10,21 @@ sesiones 1 a 12). Dos frentes:
 Es una propuesta: **no se ha tocado código**. Cada punto dice de qué sesión sale, qué pasa hoy
 (con el archivo donde se ve), qué se propone, cuánto cuesta y cómo se comprueba que ha servido.
 
+## Dónde seguir (8 de diciembre)
+
+**Hecho:** B1 (medir el gasto), B6 (tiempo máximo con Ollama), el banco de pruebas al día con el
+proceso por partes y una conversación larga, y los arreglos C1 y C2 de una conversación real.
+
+**Pendiente antes de seguir:**
+1. Reconstruir el exe (`build_exe.ps1`) y probar los arreglos de C1 en una conversación nueva.
+2. Pasar el banco de pruebas (`evals/evaluar.py --modelo qwen2.5-coder:14b`) para ver que el modelo
+   sigue los guiones nuevos de Escala y Seguridad. Usa Ollama: comprobar antes que no hay otras
+   pruebas en marcha.
+
+**Lo siguiente:** B2 + B4 (orden de los mensajes e historial desde la parte actual, recortado a
+saltos), medido con el caso `conversacion_larga` del banco. Después B3, A0 y A11, con los puntos de
+C3 que van con cada uno. El orden completo, en «Orden propuesto», al final.
+
 ---
 
 ## Lo que ya está bien y no hay que tocar
