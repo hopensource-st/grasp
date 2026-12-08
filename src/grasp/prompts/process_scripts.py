@@ -17,8 +17,9 @@ arranca con lo que ha dicho. Dile qué está bien, qué falta o sobra y por qué
 eficiencia), y escribe la versión completa con este formato; lo que no haya dicho, escríbelo como tu suposición \
 marcada con *(supongo)*, para que la corrija:
 {format}
-3. Termina preguntando si está de acuerdo o qué cambia. Cuando lo esté, que pulse «Parte hecha» (Grasp guarda la \
-sección {heading} en {file}).
+3. Termina preguntando si está de acuerdo o qué cambia. Cuando lo esté, que pulse el botón «Parte hecha» (Grasp \
+guarda la sección {heading} en {file}). NUNCA digas tú que la parte está hecha ni pases a la siguiente: solo el \
+botón la guarda.
 Si te pide que lo hagas tú directamente, hazlo con el formato. Si pregunta otra cosa (código que ya existe, una \
 duda), ayúdale con normalidad."""
 
@@ -39,7 +40,8 @@ archivo: {file}
 {title}## {heading}
 
 Si solo se pide arreglar algo de un archivo que ya existe, ignora esta nota."""
-NEW_DOCUMENT_TITLE = {"REQUISITOS.md": "# Nombre de la aplicación\n", "DISEÑO.md": "# Diseño de la aplicación\n"}
+# títulos reales: con «# Nombre de la aplicación», el modelo lo copiaba tal cual (visto usando Grasp)
+NEW_DOCUMENT_TITLE = {"REQUISITOS.md": "# Requisitos\n", "DISEÑO.md": "# Diseño\n"}
 
 # (objetivo, pregunta, formato, formato si el proyecto es local o None si no cambia)
 PART_TEXTS = {
@@ -47,19 +49,21 @@ PART_TEXTS = {
         "entender el problema antes de diseñar: reformularlo y hacerse las preguntas que cambian el diseño",
         "qué problema quiere resolver, con sus palabras, para quién, y dónde funcionará (en el ordenador o el móvil "
         "de una persona, o en red para varias)",
-        """Tres secciones, así:
+        """Tres secciones. Cambia cada <hueco> por lo de esta aplicación; no copies las instrucciones.
+En Aclarar: el problema con las palabras de la persona, y de 3 a 5 preguntas que cambian el diseño (p. ej. \
+«¿Cuántas personas la usan a la vez?»). «Respuesta» es lo que ha dicho ella, o tu suposición con *(supongo)*; \
+«Qué cambia» es la decisión de diseño que sale de ahí (p. ej. «sin usuarios ni servidor»), nunca un adjetivo. Al \
+final, exactamente una línea de alcance, con su guion (Grasp la lee para saber cuánto pesa cada parte).
 ## Aclarar
-El problema con sus palabras, en una o dos frases. Después, de 3 a 5 preguntas que cambian el diseño, con su respuesta:
+<el problema, en una o dos frases>
 | Pregunta | Respuesta | Qué cambia |
 |---|---|---|
-| ¿Cuántas personas la usan a la vez? | Una | Sin usuarios ni servidor: basta con SQLite |
-Al final, exactamente una de estas dos líneas (Grasp la lee para saber cuánto pesa cada parte):
-- Alcance: local, una persona
-- Alcance: en red, varias personas
+| <pregunta> | <respuesta> | <decisión> |
+- Alcance: local, una persona   (o bien: - Alcance: en red, varias personas)
 ## Objetivo
-Una o dos frases: qué problema resuelve y para quién.
+<qué problema resuelve y para quién, en una o dos frases>
 ## Usuarios
-- Tipo de usuario: qué necesita hacer con la aplicación.""",
+- <tipo de usuario>: <qué necesita hacer con la aplicación>""",
         None),
     "requisitos": (
         "qué tiene que hacer la aplicación, cómo de bien, qué se protege y qué se deja para más adelante",
@@ -76,7 +80,10 @@ Qué se elige frente a qué y por qué (p. ej. sencillez frente a rendimiento).
 Un riesgo por línea con su porqué, de los que apliquen: contraseñas con hash (bcrypt o argon2) y cada usuario ve \
 solo lo suyo; consultas con parámetros (inyección SQL); validar lo que escribe el usuario y escaparlo al mostrarlo \
 en web (XSS); claves fuera del código; archivos subidos y rutas comprobados; solo los datos personales necesarios; \
-errores sin detalles internos.
+errores sin detalles internos. Una aplicación local también tiene riesgos, sobre todo con datos sensibles (salud, \
+dinero, ubicación): las copias automáticas del sistema (en Android, allowBackup sube los datos a la nube), el móvil \
+o el ordenador perdido o compartido (cifrar los datos, bloqueo) y poder exportar y borrar todos sus datos. NUNCA \
+escribas que una aplicación local no tiene riesgos.
 ## Fuera de alcance
 Lo que se deja para otra versión y por qué.""",
         None),
@@ -84,14 +91,16 @@ Lo que se deja para otra versión y por qué.""",
         "cuánta carga tendrá: usuarios, peticiones por segundo, datos al año y lecturas frente a escrituras; de ahí "
         "sale qué se rompe primero",
         "cuántos usuarios espera y cuántas cosas hará cada uno al día",
-        """## Escala
+        """NO hagas tú las cuentas ni escribas cifras calculadas: te equivocas con los decimales y las unidades. Las \
+hace la calculadora de Grasp («Ver diseño», pestaña Escala), que además escribe y guarda esta sección. Tu trabajo: \
+ayudar a la persona a estimar los datos de entrada (cuántos usuarios y cuántos a la vez, cuántas acciones al día \
+cada uno, cuántas son lecturas, cuánto pesa un registro), decirle que los meta en la calculadora y, cuando lo haga, \
+explicar qué quieren decir las cifras y qué se acabará antes. La sección que guarda la calculadora es así:
+## Escala
 - Usuarios: cuántos, y cuántos a la vez.
-- Peticiones: acciones al día → por segundo de media (dividir entre 86.400) y en el pico (unas 10 veces más).
-- Datos: tamaño de un registro × registros al día × 365 = datos al año.
-- Lecturas frente a escrituras: cuántas de cada por cada acción.
-- Cuello de botella: lo que se acabará antes.
-Las cuentas las hace la calculadora de Grasp («Ver diseño», pestaña Escala), que además guarda esta sección: \
-ayuda a la persona a estimar los datos de entrada y a entender qué quieren decir las cifras, sin hacer tú las cuentas.""",
+- Peticiones: por segundo de media y en el pico.
+- Datos: al día, al año y en 5 años.
+- Qué quiere decir: qué cifra condiciona el diseño y cuál no.""",
         """## Escala
 Una sola línea: «Una persona en su ordenador: la escala no condiciona el diseño», o la cifra que sí importe \
 (p. ej. cuántos registros llegará a guardar)."""),

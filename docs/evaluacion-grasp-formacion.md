@@ -444,7 +444,8 @@ justo eso: tarjetas de papel.
 
 Salen de una conversación real (8 de diciembre, `qwen2.5-coder:14b`, carpeta vacía): una aplicación
 Android de calendario menstrual, local, de Aclarar a Contratos, en 44 mensajes. Cada punto dice qué
-pasó (con el mensaje), la causa si se ha comprobado y el arreglo propuesto. **Nada está hecho aún.**
+pasó (con el mensaje), la causa si se ha comprobado y el arreglo propuesto. **C1 y C2, hechos** (8 de
+diciembre, ver `NOTAS_DEV.md`); C3 sigue pendiente con sus propuestas.
 
 ### C1. Arreglos de Grasp, sin IA y baratos
 
@@ -562,7 +563,7 @@ en red en el banco de pruebas (por ejemplo, el polideportivo de los apuntes).
 | Orden | Qué | Por qué en este orden |
 |---|---|---|
 | ~~1~~ | ~~**B1** Medir~~ y ~~**B6** tiempo máximo~~ | Hechos (8 de diciembre), con el banco de pruebas al día |
-| 2 | **C1** y **C2**: arreglos sin IA y guiones (puntos 1 a 9) | Fallos vistos usando Grasp; baratos y se comprueban con tests |
+| ~~2~~ | ~~**C1** y **C2**: arreglos sin IA y guiones (puntos 1 a 9)~~ | Hechos (8 de diciembre) |
 | 3 | **B2** Orden de los mensajes, junto con **B4** historial por partes y recortado a saltos | Medido: la caché no sirve en conversaciones largas (unos 2 s por pregunta); también ayuda a C3.12 |
 | 4 | **B3** Instrucciones más cortas y sin contradicciones, con C3.11 y C3.15 | Ahorra poco tiempo, pero quita la contradicción de Editar sin plan |
 | 5 | **A0** Primero cuenta la persona, con C3.10 | Es la de más valor para enseñar |

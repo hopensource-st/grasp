@@ -92,3 +92,32 @@ def test_con_carpeta_parte_hecha_escribe_el_documento(tmp_path):
     "".join(s.chat.send(conv.id, "Quiero una app para mis viajes", cycle=NEW))
     assert s.development.part_done(conv.id)["where"] == "REQUISITOS.md"
     assert (tmp_path / "viajes" / "REQUISITOS.md").read_text(encoding="utf-8").startswith("# ")
+
+
+def test_c1_2_parte_hecha_salta_las_respuestas_sin_la_seccion(tmp_path):
+    # visto usando Grasp: tras la sección llegó la corrección de la pregunta antes de aplicar, y «Parte hecha» fallaba
+    s = services(tmp_path)
+    conv = s.store.create()
+    "".join(s.chat.send(conv.id, "Quiero una app para mis viajes", cycle=NEW))
+    s.store.add_message(conv.id, "user", "Mi respuesta: aclarar los requisitos. ¿Es correcta?")
+    s.store.add_message(conv.id, "assistant", "Casi: además del alcance, aclarar es entender el problema.")
+    assert s.development.part_done(conv.id)["saved"] == "Aclarar"
+    with pytest.raises(DevelopmentError, match="Escribe la sección Requisitos funcionales completa"):
+        s.development.part_done(conv.id)
+
+
+def test_c1_6_sin_codigo_android_sale_de_lo_que_cuenta(tmp_path):
+    # visto usando Grasp: con la carpeta vacía, el tutor daba clases de Python para una app Android
+    from grasp.domain.project_profile import ANDROID, MVC, ROLES, for_new_project
+    assert for_new_project(MVC, False, None, "Quiero una aplicación android de calendario") is ANDROID
+    assert for_new_project(None, False, "## Aclarar\nUna app Android local") is ANDROID  # sin carpeta
+    assert for_new_project(MVC, True, None, "android") is MVC  # con código manda la carpeta
+    assert for_new_project(ROLES, False, None, "android") is ROLES
+    assert for_new_project(MVC, False, None, "Una web para recetas") is MVC
+    s = services(tmp_path)
+    (tmp_path / "vacia").mkdir()
+    s.project.open_workspace(str(tmp_path / "vacia"))
+    conv = s.store.create()
+    "".join(s.chat.send(conv.id, "Quiero una aplicación Android de calendario", cycle=NEW))
+    received = "\n".join(m.content for m in s.chat.client.received)
+    assert "Proyecto Android. Arquitectura recomendada" in received  # las notas del perfil Android

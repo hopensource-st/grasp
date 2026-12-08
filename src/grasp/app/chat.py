@@ -14,7 +14,10 @@ from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.error_trace import Trace, excerpt, find_trace
 from grasp.app.file_selector import FileSelector
 from grasp.domain.documents import DESIGN_FILE, MAP_FILE, REQUIREMENTS_FILE
-from grasp.domain.design_process import NEW, STEP
+from grasp.domain.design_process import NEW, STEP, current_part
+from grasp.domain.project_profile import ANDROID, for_new_project
+from grasp.logic.process_hints import hint as process_hint
+from grasp.logic.study_plan import has_plan
 from grasp.effects.workspace import WorkspaceError
 from grasp.prompts.context import ERROR_HEADER, FILES_HEADER, OWN_DIFF_HEADER
 
@@ -91,6 +94,14 @@ class ChatService:
         if workspace is None and cycle == NEW:  # desarrollo nuevo sin carpeta: lo acordado está en el borrador
             draft = self.store.draft(conversation.id)
             requirements, design = draft.get(REQUIREMENTS_FILE), draft.get(DESIGN_FILE)
+        # sin código aún, el perfil lo dicen los documentos o el primer mensaje (domain/project_profile.py)
+        first = conversation.messages[0].content if conversation.messages else text
+        has_code = workspace is not None and any(f.endswith(profile.source_suffixes) for f in workspace.list_files())
+        profile = for_new_project(profile, has_code, requirements, first)
+        if cycle == NEW and not (edit or review) and not has_plan(requirements, design):
+            # qué botón pulsar, sin IA; se enseña pero no se guarda (logic/process_hints.py)
+            if tip := process_hint(text, current_part(requirements, design, profile is ANDROID)):
+                yield tip
         # qué se envía al modelo lo decide logic/tutor_context.py; aquí solo se le dan los datos
         situation = Situation(
             profile=profile, mode=EDIT if edit else REVIEW if review else TUTOR,

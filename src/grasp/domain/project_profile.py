@@ -283,3 +283,15 @@ ROLES = ProjectProfile(
 
 
 PROFILES = (MVC, UNITY, DATOS, ANDROID, ROLES)
+
+
+ANDROID_WORD = re.compile(r"(?<!\w)android(?!\w)", re.I)
+
+
+def for_new_project(detected: ProjectProfile | None, has_code: bool, *descriptions: str | None) -> ProjectProfile | None:
+    """El perfil de un proyecto que aún no tiene código. Sin código, la carpeta no dice nada (sale MVC, o None sin
+    carpeta), pero los documentos o el primer mensaje sí: «una aplicación Android…». Visto usando Grasp: con la carpeta
+    vacía, el tutor daba clases de Python para una app Android. Con código, manda lo que se detecta en la carpeta."""
+    if has_code or detected not in (MVC, None):
+        return detected
+    return ANDROID if any(ANDROID_WORD.search(d or "") for d in descriptions) else detected

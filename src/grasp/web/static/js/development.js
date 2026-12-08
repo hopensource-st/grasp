@@ -40,7 +40,10 @@ async function partDone() {
   const data = await resp.json();
   if (!resp.ok) { bubble("assistant", data.detail); return; }
   const next = data.part ? ` Seguimos con la parte ${data.part.number}: ${data.part.name}. Escribe lo que pienses de ella y el tutor te guía.` : " El plan está hecho: ya puedes seguirlo paso a paso.";
-  bubble("assistant", `Guardada la sección «${data.saved}» en ${data.where === "borrador" ? "el borrador de esta conversación" : "`" + data.where + "`"}.` + next);
+  bubble("assistant", `Guardada la sección «${data.saved}» en ${data.where === "borrador" ? "el borrador de esta conversación" : "`" + data.where + "`"}.` + next
+    + (data.warning ? "
+
+" + data.warning : ""));  // restos de la plantilla, si los hay
   document.dispatchEvent(new Event("workspace-changed"));  // con carpeta, los documentos han cambiado
   refreshDevelopment();
 }

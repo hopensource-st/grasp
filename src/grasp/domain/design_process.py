@@ -28,8 +28,9 @@ STEP, FEATURE, CHANGE = "paso", "funcionalidad", "cambio"  # ciclo elegido cuand
 NEW, FREE = "nuevo", "suelta"  # sin plan: desarrollo nuevo (las nueve partes, también sin carpeta) o pregunta suelta
 CYCLES = (STEP, FEATURE, CHANGE, NEW, FREE)
 
-# «- Alcance: local, una persona», también con negritas: «- **Alcance:** local» o «- **Alcance**: local»
-SCOPE = re.compile(r"^[ \t]*[-*][ \t]+\**alcance\**[ \t]*:[ \t*]*(?P<value>.*?)[ \t*]*\r?$", re.M | re.I)
+# «- Alcance: local, una persona», también con negritas («- **Alcance:** local») y sin guion: los modelos pequeños
+# lo olvidan, y sin la línea Escala y Cuellos de botella no se aligeran
+SCOPE = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**alcance\**[ \t]*:[ \t*]*(?P<value>.*?)[ \t*]*\r?$", re.M | re.I)
 HEADING = re.compile(r"^#{2,3}[ \t]*(.+?)[ \t]*\r?$", re.M)
 
 

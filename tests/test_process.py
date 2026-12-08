@@ -102,9 +102,9 @@ def test_con_plan_la_persona_elige_el_ciclo():
 
 def test_modo_editar_sin_plan_guarda_la_parte_en_su_documento():
     first = edit_note(None, None)
-    assert "archivo: REQUISITOS.md" in first and "# Nombre de la aplicación\n## Aclarar" in first
+    assert "archivo: REQUISITOS.md" in first and "# Requisitos\n## Aclarar" in first
     contracts = edit_note(REQS, None)
-    assert "archivo: DISEÑO.md" in contracts and "# Diseño de la aplicación\n## Contratos" in contracts
+    assert "archivo: DISEÑO.md" in contracts and "# Diseño\n## Contratos" in contracts
     assert "```markdown\n## Fichas de clase" in edit_note(REQS, DESIGN_UP_TO_DATA)  # DISEÑO.md ya existe: sin título
 
 
@@ -143,3 +143,17 @@ def test_el_tutor_recibe_los_dos_documentos_y_el_ciclo(tmp_path):
     system = [m.content for m in client.received if m.role == "system"]
     assert any("(REQUISITOS.md)" in s for s in system) and any("(DISEÑO.md)" in s for s in system)
     assert "FUNCIONALIDAD NUEVA" in system[-1]
+
+
+def test_c1_1_alcance_sin_guion_tambien_cuenta():
+    # visto usando Grasp: el modelo escribió la línea sin «- » y Escala no se aligeró
+    assert is_local("## Aclarar\nx\n\nAlcance: local, una persona\n")
+    assert not is_local("## Aclarar\nEl alcance: local no se decide aún\n")  # en mitad de una frase, no
+
+
+def test_c2_escala_sin_cuentas_y_seguridad_tambien_en_local():
+    # visto usando Grasp: el tutor hacía las cuentas de escala (mal) y escribía «no hay riesgos en una app local»
+    in_network = "## Aclarar\nx\n- Alcance: en red, varias personas\n## Requisitos funcionales\nx\n"
+    assert "NO hagas tú las cuentas" in phase_note(in_network, None)
+    requirements = phase_note("## Aclarar\nx\n- Alcance: local, una persona\n", None)
+    assert "allowBackup" in requirements and "NUNCA escribas que una aplicación local no tiene riesgos" in requirements

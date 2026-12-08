@@ -1303,3 +1303,24 @@ Se guardan con el mismo nombre (`last_usage`) y las mismas claves (`entrada`, `s
 **Ahora:** `urlopen(..., timeout=120)`. Ese tiempo **no es para la respuesta entera**: cuenta la espera de cada trozo. Así cubre lo que pedía la nota 3 de la evaluación: hasta dos minutos para que el modelo se cargue y diga su primera palabra, sin cortar una respuesta larga que ya va llegando. Si se agota, al conectar o a mitad, Grasp lo dice en español y con qué probar («puede que el modelo no quepa en la memoria… reiniciarlo o elegir un modelo más pequeño»), en vez de un «timed out».
 
 **Comprobado:** un test con un Ollama simulado que no responde. Falla con el mensaje y con el tiempo de 120 segundos.
+
+## Arreglos de una conversación real (C1 y C2 de la evaluación)
+
+De dónde salen: una conversación de prueba (una app Android de calendario menstrual, local, con `qwen2.5-coder:14b` y la carpeta vacía), apuntada en `docs/evaluacion-grasp-formacion.md`, apartado C. Aquí, los que se arreglan en Grasp o en los guiones; los demás van con B3, B4, A0 y A11.
+
+**C1, en Grasp y sin IA:**
+1. **Alcance sin guion** (`domain/design_process.py`, `SCOPE`): el modelo escribió `Alcance: local, una persona` sin el `- `, Grasp no lo reconocía y Escala no se aligeraba. Ahora vale con o sin guion, pero solo a principio de línea: «El alcance: local no se decide aún», en mitad de una frase, no cuenta.
+2. **«Parte hecha» busca la última respuesta que traiga la sección** (`app/new_development.py`), no la última sin más. Entre medias había llegado la corrección de la pregunta antes de aplicar, y el botón decía «la última respuesta no trae la sección». Si ninguna la trae, el mensaje dice qué pedir, con la frase hecha: «Escribe la sección … completa, con su formato».
+3. y 4. **Qué botón pulsar** (`logic/process_hints.py`): en Desarrollo nuevo, si la persona escribe que está de acuerdo («Estoy de acuerdo», «Vale, sigamos») o pide guardar en un documento («escríbelo tú en el md»), Grasp le dice que pulse «Parte hecha» y qué sección escribe en qué documento. Así se ve también que los contratos van en `DISEÑO.md`. Las palabras se reconocen como en `data_question.py`, con una lista fija. «De acuerdo» solo cuenta en mensajes cortos (hasta 12 palabras): uno largo está corrigiendo algo. **El aviso se enseña, pero no se guarda en la conversación.** El fallo de partida era que el modelo contestaba «Parte hecha.» imitando, y si viera estos avisos en el historial, los imitaría también. Además, el guion de cada parte le prohíbe anunciar que la parte está hecha: solo el botón la guarda.
+5. **Restos de la plantilla:**
+   - el formato de Aclarar separa ahora las instrucciones del esqueleto, que lleva huecos `<…>`, y explica qué va en «Qué cambia»: una decisión de diseño, nunca un adjetivo;
+   - los documentos nuevos se titulan `# Requisitos` y `# Diseño`, en vez de «# Nombre de la aplicación», que el modelo copiaba tal cual;
+   - «Parte hecha» guarda igual, pero avisa si la sección trae frases de las instrucciones o huecos sin rellenar (`logic/template_leftovers.py`). Las frases se sacan de los propios formatos, así que si un formato cambia, el aviso lo sigue. Los huecos solo cuentan si son de dos palabras en minúscula y fuera de comillas de código: con eso, los documentos de Grasp (con `<Nombre>`, enlaces `<https://…>` o `<script>`) no dan ninguna falsa alarma.
+6. **Android sin código** (`domain/project_profile.py`, `for_new_project`): con la carpeta vacía, Grasp detectaba MVC (Python) y el tutor daba clases de Python para una app Android. Ahora, si la carpeta no tiene código (o no hay carpeta), el perfil sale de `REQUISITOS.md` o del primer mensaje. Con código, manda lo que se detecta en la carpeta. El chat y «Desarrollo nuevo» lo deciden igual, para que las partes cuadren (Android tiene una más: Recursos XML).
+
+**C2, en los guiones:**
+7. **Escala:** el guion empieza por «NO hagas tú las cuentas»: las hace la calculadora, que también guarda la sección. El tutor ayuda a estimar los datos de entrada y explica qué significan las cifras. Antes la frase estaba al final, y el modelo hacía las cuentas igual («0,00011574 segundos por acción», «1.825.000 bytes = 1,825 KB»).
+8. **Seguridad en local:** la lista de riesgos pensaba en web. Ahora incluye los datos sensibles en local: las copias automáticas (`allowBackup` en Android sube los datos a la nube), el móvil perdido o compartido (cifrado y bloqueo) y exportar o borrar todo. También una regla clara: nunca escribir que una app local no tiene riesgos.
+9. **La corrección de la pregunta antes de aplicar** pide como mucho 60 palabras, sin código ni tablas. Es un límite medible, que los modelos pequeños cumplen mejor que «en pocas líneas».
+
+**Comprobado:** 11 tests nuevos (uno o varios por arreglo), con los textos reales de la conversación donde se puede. Que el modelo siga los guiones nuevos (7 y 8) se comprueba con el banco de pruebas, no con pytest.

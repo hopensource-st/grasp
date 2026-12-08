@@ -87,7 +87,7 @@ export async function showProposal(conversationId, ask) {
     reply.onclick = () => {
       if (!answer.value.trim() || send.disabled) return;
       ask("Antes de aplicar el cambio me has preguntado: «" + data.question + "»\n\nMi respuesta: " + answer.value.trim() +
-          "\n\n¿Es correcta? Corrígeme en pocas líneas y explícame lo que me falte.", "tutor");
+          "\n\n¿Es correcta? Corrígeme en 60 palabras como mucho, sin código ni tablas, y dime lo que me falte.", "tutor");
       done("Lee la corrección del tutor y pulsa Aplicar cuando lo tengas claro.");
     };
     skip.onclick = () => done("");
