@@ -440,6 +440,78 @@ justo eso: tarjetas de papel.
 
 ---
 
+## C. Fallos vistos usando Grasp
+
+Salen de una conversación real (8 de diciembre, `qwen2.5-coder:14b`, carpeta vacía): una aplicación
+Android de calendario menstrual, local, de Aclarar a Contratos, en 44 mensajes. Cada punto dice qué
+pasó (con el mensaje), la causa si se ha comprobado y el arreglo propuesto. **Nada está hecho aún.**
+
+### C1. Arreglos de Grasp, sin IA y baratos
+
+1. **Local sin guion.** El modelo escribió `Alcance: local, una persona` sin `- ` delante, y
+   `is_local` (`domain/design_process.py`, `SCOPE`) solo lo reconoce con guion (comprobado). Escala
+   no se aligeró y el tutor hizo cuentas para una persona. *Arreglo:* aceptar la línea con o sin
+   guion. *Comprueba:* dada «Alcance: local» sin guion, cuando se lee, entonces es local.
+2. **«Parte hecha» tropieza con la pregunta de comprensión.** `part_done` (`app/new_development.py`)
+   mira la última respuesta del tutor, y era la corrección de la pregunta antes de aplicar, sin la
+   sección. Salió «La última respuesta no trae la sección…» y la persona no entendía qué faltaba
+   (mensaje 17). *Arreglo:* buscar hacia atrás la última respuesta que traiga la sección de la parte
+   actual, y si no hay ninguna, un mensaje que diga qué pedir.
+3. **El tutor dice «Parte hecha.» sin que nada se guarde** (mensajes 8, 10, 18, 20, 22): a «Estoy
+   de acuerdo» contesta «Parte hecha.» y «Siguiente parte: Requisitos.», sin guardar. *Arreglo:* el
+   guion le prohíbe anunciarlo (lo hace el botón); y si en Desarrollo nuevo la persona escribe que
+   está de acuerdo, Grasp le recuerda el botón sin IA.
+4. **Pedir guardar en modo Tutor no hace nada** (mensajes 39 a 44): «inclúyelo en el documento»,
+   «escríbelo tú en el md», «quiero que lo añadas tú»; el tutor repite el documento entero tres
+   veces. *Arreglo:* si en Tutor se pide guardar o añadir al documento, Grasp dice cómo («Parte
+   hecha» o el modo Editar). Además, los contratos van en `DISEÑO.md` y el tutor aceptó
+   `REQUISITOS.md` sin corregirlo.
+5. **Copia la plantilla como contenido** (mensajes 2 a 22): «El problema con sus palabras, en una o
+   dos frases. Después, de 3 a 5 preguntas…», «# Nombre de la aplicación», la fila de ejemplo
+   «basta con SQLite»; la columna «Qué cambia» con relleno («Específico público», «Amplia
+   funcionalidad»). Causa: el formato de `prompts/process_scripts.py` mezcla instrucciones con el
+   esqueleto. *Arreglo:* separarlas (instrucciones fuera, esqueleto con huecos claros) y un aviso
+   sin IA si una sección trae frases de la plantilla.
+6. **Código Python en una aplicación Android** (mensaje 28): con la carpeta vacía no se detecta el
+   perfil. *Arreglo:* sin perfil, deducir Android de Aclarar o del primer mensaje.
+
+### C2. Guiones del tutor
+
+7. **Escala: hace las cuentas él, y mal** (mensaje 24): «0.00011574 segundos por acción» (eran
+   peticiones por segundo), «1.825.000 bytes = 1,825 KB» (son 1,8 MB). Va contra «lo calculable,
+   sin IA». *Arreglo:* el guion de Escala manda a la calculadora y solo comenta lo que sale.
+8. **Seguridad: «no hay riesgos en una aplicación local»** (mensaje 20). Con datos de salud es
+   falso: la copia automática de Android (`allowBackup`) los sube a la nube, contra «control
+   total»; faltan cifrado, bloqueo y exportar o borrar todo. *Arreglo:* añadir a la lista de
+   Seguridad los riesgos de datos sensibles en local (copias, cifrado, exportar y borrar).
+9. **Corrección de la pregunta de comprensión demasiado larga** (mensaje 16): bloque de código y la
+   tabla repetida. *Arreglo:* el guion de la corrección con un máximo medible (p. ej. 60 palabras,
+   sin código).
+
+### C3. Van con otras propuestas
+
+10. **Inventa respuestas en Aclarar sin marcarlas** (mensaje 2: «Mujeres», «presión arterial,
+    peso», «alertas: sí»), y no pregunta cuando el mensaje llega cortado (mensaje 3). Con **A0**:
+    primero responde la persona; lo supuesto, con *(supongo)*.
+11. **Reescribe secciones y documentos enteros en cada turno** (Aclarar tres veces,
+    `REQUISITOS.md` cinco, unos 2.500 tokens cada vez: según B1, cerca de un minuto de espera).
+    Con **B3**: escribir solo la sección que cambia; Grasp ya sabe encajarla.
+12. **Se salta partes con mucho historial** (mensaje 28: de Escala a Arquitectura, con código; la
+    persona tuvo que pegarle «parte 4 de 9: Contratos»). Igual que el caso largo del banco. Con
+    **B4**: historial desde la parte actual.
+13. **Contratos flojos** (mensajes 30 a 38): «endpoints» en una aplicación local; mezcla lo que pide
+    la persona con lo que la aplicación hace sola (la persona lo vio en `obtener_periodos` y
+    `calcular_estadisticas`, y el tutor no le explicó la diferencia); errores vacíos (solapes,
+    duración cero, fechas futuras) y salidas vagas («resultado de la operación»). Con **A5 y A11**:
+    preguntas guía («¿quién la llama: la persona o la propia aplicación?», «¿qué puede ir mal?»).
+14. **No ve requisitos que se pisan** (mensaje 22): «comprimir cada 6 meses», «resúmenes anuales»
+    y «borrar dejando el último año», a la vez. Con **A11**: una pregunta de ingeniera de revisión
+    («¿algún requisito dice lo mismo que otro o lo contradice?»).
+15. **Menores:** mezcla «usted» y «tú»; «el usuario» en masculino. Con **B3**: una línea en
+    `TUTOR_PROMPT` (tú, y «la persona»).
+
+---
+
 ## Revisión crítica: cuánto vale cada propuesta
 
 Repaso honesto, punto por punto, después de escribirlas todas.
@@ -489,23 +561,25 @@ en red en el banco de pruebas (por ejemplo, el polideportivo de los apuntes).
 
 | Orden | Qué | Por qué en este orden |
 |---|---|---|
-| 1 | **B1** Medir lo que gasta cada respuesta con Ollama | Sin esto no se sabe si lo demás mejora algo |
-| 2 | **B3** Instrucciones del tutor más cortas, **B6** tiempo máximo de espera | Cambios pequeños, con efecto inmediato |
-| 3 | **B2** Orden de los mensajes, junto con **B4** historial por partes y recortado a saltos | El mayor ahorro esperado; van juntas (notas 1 y 2) y se comprueban con B1 |
-| 4 | **A0** Primero cuenta la persona (a su manera o pregunta a pregunta) | No depende de B: puede ir en paralelo. Es la de más valor para enseñar |
-| 5 | **A11** Preguntas de ingeniera, **A2, A3, A7, A8 y A9** como preguntas guía de A0 | El modo de pensar, y lo que también sirve en local |
-| 6 | **A12** Dibujar en papel: plantilla imprimible y pasos de Arquitectura y Fichas | Barato y sin IA; el resto de dibujos después |
-| 7 | **A1, A4, A5 y A6** como preguntas guía solo en red, con el polideportivo como proyecto de prueba | Preparar la etapa de herramientas en línea (nota 4) |
-| 8 | **B5** Llamadas extra sin IA o en cola | Solo si B1 muestra que pesan |
+| ~~1~~ | ~~**B1** Medir~~ y ~~**B6** tiempo máximo~~ | Hechos (8 de diciembre), con el banco de pruebas al día |
+| 2 | **C1** y **C2**: arreglos sin IA y guiones (puntos 1 a 9) | Fallos vistos usando Grasp; baratos y se comprueban con tests |
+| 3 | **B2** Orden de los mensajes, junto con **B4** historial por partes y recortado a saltos | Medido: la caché no sirve en conversaciones largas (unos 2 s por pregunta); también ayuda a C3.12 |
+| 4 | **B3** Instrucciones más cortas y sin contradicciones, con C3.11 y C3.15 | Ahorra poco tiempo, pero quita la contradicción de Editar sin plan |
+| 5 | **A0** Primero cuenta la persona, con C3.10 | Es la de más valor para enseñar |
+| 6 | **A11** Preguntas de ingeniera, **A2, A3, A7, A8 y A9** como preguntas guía de A0, con C3.13 y C3.14 | El modo de pensar, y lo que también sirve en local |
+| 7 | **A12** Dibujar en papel: plantilla imprimible y pasos de Arquitectura y Fichas | Barato y sin IA; el resto de dibujos después |
+| 8 | **A1, A4, A5 y A6** como preguntas guía solo en red, con el polideportivo como proyecto de prueba | Preparar la etapa de herramientas en línea (nota 4) |
+| 9 | **B5** Llamadas extra sin IA o en cola | Solo si B1 muestra que pesan |
 | Más adelante | Aviso automático de invariantes (A9), retirar la ayuda poco a poco (A11) y leer fotos del papel (A12) | Hay que diseñarlos antes, o dependen de modelos que aún no se usan |
 
 Cada paso, con su sección en `NOTAS_DEV.md` y su comprobación en el banco de pruebas.
 
-## Decisiones pendientes antes de empezar
+## Decisiones pendientes
 
-1. Si se empieza por B (eficiencia) o por A (lo que enseña).
+1. ~~Si se empieza por B o por A~~: por B (B1 y B6 hechos).
 2. Para A: si las preguntas nuevas van solo en proyectos «en red» o también, en versión corta, en
    los locales.
 3. Para B4: si Grasp puede dejar fuera la parte vieja de la conversación, ya que lo acordado vive
    en los documentos.
-4. Cerrar con un commit el trabajo que esté a medias antes de empezar, para no mezclar cambios.
+4. Para A0: si la persona dice que no sabe (p. ej. «no sé qué requisitos necesita»), ¿el tutor
+   propone un borrador o sigue preguntando? En el banco, hoy pregunta.
