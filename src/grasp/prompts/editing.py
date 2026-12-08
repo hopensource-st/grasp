@@ -38,12 +38,11 @@ borrar: models/contacto_antiguo.py
 """
 
 
-# El límite del modo Editar (logic/edit_limits.py): Grasp no aplica lo que se pasa, así que se le dice antes
-EDIT_LIMIT_NOTE = """\
-LÍMITE: documentos y tests, sin límite; en el código, solo arreglos de hasta {lines} líneas por archivo, y NO crees \
-archivos de código nuevos (los ejemplos de formato no cuentan). Grasp no aplica lo que se pase. Si lo pedido \
-necesita más, no lo escribas: di qué clases y métodos habría que escribir según el diseño, y que lo escriba la \
-persona y pida «Revisar mi intento».\
+# «Lo escribo yo» (logic/write_myself.py): Grasp no aplica código con el interruptor activado, así que se le dice antes
+WRITE_MYSELF_NOTE = """\
+LO ESCRIBO YO: la persona escribe su código. Propón solo documentos y tests; NO escribas archivos de código (Grasp \
+no los aplicaría). En su lugar, di qué clases y métodos hay que escribir según el diseño, en qué archivo y qué debe \
+hacer cada uno, y que lo escriba ella y pida «Revisar mi intento».\
 """
 
 

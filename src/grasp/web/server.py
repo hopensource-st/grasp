@@ -48,6 +48,7 @@ class Question(BaseModel):
     files: list[str] = Field(default=[], max_length=50)  # rutas relativas dentro de la carpeta abierta
     mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
+    write_myself: bool = False                         # «Lo escribo yo»: en Editar, Grasp no toca el código
     # con plan: el paso, algo nuevo o un cambio pequeño; sin plan: desarrollo nuevo (las nueve partes) o pregunta suelta
     cycle: Literal["paso", "funcionalidad", "cambio", "nuevo", "suelta"] = "paso"
     debug_step: int | None = Field(None, ge=1, le=len(DEBUG_STEPS))  # depuración en seis pasos: en cuál está
@@ -247,7 +248,8 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     @app.post("/conversations/{conversation_id}/chat")
     def chat(conversation_id: int, q: Question):
         stream = services.chat.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files,
-                                 review=q.mode == "review", cycle=q.cycle, debug_step=q.debug_step)
+                                 review=q.mode == "review", cycle=q.cycle, debug_step=q.debug_step,
+                                 write_myself=q.write_myself)
         if stream is None:
             raise HTTPException(404, "Conversación no encontrada")
         return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

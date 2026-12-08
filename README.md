@@ -36,7 +36,8 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 **Cambiar tus archivos (modo Editar)**
 - Pide un cambio y Grasp **crea, modifica o borra archivos**. Antes te enseña las diferencias en verde y rojo, con una línea de explicación por cambio.
-- **Documentos, tests y arreglos pequeños:** los documentos y los tests no tienen límite, pero en el código solo se aplican arreglos de hasta 10 líneas por archivo, y no se crean archivos de código nuevos. El código grande lo escribes tú y pides *Revisar mi intento*: así lo piensas tú.
+- **Documentos, tests y código, siguiendo el diseño:** sin plan no se crea código nuevo, y cada propuesta avisa si una clase no tiene ficha o una dependencia va al revés.
+- **Lo escribo yo:** si quieres practicar, activa esta casilla junto al modo. Grasp sigue proponiendo documentos y tests, pero no toca tu código: te dice qué clases y métodos escribir, los escribes tú y pides *Revisar mi intento*.
 - **Nada se escribe sin tu permiso:** solo cuando pulsas *Aplicar*, y siempre puedes *Deshacer*.
 - Con una IA de internet, el modelo escribe **solo las líneas que cambian**, no el archivo entero: gasta muchos menos tokens y no puede tocar lo que no has pedido.
 
@@ -103,7 +104,7 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 3. **Elige el modo** antes de escribir:
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
-   - **Editar:** propone cambios en tus documentos, tus tests y arreglos de hasta 10 líneas en tu código. Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
+   - **Editar:** propone cambios en tus documentos, tus tests y tu código (con *Lo escribo yo*, el código lo escribes tú). Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
 4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cuando estés de acuerdo con una parte, pulsa **Parte hecha**. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges **Funcionalidad nueva** (la diseñáis antes de programarla) o **Cambio pequeño** (frase completa, fichas afectadas y blindar).
 
 **Ideas para empezar:**
@@ -172,7 +173,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── diagrams.py             «Ver diseño»: nueve vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo
 │   ├── proposal_checks.py      avisos de las propuestas: clases sin ficha y dependencias al revés
-│   ├── edit_limits.py          el límite del modo Editar: documentos, tests y arreglos de hasta 10 líneas
+│   ├── write_myself.py         «Lo escribo yo»: con la casilla activada, Editar no toca el código
 │   ├── closing_checklist.py    el checklist de cierre del manual, con lo que se comprueba sin IA ya comprobado
 │   └── error_trace.py, data_question.py   reconocer un error pegado o una pregunta de datos
 ├── prompts/               TEXTOS para el modelo: la personalidad de Grasp en un solo sitio

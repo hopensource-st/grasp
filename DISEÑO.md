@@ -100,7 +100,7 @@ Las piezas principales de la estructura nueva (los tipos pequeños del dominio s
 - Rol: coordinación
 - Responsabilidad: convierte la respuesta del modo Editar en cambios propuestos, los aplica con permiso y los deshace.
 - Colabora con: ReplyParser, ChangePlan, Workspace
-- Invariantes: un cambio de código toca como mucho 10 líneas por archivo y no crea archivos de código; los documentos de diseño y los tests no tienen ese límite.
+- Invariantes: sin plan no se propone ningún archivo de código nuevo; con «Lo escribo yo» activado, ningún archivo de código (los documentos y los tests, sí).
 
 ### ReplyParser
 - Rol: lógica
@@ -258,6 +258,7 @@ Las convenciones que mantienen Grasp coherente (integridad conceptual). Cualquie
 - **Errores:** el código nuevo lanza errores con nombre y motivo (nunca `None` para «no encontrado»); la frontera los convierte en respuestas HTTP con un mensaje que se puede enseñar.
 - **Nombres:** el código en inglés; los textos, los comentarios y la documentación en español de España, sin emojis.
 - **Sin dependencias nuevas sin un motivo escrito;** el JavaScript va en módulos, sin compilación.
+- **Grasp escribe el código; la persona puede escribirlo ella con «Lo escribo yo».** Motivo: depender de otra IA para el código (el antiguo «encargo») rompe el trabajo en dos herramientas, y un tope de líneas no distingue lo que se entiende de lo que no. Cuesta: es más fácil aprobar código sin entenderlo; lo compensan la línea que explica cada cambio, la predicción antes de «Comprobar», el checklist de cierre y la casilla para practicar.
 
 ## Plan de implementación
 
@@ -308,11 +309,13 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - `domain/decisions.py` (la sección como tipos, de ida y vuelta), pestaña «Decisiones» con su formulario, «Aceptar con un motivo» en cada aviso (se guarda como decisión y el aviso pasa a «Aceptados»), el tutor nombra las decisiones que afectan a un cambio y no las contradice en silencio, y `logic/proposal_checks.py` avisa sin IA de clases sin ficha y de dependencias al revés en las propuestas
 - [x] Predicción antes de «Comprobar», checklist de cierre y depuración en seis pasos
   - Predicción obligatoria con tres atajos y comparación con el resultado; checklist de cierre al pulsar «Paso hecho» (`logic/closing_checklist.py`: tests, test del import, errores tragados y nombres comprobados sin IA; avisa pero deja cerrar); con los tests en rojo, barra de depuración en seis pasos (`domain/debugging.py`) y el tutor ayuda solo en el paso actual
-- [x] Modo Editar: documentos, tests y arreglos de hasta 10 líneas
+- [x] Modo Editar: documentos, tests y arreglos de hasta 10 líneas *(el límite se quitó después: ver «Lo escribo yo»)*
   - `logic/edit_limits.py` (sin IA): por archivo de código, como mucho 10 líneas cambiadas y ningún archivo nuevo; documentos y tests sin límite. Lo que se pasa se quita de la propuesta con su motivo (el resto se puede aplicar) y se invita a escribirlo y pedir «Revisar mi intento»; el modelo recibe el límite (`EDIT_LIMIT_NOTE`). El encargo llega en el paso siguiente
   - Comprueba: dado un cambio de 30 líneas en un archivo de código, cuando se propone, entonces no se aplica y se ofrece el encargo
 - [x] «Desarrollo nuevo» (también sin carpeta) y arrancar en cada parte
   - Junto al modo, sin plan: «Pregunta suelta» (por defecto) o «Desarrollo nuevo». Sin carpeta, lo acordado va al borrador de la conversación (tabla `drafts`); «Parte hecha» guarda las secciones de la última respuesta del tutor y «Guardar en esta carpeta» pasa el borrador a los documentos (`app/new_development.py`). El tutor ya no pregunta lo que la persona ha contado: arranca con ello y marca sus suposiciones con *(supongo)*; las instrucciones generales pierden el orden de trabajo antiguo (requisitos con login y seguridad de golpe)
   - Comprueba: dada una conversación sin carpeta con la sección Aclarar en la última respuesta, cuando se pulsa «Parte hecha», entonces el borrador la guarda y la parte actual pasa a Requisitos
-- [ ] Encargo para tu IA y revisión contra el diseño
+- [x] Grasp escribe el código, con el interruptor «Lo escribo yo»
+  - Sin límite de líneas en Editar y sin encargo para otra IA: Grasp escribe el código, con permiso y siguiendo el diseño (sin plan no crea código nuevo; avisos de clases sin ficha y dependencias al revés). La casilla «Lo escribo yo», junto al modo y solo en Editar, deja fuera los archivos de código (`logic/write_myself.py`, sin IA) y el modelo recibe la regla (`WRITE_MYSELF_NOTE`)
+  - Comprueba: dada una propuesta con un controlador y un test, cuando se aplica, entonces se escriben los dos; con «Lo escribo yo», solo el test, y el controlador sale con su motivo
 - [ ] Guía de consulta a partir del manual

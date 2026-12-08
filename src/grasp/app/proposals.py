@@ -9,11 +9,11 @@ from grasp.effects.project_files import read_sources
 from grasp.effects.workspace import Workspace, WorkspaceError
 from grasp.logic import change_plan
 from grasp.logic.code_checks import check_change
-from grasp.logic.edit_limits import split_by_limit
 from grasp.logic.naming import naming_problem
 from grasp.logic.proposal_checks import classes_without_card, new_violations
 from grasp.logic.python_merge import change_summary
 from grasp.logic.reply_parser import parse_edits, requirements_in_text, split_replacements
+from grasp.logic.write_myself import split_own_code
 from grasp.prompts.tutor import QUIZ_INSTRUCTIONS
 
 
@@ -50,7 +50,7 @@ class ProposalService:
         self.proposals.pop(conversation_id, None)
 
     def propose(self, conversation_id: int, reply: str, files: list[str], requirements: str | None,
-                has_plan: bool, design: str | None = None) -> None:
+                has_plan: bool, design: str | None = None, write_myself: bool = False) -> None:
         """Lee en la respuesta del modelo los cambios que propone y los deja pendientes, con errores y avisos."""
         workspace, profile = self.session.workspace, self.session.profile
         known = workspace.list_files()
@@ -79,9 +79,9 @@ class ProposalService:
                               DESIGN_FILE + " con los pasos (- [ ] paso). Sigue primero el proceso de diseño "
                               "parte a parte; el código llegará paso a paso. No se ha creado: " +
                               ", ".join(f"`{c.path}`" for c in blocked) + ".")
-        # el límite del modo Editar: documentos, tests y arreglos de hasta 10 líneas (logic/edit_limits.py)
-        changes, too_big = split_by_limit(changes, profile)
-        errors += too_big
+        if write_myself:  # «Lo escribo yo»: el código lo escribe la persona (logic/write_myself.py)
+            changes, own_code = split_own_code(changes, profile)
+            errors += own_code
         warnings = [f"Ruta deducida por Grasp (el modelo no la indicó completa): `{e.path}`" for e in edits if e.guessed]
         warnings += [w for c in changes if c.old is None and (w := profile.misplaced(c.path))]
         warnings += [w for c in changes if c.old is None and (w := naming_problem(c.path))]

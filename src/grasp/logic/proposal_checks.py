@@ -9,7 +9,7 @@ from grasp.domain.file_change import FileChange
 from grasp.domain.design_process import plain
 from grasp.domain.project_profile import ProjectProfile
 from grasp.logic.code_structure import analyze, find_violations
-from grasp.logic.edit_limits import is_test
+from grasp.logic.write_myself import is_test
 
 
 def _classes(path: str, text: str | None, profile: ProjectProfile) -> set[str]:

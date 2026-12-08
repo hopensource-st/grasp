@@ -196,16 +196,28 @@ def test_aviso_si_un_archivo_nuevo_no_esta_en_la_carpeta_de_su_capa(path, warns)
     assert (MVC.misplaced(path) is not None) == warns
 
 
-def test_editar_no_crea_archivos_de_codigo_pero_si_tests(ws, tmp_path):
+EDIT_REPLY = ("archivo: controllers/doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n\n"
+              "archivo: tests/test_doc.py\n```python\ndef test_doc():\n    assert True\n```\n")
+
+
+def test_editar_escribe_codigo_con_plan(ws, tmp_path):
     (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")
-    reply = ("archivo: controllers/doc_controlador.py\n```python\nclass DocControlador:\n    pass\n```\n\n"
-             "archivo: tests/test_doc.py\n```python\ndef test_doc():\n    assert True\n```\n")
-    controller = build_services(FakeClient(reply), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller = build_services(FakeClient(EDIT_REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
     controller.project.open_workspace(str(ws.root))
     conv = controller.store.create()
     "".join(controller.chat.send(conv.id, "Crea el controlador", edit=True))
+    assert controller.proposals.get(conv.id)["errors"] == []
+    assert sorted(controller.proposals.apply(conv.id)) == ["controllers/doc_controlador.py", "tests/test_doc.py"]
+
+
+def test_con_lo_escribo_yo_editar_no_toca_el_codigo_pero_si_los_tests(ws, tmp_path):
+    (ws.root / "REQUISITOS.md").write_text(PLAN, encoding="utf-8")
+    controller = build_services(FakeClient(EDIT_REPLY), ConversationStore(tmp_path / "c.db", "tutor"), 8192)
+    controller.project.open_workspace(str(ws.root))
+    conv = controller.store.create()
+    "".join(controller.chat.send(conv.id, "Crea el controlador", edit=True, write_myself=True))
     proposal = controller.proposals.get(conv.id)
-    assert "archivo de código nuevo" in proposal["errors"][0] and "«Revisar mi intento»" in proposal["errors"][0]
+    assert "`controllers/doc_controlador.py`" in proposal["errors"][0] and "«Revisar mi intento»" in proposal["errors"][0]
     assert controller.proposals.apply(conv.id) == ["tests/test_doc.py"]
 
 

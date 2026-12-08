@@ -46,7 +46,7 @@ Cada uno como frase completa: quién, cuándo, qué hace el sistema, qué produc
 
 - **Cabe en un modelo pequeño.** Todo lo que se envía en un mensaje cabe en la memoria del modelo elegido (9216 tokens en el modelo local «Potente», 14b) dejando sitio a la respuesta. *Por qué:* si no cabe, el modelo olvida el principio, que es justo donde están las instrucciones.
 - **Diagramas al momento.** El editor redibuja en menos de medio segundo tras cada cambio, sin llamar a la IA. *Por qué:* si dibujar espera a la IA, el editor deja de ser una herramienta para pensar.
-- **Nada sin permiso.** Ningún archivo del proyecto se escribe sin que la persona lo apruebe, y siempre se puede deshacer. Un arreglo de código toca como mucho unas 10 líneas por archivo y no crea archivos de código. *Por qué:* es su proyecto, y Grasp enseña a diseñar, no a delegar.
+- **Nada sin permiso.** Ningún archivo del proyecto se escribe sin que la persona lo apruebe, y siempre se puede deshacer. Con «Lo escribo yo» activado, Grasp no toca el código: solo documentos y tests. *Por qué:* es su proyecto, y a veces quiere escribirlo para aprender.
 - **Privado.** Con Ollama, el código no sale del ordenador. *Por qué:* hay proyectos que no se pueden compartir.
 - **Fácil de instalar.** Un único `Grasp.exe` sin instalación. *Por qué:* quien aprende no debería pelearse con entornos para empezar.
 - **Comprobable.** Toda la lógica sin IA tiene tests, y la regla de la flecha de Grasp también es un test. *Por qué:* es la red de seguridad para cambiar la arquitectura sin romper nada.

@@ -40,21 +40,22 @@ class ChatService:
 
     def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False,
              auto_files: bool = False, review: bool = False, cycle: str = STEP,
-             debug_step: int | None = None) -> Iterator[str] | None:
+             debug_step: int | None = None, write_myself: bool = False) -> Iterator[str] | None:
         """Devuelve la respuesta trozo a trozo, o None si la conversación no existe.
         edit=True (modo Editar): el modelo propone cambios que quedan pendientes de aprobación.
         review=True (modo Revisar): el modelo corrige lo que la persona ha escrito desde que empezó el paso.
         auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta.
         cycle: con el plan hecho, seguir el paso (STEP), diseñar una funcionalidad (FEATURE) o un cambio (CHANGE).
-        debug_step: en Tutor, el paso de la depuración en seis pasos en que está la persona (1 a 6), o None."""
+        debug_step: en Tutor, el paso de la depuración en seis pasos en que está la persona (1 a 6), o None.
+        write_myself=True («Lo escribo yo»): en Editar, Grasp no toca el código; solo documentos y tests."""
         conversation = self.store.get(conversation_id)
         if conversation is None:
             return None
-        return self._stream(conversation, text, list(files), edit, auto_files, review, cycle, debug_step)
+        return self._stream(conversation, text, list(files), edit, auto_files, review, cycle, debug_step, write_myself)
 
     def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False,
                 auto_files: bool = False, review: bool = False, cycle: str = STEP,
-                debug_step: int | None = None) -> Iterator[str]:
+                debug_step: int | None = None, write_myself: bool = False) -> Iterator[str]:
         workspace, profile, baseline = self.session.workspace, self.session.profile, self.session.baseline
         if not self.client.model:
             yield "*Primero elige un modelo de IA.*"
@@ -96,7 +97,7 @@ class ChatService:
             has_workspace=workspace is not None, requirements=requirements, design=design, cycle=cycle,
             project_map=project_map, files=tuple(files), memory_tokens=self.context_tokens,
             question=text, debugging=trace is not None, findings=tuple(findings),
-            debug_step=None if edit or review else debug_step,
+            debug_step=None if edit or review else debug_step, write_myself=write_myself,
             # con un modelo grande (API), ediciones precisas: solo el trozo que cambia (menos tokens, sin reescrituras)
             precise=getattr(self.client, "remote", None) is not None)
         tutor = tutor_context.build(situation)
@@ -156,7 +157,8 @@ class ChatService:
         self.store.add_message(conversation.id, "user", text)
         self.store.add_message(conversation.id, "assistant", "".join(reply))
         if edit:
-            self.proposals.propose(conversation.id, "".join(reply), files, requirements, situation.has_plan, design)
+            self.proposals.propose(conversation.id, "".join(reply), files, requirements, situation.has_plan, design,
+                                   write_myself)
 
     def _files_message(self, files: list[str]) -> Message:
         """Mensaje con el contenido actual de los archivos elegidos. Lanza WorkspaceError."""

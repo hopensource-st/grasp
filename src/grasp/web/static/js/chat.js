@@ -88,6 +88,7 @@ export async function ask(question, mode) {
       state.currentId = (await (await api("POST", "/conversations")).json()).id;
     }
     const resp = await api("POST", "/conversations/" + state.currentId + "/chat", { text: question, files: [...state.selected], mode, auto_files: $("autoFiles").checked,
+      write_myself: mode === "edit" && $("writeMyself").checked,  // «Lo escribo yo»: Grasp no toca el código
       cycle: $("cycle").value,
       debug_step: mode === "tutor" ? state.debugStep : null });  // depurando: el tutor ayuda solo en ese paso  // con plan: el paso, algo nuevo o un cambio pequeño
     const reader = resp.body.getReader(), decoder = new TextDecoder();
@@ -138,6 +139,11 @@ explain.onclick = () => {
         + picked.slice(0, 4000) + "\n```", "tutor");
   }
 };
+
+// «Lo escribo yo»: solo cuenta en Editar; la preferencia se recuerda en este navegador
+try { $("writeMyself").checked = localStorage.getItem("grasp.writeMyself") === "1"; } catch {}
+$("writeMyself").onchange = () => { try { localStorage.setItem("grasp.writeMyself", $("writeMyself").checked ? "1" : "0"); } catch {} };
+$("mode").addEventListener("change", () => { $("writeMyselfRow").hidden = $("mode").value !== "edit"; });
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();

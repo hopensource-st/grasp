@@ -64,11 +64,14 @@
   <div id="log"></div>
   <div id="context" hidden></div>
   <form id="form">
-    <select id="mode" aria-label="Modo" title="Tutor: explica y guía. Revisar: corrige el código que has escrito tú desde que empezó el paso. Editar: propone cambios en tus documentos, tus tests y arreglos de hasta 10 líneas en tu código, que tú apruebas">
+    <select id="mode" aria-label="Modo" title="Tutor: explica y guía. Revisar: corrige el código que has escrito tú desde que empezó el paso. Editar: propone cambios en tus documentos, tus tests y tu código, siguiendo el diseño, que tú apruebas">
       <option value="tutor">Tutor</option>
       <option value="review">Revisar mi intento</option>
       <option value="edit">Editar</option>
     </select>
+    <label id="writeMyselfRow" hidden title="Activado: en Editar, Grasp propone documentos y tests, pero no toca tu código. Te dice qué clases y métodos escribir; los escribes tú y pides «Revisar mi intento»">
+      <input type="checkbox" id="writeMyself"> Lo escribo yo
+    </label>
     <select id="cycle" aria-label="Qué estás haciendo" title="Pregunta suelta: una duda, sin seguir el proceso. Desarrollo nuevo: una aplicación desde cero, por sus nueve partes (también sin carpeta). Paso del plan: el tutor te acompaña en el paso actual. Funcionalidad nueva: la diseñáis antes de programarla. Cambio pequeño: frase completa, fichas afectadas y blindar">
       <option value="suelta">Pregunta suelta</option>
       <option value="nuevo">Desarrollo nuevo</option>

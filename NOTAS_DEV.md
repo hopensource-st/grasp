@@ -1247,3 +1247,21 @@ Había dos `process.py`: uno en `domain/` (las partes del proceso, en qué docum
 - `prompts/process_scripts.py`: los guiones del proceso para el modelo.
 
 Solo cambian los nombres y las importaciones (con `git mv`, para que git siga la historia de cada archivo): los 406 tests pasan igual. Las notas antiguas de este archivo y los apuntes de la formación nombran los archivos como se llamaban entonces.
+
+## Grasp escribe el código, y «Lo escribo yo» para practicar
+
+**El cambio de rumbo, otra vez:** el límite de 10 líneas del modo Editar obligaba a escribir fuera el código grande, y el paso siguiente iba a ser un «encargo para tu IA»: un texto para pegar en otra herramienta. Eso parte el trabajo en dos sitios, y la otra IA no conoce el diseño. Además, contar líneas no mide lo que importa: un cambio de 30 líneas que sigue una ficha se entiende mejor que uno de 8 que la contradice. Así que el límite se quita y el encargo no se hace.
+
+**Lo que se queda, porque es lo que de verdad ata el código al diseño:**
+- sin plan (`REQUISITOS.md` y `DISEÑO.md` con sus pasos) no se crea código nuevo;
+- los avisos de cada propuesta: clases sin ficha, dependencias al revés, carpeta y nombre;
+- nada se escribe sin pulsar *Aplicar*, y todo se puede deshacer;
+- la predicción antes de «Comprobar» y el checklist de cierre.
+
+**«Lo escribo yo»** (`logic/write_myself.py`): una casilla junto al modo, que solo sale en Editar y que el navegador recuerda (`localStorage`, como la pregunta de comprensión). Activada, Grasp sigue proponiendo documentos y tests, pero deja fuera cualquier archivo de código, con su motivo, e invita a escribirlo y pedir «Revisar mi intento». Los tests se quedan dentro porque son comprobación: con ellos escritos, la persona sabe cuándo su código está bien.
+
+**Por qué se comprueba sin IA, si el modelo ya recibe la regla:** se le dice (`WRITE_MYSELF_NOTE`: que diga qué clases y métodos escribir, en qué archivo y qué hace cada uno), pero un modelo pequeño no siempre obedece. La regla que cuenta es la de Grasp. Sin la casilla, el modelo no recibe nada de esto: menos tokens.
+
+**Qué es un test** no cambia: la misma función `is_test`, que usan también los avisos de clases sin ficha.
+
+**Comprobado:** los tests del límite se sustituyen por los de la casilla (el código se queda fuera, aunque sea un arreglo de una línea; qué es un test; el modelo solo recibe la regla con la casilla), y el de integración se parte en dos: sin casilla se aplican el controlador y el test; con ella, solo el test.
