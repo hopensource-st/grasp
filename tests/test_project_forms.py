@@ -160,3 +160,12 @@ def test_sin_carpeta_se_guarda_en_el_borrador(tmp_path):
     data = services.development.save_form(conversation, "aclarar", ACLARAR)
     assert data["path"] == "el borrador" and data["current"] == "requisitos"
     assert "## Aclarar" in services.store.draft(conversation)["REQUISITOS.md"]
+
+
+def test_cada_fila_de_un_grupo_tiene_nombre_corto():
+    """«Tabla 1» y no «Tablas: 1»; «Mensaje 2» y no «Secuencia del caso principal: 2»."""
+    from grasp.logic.part_forms import FORMS, Group
+    from grasp.logic.project_forms import PROJECT_FORMS
+    forms = list(PROJECT_FORMS.values()) + [f for kind in FORMS.values() for f in kind.values()]
+    groups = {i.key: i for f in forms for i in f.items if isinstance(i, Group)}
+    assert all(g.as_dict()["item"] for g in groups.values()), [k for k, g in groups.items() if not g.as_dict()["item"]]

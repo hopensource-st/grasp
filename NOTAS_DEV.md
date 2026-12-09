@@ -1404,3 +1404,5 @@ Hay un test por cada una de estas lecturas en `tests/test_project_forms.py`.
 - Los casos del Plan («Hagamos el plan») esperaban el comportamiento anterior. Ahora dicen «escríbelo tú», como el de requisitos.
 - Resultado con el guion final: las pistas mencionan la seguridad en 6 de 10 respuestas de gemma y en 5 de 5 de qwen; escribe la sección cuando se pide en 5 de 5 de gemma y en 3 de 5 de qwen (a veces aún se niega); Plan y «Explorar», 6 de 6 con los dos.
 
+**Capturas nuevas del README** (`formulario-datos.png`, `formulario-funcionalidad.png`): con Playwright y Edge sin interfaz, como las anteriores, sobre dos proyectos de ejemplo hechos para ello (unos gastos personales y la agenda de contactos del banco de pruebas). Al hacerlas salió un detalle: cada fila de un grupo repetía el título entero («Secuencia del caso principal: 2»). Ahora tiene un nombre corto («Mensaje 2», «Tabla 1»), en `ITEM_NAMES` de `logic/part_forms.py`, con un test que comprueba que no falta en ningún grupo.
+

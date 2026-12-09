@@ -42,6 +42,15 @@ class Field:
                 "options": list(self.options), "required": self.required, "note": self.note}
 
 
+# Cómo se llama cada fila de un grupo («Tabla 1», «Mensaje 2»), por la clave del grupo
+ITEM_NAMES = {"operaciones": "Operación", "fichas": "Ficha", "secuencia": "Mensaje", "error": "Mensaje",
+              "riesgos": "Riesgo", "pasos": "Paso", "red": "Comportamiento", "usuarios": "Usuario",
+              "funcionales": "Requisito", "no_funcionales": "Requisito", "seguridad": "Punto", "conexiones": "Conexión",
+              "stack": "Elección", "tablas": "Tabla", "enlaces": "Relación", "consultas": "Consulta",
+              "relaciones": "Relación", "marcas": "Marca", "maquinas": "Clase", "archivos": "Archivo",
+              "permisos": "Permiso"}
+
+
 @dataclass(frozen=True)
 class Group:
     """Campos que se repiten: una fila por ficha, por paso, por riesgo..."""
@@ -55,7 +64,7 @@ class Group:
 
     def as_dict(self) -> dict:
         return {"key": self.key, "label": self.label, "help": self.help, "group": True, "add": self.add,
-                "item": self.item,
+                "item": self.item or ITEM_NAMES.get(self.key, ""),
                 "required": self.required, "fields": [f.as_dict() for f in self.fields]}
 
 

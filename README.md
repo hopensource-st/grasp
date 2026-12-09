@@ -33,6 +33,8 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 - **Ver diseño:** tu diseño en nueve vistas (fichas, clases, secuencia, estados, entidad-relación, sistema, API, escala y decisiones), cada una con su «cómo se lee» y avisos de lo que conviene revisar. Desde ahí también editas fichas y relaciones, y usas la calculadora de escala.
 - **Cada cambio en su archivo:** con el proyecto ya diseñado, una funcionalidad nueva o una reestructuración se diseña aparte, en `cambios/`, y al terminar se integra en `DISEÑO.md`. Una aplicación puede tener muchas.
 
+![Formulario de la parte Datos: a la izquierda las tablas que escribes; a la derecha, el diagrama entidad-relación dibujado al momento y el aviso de una consulta sin índice](docs/capturas/formulario-datos.png)
+
 **Trabajar con tu proyecto**
 - **Lee tu código:** abre la carpeta de tu proyecto y pregunta. Si no marcas archivos, Grasp elige los que hacen falta y te dice cuáles ha mirado.
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas, qué hace cada archivo, un diagrama de conexiones y los fallos de diseño. Se mantiene al día solo.
@@ -143,6 +145,9 @@ Las cuatro últimas aparecen cuando el proyecto ya tiene plan.
 ### Cambiar una aplicación que ya tiene diseño
 
 - **Funcionalidad nueva o Reestructurar:** ponle nombre y pulsa **Crear**. Se crea su archivo en `cambios/` (por ejemplo `cambios/exportar-contactos.md`) y se abre el formulario de su primera parte. Las partes que no apliquen (por ejemplo, contratos en una funcionalidad sin endpoints) se marcan como «No hace falta» con su motivo. Cuando estén todas, pulsa **Integrar en DISEÑO.md**: las fichas, los contratos y los pasos pasan al proyecto, y queda una línea en «Historial de cambios». Después, elige **Paso del plan** para programarlo.
+
+  ![Formulario de una funcionalidad nueva, parte Comportamiento: los mensajes de la secuencia a la izquierda y, a la derecha, el diagrama de secuencia y el de estados](docs/capturas/formulario-funcionalidad.png)
+
 - **Arreglar un fallo:** el tutor te guía por los seis pasos de depuración (leer el error, reproducirlo, localizarlo, una hipótesis, arreglar la causa y limpiar). Antes de arreglarlo escribes un test que lo reproduce, y ese test es su registro (el fallo no tiene archivo propio). Cuando *Comprobar* falla, encima del chat aparece el paso de depuración en el que estás, con **Paso siguiente** y **Terminar**.
 - **Cambio pequeño:** se habla en el chat; Grasp te pide la frase completa del cambio, las fichas que toca y qué blindar.
 
