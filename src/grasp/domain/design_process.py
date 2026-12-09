@@ -103,6 +103,14 @@ def system_number(part: Part) -> int:
     return order.index(part) + 1
 
 
+def part_label(part: Part, xml: bool = False) -> str:
+    """El número que ve la persona: «3» para Escala; las de objetos, dentro de la inmersión: «7.1», «7.2»..."""
+    if part.level != OBJECTS:
+        return str(system_number(part))
+    objects = [p for p in full_cycle(xml) if p.level == OBJECTS]
+    return f"{INMERSION}.{objects.index(part) + 1}"
+
+
 def is_local(requirements: str | None) -> bool:
     """¿Proyecto local de una persona? Lo dice la línea «- Alcance: local, una persona» de Aclarar.
     Sin esa línea, no: mejor pensar la escala de más que de menos."""

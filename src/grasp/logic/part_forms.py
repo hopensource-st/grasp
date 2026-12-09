@@ -16,14 +16,15 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from grasp.domain.design_process import FEATURE, RESTRUCTURE
+from grasp.domain.design_process import FEATURE, RESTRUCTURE, plain
 from grasp.domain.work_item import SKIP_PREFIX, WorkError
 from grasp.logic.design_checks import two_jobs
 
 TEXT, AREA, CHOICE = "texto", "area", "opcion"
 ROLES = ("dominio", "lógica", "coordinación", "frontera", "efectos")
 SKIP = "_no_hace_falta"  # en las respuestas: el motivo, si la parte se salta
-ANSWERS = re.compile(r"\n*<!-- grasp-formulario: (?P<json>.*?) -->\s*$", re.S)
+ANSWERS = re.compile(r"<!-- grasp-formulario: (?P<json>.*?) -->", re.S)
+SECTION = re.compile(r"^##[ \t]+(?P<heading>.+?)[ \t]*\r?\n(?P<body>.*?)(?=^##[ \t]|\Z)", re.M | re.S)
 
 
 @dataclass(frozen=True)
@@ -34,10 +35,11 @@ class Field:
     kind: str = TEXT
     options: tuple[str, ...] = ()
     required: bool = True
+    note: str | None = None  # lo que va tras la etiqueta; sin él, «(opcional)» en los que no son obligatorios
 
     def as_dict(self) -> dict:
         return {"key": self.key, "label": self.label, "help": self.help, "kind": self.kind,
-                "options": list(self.options), "required": self.required}
+                "options": list(self.options), "required": self.required, "note": self.note}
 
 
 @dataclass(frozen=True)
@@ -49,9 +51,11 @@ class Group:
     fields: tuple[Field, ...]
     add: str  # el texto del botón que añade otra fila
     required: bool = True  # al menos una fila
+    item: str = ""  # cómo se llama cada fila («Pregunta 1»); sin él, el título del grupo
 
     def as_dict(self) -> dict:
         return {"key": self.key, "label": self.label, "help": self.help, "group": True, "add": self.add,
+                "item": self.item,
                 "required": self.required, "fields": [f.as_dict() for f in self.fields]}
 
 
@@ -67,6 +71,8 @@ class Form:
     render: Callable[[Answers], str]  # el cuerpo de la sección (sin el título)
     hints: Callable[[Answers], list[str]] = lambda a: []
     skip_help: str = ""     # si se puede saltar: cuándo tiene sentido
+    checks: Callable[[Answers], list[str]] = lambda a: []  # lo obligatorio que no se ve campo a campo
+    initial: Answers | None = None  # cómo empieza el formulario si no hay nada guardado (p. ej. preguntas guía)
 
     @property
     def skippable(self) -> bool:
@@ -74,7 +80,7 @@ class Form:
 
     def as_dict(self) -> dict:
         return {"part": self.part, "heading": self.heading, "purpose": self.purpose, "skippable": self.skippable,
-                "skip_help": self.skip_help, "items": [i.as_dict() for i in self.items]}
+                "skip_help": self.skip_help, "items": [i.as_dict() for i in self.items], "initial": self.initial}
 
 
 # --- leer las respuestas ---
@@ -112,15 +118,27 @@ def missing(form: Form, answers: Answers) -> list[str]:
             out.append(f"Añade al menos una fila en «{item.label}».")
         for n, row in enumerate(rows, 1):
             out += [f"«{item.label}», fila {n}: falta «{f.label}»." for f in item.fields if f.required and not row[f.key]]
-    return out
+    return out + form.checks(answers)
 
 
 def section(form: Form, answers: Answers) -> str:
-    """La sección entera, con su título y las respuestas guardadas al final (ocultas al leerla)."""
+    """La sección entera, con su título y las respuestas guardadas al final (ocultas al leerla). Si el formulario
+    escribe varias secciones (Aclarar escribe también «## Objetivo» y «## Usuarios»), las respuestas van al final de
+    la primera: es la que se busca al volver a abrirlo."""
     body = (f"{SKIP_PREFIX} {_text(answers[SKIP]).rstrip('.')}." if form.skippable and SKIP in answers
             else form.render(answers).strip())
+    first, more, rest = body.partition("\n## ")
     saved = json.dumps(answers, ensure_ascii=False).replace("--", "-\\u002d")  # «--» cerraría el comentario
-    return f"## {form.heading}\n\n{body}\n\n<!-- grasp-formulario: {saved} -->\n"
+    return (f"## {form.heading}\n\n{first.strip()}\n\n<!-- grasp-formulario: {saved} -->\n"
+            + (f"\n## {rest.strip()}\n" if more else ""))
+
+
+def section_body(document: str | None, heading: str) -> str | None:
+    """El texto de la sección con ese título (sin el título), o None si el documento no la tiene."""
+    for m in SECTION.finditer(document or ""):
+        if plain(m["heading"]) == plain(heading):
+            return m["body"].strip("\n")
+    return None
 
 
 def saved_answers(body: str | None) -> Answers:
@@ -140,7 +158,7 @@ def without_answers(text: str) -> str:
 def check(form: Form, answers: Answers) -> dict:
     """Cómo queda la sección, lo que falta y los avisos: la vista en directo mientras se rellena."""
     skipped = form.skippable and SKIP in answers
-    return {"markdown": section(form, answers).split("\n<!-- grasp-formulario")[0].rstrip() + "\n",
+    return {"markdown": without_answers(section(form, answers)).rstrip() + "\n",
             "missing": missing(form, answers), "hints": [] if skipped else form.hints(answers)}
 
 

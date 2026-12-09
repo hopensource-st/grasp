@@ -105,7 +105,7 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
    - **Editar:** propone cambios en tus documentos, tus tests y tu código (con *Lo escribo yo*, el código lo escribes tú). Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cuando estés de acuerdo con una parte, pulsa **Parte hecha**. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges qué vas a hacer:
+4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cada parte tiene su **Formulario**: lo que conviene pensar (en Aclarar, las preguntas guía), la sección y los avisos al momento, sin IA, y «Guardar y pedir revisión» para que el tutor corrija lo que has escrito. Si lo hablas en el chat y pides al tutor que escriba la sección, pulsa **Parte hecha** para guardarla. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges qué vas a hacer:
    - **Funcionalidad nueva**: la aplicación hará algo que antes no hacía.
    - **Reestructurar**: hace lo mismo, organizado de otra forma.
    - **Arreglar un fallo**: depuración en seis pasos y un test que reproduce el fallo.
@@ -178,6 +178,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── arrow_test.py           el test de las flechas que Grasp ofrece crear en los proyectos por roles
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
 │   ├── part_forms.py           los formularios de cada parte de un cambio: para qué sirve, campos, sección y avisos
+│   ├── project_forms.py        los formularios de las nueve partes de «Desarrollo nuevo», con el formato de cada sección
 │   ├── work_integration.py     integrar un cambio terminado en DISEÑO.md: fichas, contratos, pasos e historial
 │   ├── diagrams.py             «Ver diseño»: nueve vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo

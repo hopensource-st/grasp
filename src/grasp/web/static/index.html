@@ -52,6 +52,7 @@
   </div>
   <div id="devBar" hidden>
     <span id="devText"></span>
+    <button class="ghost" id="partForm" title="Rellena la parte actual: primero piensas tú, ves al momento cómo queda y después el tutor lo revisa">Formulario</button>
     <button class="ghost" id="partDone">Parte hecha</button>
     <button class="ghost" id="saveDraft" hidden title="Escribe lo acordado en REQUISITOS.md y DISEÑO.md de la carpeta abierta">Guardar en esta carpeta</button>
   </div>
@@ -108,14 +109,14 @@
     <div id="designBody" role="tabpanel"></div>
   </div>
 </div>
-<div id="workPanel" hidden>
-  <div class="design-card" role="dialog" aria-modal="true" aria-labelledby="workTitle">
+<div id="formPanel" hidden>
+  <div class="design-card" role="dialog" aria-modal="true" aria-labelledby="formTitle">
     <div class="design-head">
-      <h2 id="workTitle">Cambio</h2>
-      <div id="workParts" role="tablist" aria-label="Partes del cambio"></div>
-      <button class="ghost" id="workClose" aria-label="Cerrar" title="Cerrar (Escape)">×</button>
+      <h2 id="formTitle">Formulario</h2>
+      <div id="formParts" role="tablist" aria-label="Partes"></div>
+      <button class="ghost" id="formClose" aria-label="Cerrar" title="Cerrar (Escape)">×</button>
     </div>
-    <div id="workBody"></div>
+    <div id="formBody"></div>
   </div>
 </div>
 <div id="setup" hidden>

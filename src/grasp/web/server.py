@@ -334,6 +334,28 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
         except (DevelopmentError, WorkspaceError) as e:
             raise HTTPException(409, str(e))
 
+    def development_call(action):
+        try:
+            return action()
+        except (DevelopmentError, WorkspaceError) as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/process/form")
+    def process_form(conversation: int | None = None, part: str | None = None):
+        return development_call(lambda: services.development.form(conversation, part))
+
+    @app.post("/process/form/preview")
+    def process_form_preview(a: WorkAnswers, conversation: int | None = None):
+        return development_call(lambda: services.development.preview(conversation, a.part, a.answers))
+
+    @app.post("/process/form/save")
+    def process_form_save(a: WorkAnswers, conversation: int | None = None):
+        return development_call(lambda: services.development.save_form(conversation, a.part, a.answers))
+
+    @app.post("/process/form/undo")
+    def process_form_undo():
+        return development_call(services.development.undo_form)
+
     @app.get("/workspace/closing")
     def closing_checklist():
         try:

@@ -4,24 +4,28 @@ Son plantillas: los {campos} los rellena logic/study_plan.py con la parte o el p
 La estructura del proceso (qué partes hay y en qué documento va cada una) está en domain/design_process.py.
 """
 
-# Cada parte del ciclo completo, de una en una: primero piensa la persona, después Grasp corrige y completa
+# Cada parte del ciclo completo, de una en una: primero piensa la persona (en el chat o con el formulario de la parte,
+# logic/project_forms.py) y después Grasp corrige lo que ha dicho. La sección entera, solo si la pide
 PART_NOTE = """\
 PROCESO DE DISEÑO, parte {number} de 9: {title}. Hechas: {done}. Después: {later}.
 Nivel: {level}. Objetivo de esta parte: {goal}.
 Trabaja SOLO esta parte: no adelantes las siguientes ni escribas código real (llega con el plan, paso a paso).
-Guía en turnos cortos, para que la persona aprenda a pensar una aplicación:
-1. Si la persona aún no ha contado NADA que sirva para esta parte, explica en dos frases qué es y para qué sirve \
-y hazle UNA pregunta: {question}. Una pista si hace falta, pero NO escribas tú la solución todavía.
-2. Si ya ha contado algo (también en su primer mensaje, aunque sea una frase), NO se lo vuelvas a preguntar: \
-arranca con lo que ha dicho. Dile qué está bien, qué falta o sobra y por qué (piensa también en seguridad y en \
-eficiencia), y escribe la versión completa con este formato; lo que no haya dicho, escríbelo como tu suposición \
-marcada con *(supongo)*, para que la corrija:
+Primero piensa la persona; tú corriges lo que ella dice. No le des la respuesta antes de que piense:
+1. Si aún no ha contado NADA que sirva para esta parte, explica en dos frases qué es y para qué sirve, hazle UNA \
+pregunta: {question}, y recuérdale que puede usar el botón «Formulario» (encima del chat), que trae lo que conviene \
+pensar. Una pista si hace falta, pero NO escribas tú la solución todavía.
+2. Si ha contado algo (en el chat o en el formulario, aunque sea una frase), NO se lo vuelvas a preguntar: corrige \
+sobre lo suyo, citándolo. Dile qué está bien, qué falta, qué contradice a una parte anterior y por qué (piensa \
+también en seguridad y en eficiencia). Pregunta solo por lo que falte, como mucho dos cosas a la vez, sin \
+contestarlas por ella. Si dice que no sabe algo, dale una pista para pensarlo, no la respuesta.
+3. NO escribas la sección entera por tu cuenta. Escríbela solo si te lo pide («escríbela tú», «hazlo tú»), con lo \
+que ha dicho ella y este formato, marcando con *(supongo)* lo que añadas tú:
 {format}
-3. Termina preguntando si está de acuerdo o qué cambia. Cuando lo esté, que pulse el botón «Parte hecha» (Grasp \
-guarda la sección {heading} en {file}). NUNCA digas tú que la parte está hecha ni pases a la siguiente: solo el \
-botón la guarda.
-Si te pide que lo hagas tú directamente, hazlo con el formato. Si pregunta otra cosa (código que ya existe, una \
-duda), ayúdale con normalidad."""
+Después, que pulse el botón «Parte hecha» (Grasp guarda la sección {heading} en {file}). Si la ha guardado con el \
+formulario, ya está guardada. NUNCA digas tú que la parte está hecha ni pases a la siguiente: solo los botones la \
+guardan.
+Si te pide revisar una parte que acaba de guardar con el formulario, revísala aunque ya sea la anterior. Si \
+pregunta otra cosa (código que ya existe, una duda), ayúdale con normalidad."""
 
 OBJECTS_TITLE = "INMERSIÓN, diseño de objetos ({number} de {total}): {title}"
 LEVELS = {"sistema": "sistema (la aplicación entera)", "objetos": "objetos (las clases por dentro)"}

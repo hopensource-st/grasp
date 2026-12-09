@@ -1368,3 +1368,32 @@ El archivo del cambio se queda como registro de qué se decidió y por qué, con
 
 **Comprobado:** 13 tests en `tests/test_work.py` (partes, formularios, avisos, respuestas guardadas, integrar, deshacer, nombres que no valen y lo que recibe el tutor). En Chrome, con un proyecto de prueba en una carpeta temporal: crear una funcionalidad, rellenar la frase (salen los tres avisos), saltar contratos con su motivo, ver la secuencia y los estados dibujados al momento e integrar. La barra del plan pasó a «Paso 2 de 2: Crear Exportador».
 
+## Formularios en las nueve partes de «Desarrollo nuevo»
+
+**Lo que pidió la usuaria:** que todas las partes del diseño funcionen como la calculadora de escala. Es la propuesta A0 de `docs/evaluacion-grasp-formacion.md` (primero piensa la persona), llevada un poco más allá: cada parte tiene, además de las preguntas, su vista al momento.
+
+**Cómo está hecho:** `logic/project_forms.py` define un formulario por parte, con las piezas de `logic/part_forms.py` (las mismas de los cambios de `cambios/`). La página usa un solo panel para los dos sitios (`web/static/js/forms.js`).
+
+**Cada formulario escribe el formato de siempre**, el de `PART_TEXTS`, porque el resto de Grasp lee esas secciones:
+- la línea `- Alcance:` de Aclarar decide si Escala, Arquitectura y Cuellos de botella salen en su versión corta;
+- las fichas y la tabla de relaciones se dibujan y se revisan;
+- el `erDiagram` de Datos lo lee `domain/data_model.py` (los nombres pierden las tildes, que Mermaid no admite);
+- las casillas del plan son los pasos, con sus «Comprueba».
+
+Hay un test por cada una de estas lecturas en `tests/test_project_forms.py`.
+
+**Decisiones por parte:**
+- **Aclarar** empieza con las preguntas guía ya escritas: quien responde es quien aprende. Las que se dejan sin responder no se guardan, y hacen falta al menos tres.
+- **Escala** usa las cuentas de la calculadora (`domain/scale.py`). Así funciona también sin carpeta, en el borrador, cosa que la calculadora de «Ver diseño» no hace.
+- **Datos** y **Estados** se pueden saltar, con su motivo: una aplicación que no guarda nada o un diseño sin etapas. Es lo que ya pedía el formato («si no..., una línea que lo diga»).
+- **Plan**: cada paso es «construir» (necesita su «Comprueba») o «explorar» (sin comprobaciones), como dice el guion.
+
+**El guion del tutor cambia** (`PART_NOTE`): antes escribía la sección entera de primeras, con lo que faltaba marcado como *(supongo)*. Lo más fácil era decir «sí, vale», y entonces la persona aprobaba el diseño de Grasp en vez de hacer el suyo. Ahora recuerda que existe el formulario, corrige sobre lo que ha dicho la persona, pregunta solo por lo que falta y, si no sabe algo, da una pista. La sección entera la escribe solo si se la piden, y entonces sigue sirviendo «Parte hecha». En el banco de pruebas, el caso que esperaba la sección hecha se parte en dos: sin pedirla (pistas y preguntas) y pidiéndola («Escríbela tú»).
+
+**Tras verlo la usuaria:**
+- En Aclarar, el campo de respuesta decía «(opcional)», pero hacen falta al menos tres. Ahora el grupo dice qué hacer («responde al menos 3; la que no aplique, quítala o déjala en blanco»), cada fila se llama «Pregunta 1, 2…» y el aviso cuenta cuántas llevas. Además, «Para qué sirve» explica por qué conviene responderlas aunque la aplicación sea para una misma.
+- Las subpartes de la inmersión se numeran 7.1 a 7.5 (`part_label` en `domain/design_process.py`), en las pestañas y en la barra, en vez de salir todas como 7.
+
+**Sin carpeta**, guardar desde el formulario va al borrador de la conversación. Si aún no hay conversación, se crea, porque el borrador vive en ella. «Deshacer» solo funciona con carpeta.
+
+**Comprobado:** 10 tests en `tests/test_project_forms.py`. En Chrome, con una carpeta vacía: Aclarar con las preguntas guía, guardar (pasa a Requisitos), Escala en una línea por ser local y el diagrama de Datos dibujado al momento.

@@ -91,7 +91,7 @@ def test_sin_auto_files_no_se_elige_nada(project, tmp_path):
 def test_solo_entran_los_que_caben_en_la_memoria(project, tmp_path):
     (project / "models" / "cliente.py").write_text("x = 1\n" * 2000, encoding="utf-8")  # enorme
     client = ScriptedClient("models/cliente.py\nmodels/cuenta.py", "ok")
-    controller = make(project, tmp_path, client, context_tokens=2000)
+    controller = make(project, tmp_path, client, context_tokens=2500)  # cuenta.py cabe; cliente.py (~3000) no
     out = "".join(controller.chat.send(controller.store.create().id, "¿Qué hay?", auto_files=True))
     consulted, warning = out.split("\n\n")[:2]
     assert "`models/cuenta.py`" in consulted and "cliente.py" not in consulted
