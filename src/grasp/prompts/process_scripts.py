@@ -126,14 +126,18 @@ En una aplicación web, cada operación es un endpoint (p. ej. POST /contactos).
         None),
     "arquitectura": (
         "las grandes piezas del sistema, cómo se conectan y con qué se construye cada una",
-        "qué piezas grandes ve (interfaz, lógica, datos, servicios externos) y con qué lenguaje y almacenamiento las "
-        "haría",
+        "qué piezas grandes ve (interfaz, lógica, datos, servicios externos) y con qué las haría: lenguaje y su versión, "
+        "framework o interfaz, almacenamiento, librerías principales y con qué escribirá los tests",
         """## Arquitectura de alto nivel
 Un diagrama Mermaid «flowchart LR» con las piezas y sus conexiones. Debajo, «### Stack»: una línea por elección \
-(qué, por qué para esta aplicación y una alternativa).""",
+(qué, con su versión si se sabe, por qué para esta aplicación y una alternativa): lenguaje, framework o interfaz, \
+almacenamiento, librerías principales y herramienta de tests. Debajo, si ya lo sabe, «### Cómo se programa»: \
+carpetas, cómo se arranca, cómo se pasan los tests, convenciones y lo que no se usa.""",
         """## Arquitectura de alto nivel
 Una línea con las piezas (p. ej. «Interfaz de consola → lógica → SQLite, en un solo programa»). Debajo, \
-«### Stack»: una línea por elección (qué, por qué para esta aplicación y una alternativa)."""),
+«### Stack»: una línea por elección (qué, con su versión si se sabe, por qué para esta aplicación y una \
+alternativa): lenguaje, interfaz, almacenamiento, librerías principales y herramienta de tests. Debajo, si ya lo \
+sabe, «### Cómo se programa»: carpetas, cómo se arranca, cómo se pasan los tests, convenciones y lo que no se usa."""),
     "datos": (
         "qué datos se guardan y cómo: relacional o no relacional, claves, normalización, restricciones e índices",
         "qué datos tiene que recordar la aplicación y cómo se relacionan entre sí",
@@ -330,6 +334,8 @@ que ya lo entiende, pídele que te cuente en 2 o 3 frases qué ha aprendido y pr
 CRITERIA_HEADER = "Criterios de aceptación de este paso:\n"
 TESTS_FIRST = ("La persona escribe primero un test por criterio y después el código; NO le escribas los tests. "
                "Si te enseña tests, pregúntale qué criterio comprueba cada uno.\n")
+STACK_NOTE = ("Usa el stack y «Cómo se programa» de «Arquitectura de alto nivel» (lenguaje, versiones, librerías, "
+              "carpetas, convenciones): si propones otra librería o herramienta, dilo y explica por qué. ")
 FOCUS = "Céntrate solo en este paso: no adelantes código ni conceptos de los pasos siguientes. "
 FINISH_WITH_TESTS = "Cuando el paso esté terminado, dile que pulse «Comprobar» y, si los tests pasan, «Paso hecho»."
 FINISH_WITHOUT_TESTS = "Cuando el paso esté terminado y la persona lo entienda, dile que pulse «Paso hecho»."

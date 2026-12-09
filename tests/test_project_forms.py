@@ -87,6 +87,43 @@ def test_lo_que_escriben_lo_leen_las_fichas_las_relaciones_y_el_plan():
     assert missing(project_form("plan"), {"pasos": [{"tipo": "construir", "paso": "Algo"}]})[0].startswith("«Algo»")
 
 
+def test_la_arquitectura_escribe_el_stack_con_version_y_como_se_programa():
+    form = project_form("arquitectura", local=True)
+    answers = {"piezas": "Consola → lógica → SQLite",
+               "stack": [{"que": "Python", "porque": "lo conozco", "version": "3.12", "pieza": "Todo",
+                          "alternativa": "Java"},
+                         {"que": "pytest", "porque": "tests cortos"}],
+               "carpetas": "src/agenda/\ntests/", "tests": "pytest", "evitar": ""}
+    result = check(form, answers)
+    text = result["markdown"]
+    assert "- Python (versión 3.12, para todo): lo conozco (alternativa: Java)\n" in text
+    assert "- pytest: tests cortos\n" in text
+    assert "### Cómo se programa\n- Carpetas:\n  - src/agenda/\n  - tests/\n- Cómo se pasan los tests: pytest\n" in text
+    assert "Lo que no se usa" not in text  # lo vacío no se escribe
+    assert result["missing"] == [] and result["hints"] == ["«pytest» no tiene alternativa. Nombrar la que descartas "
+                                                           "obliga a pensar por qué eliges esta."]
+    bare = check(form, {"piezas": "x", "stack": [{"que": "SQLite", "porque": "un archivo"}]})
+    assert [h.split(".")[0] for h in bare["hints"][1:]] == [
+        "No veo el lenguaje de programación", "No dices con qué se escriben los tests (pytest, JUnit, Jest",
+        "Ninguna elección tiene versión", "«Cómo se programa» está vacío"]  # ayudas, no obligatorias
+    assert bare["missing"] == []
+    assert "### Cómo se programa" not in bare["markdown"]
+
+
+def test_al_programar_el_tutor_sigue_el_stack_y_ve_la_arquitectura_entera():
+    from grasp.domain.project_profile import MVC
+    from grasp.logic.study_plan import phase_note
+    from grasp.logic.tutor_context import Situation, build
+    plan = "## Plan de implementación\n- [ ] Crear Contacto\n  - Comprueba: dado x, cuando y, entonces z\n"
+    stack = "## Arquitectura de alto nivel\nConsola\n\n### Stack\n- Python (versión 3.12): lo conozco\n"
+    assert "Usa el stack" in phase_note(None, "# Diseño\n" + stack + plan)
+    assert "Usa el stack" not in phase_note(None, "# Diseño\n" + plan)  # sin stack escrito, nada que seguir
+    design = "# Diseño\n" + stack + "## Notas\n" + "Nota larga.\n" * 3000 + plan
+    tutor = build(Situation(MVC, has_workspace=True, requirements="# Agenda\n", design=design, memory_tokens=9216))
+    sent = "\n".join(m.content for m in tutor.context)
+    assert "Python (versión 3.12)" in sent and "## Notas (resumida)" in sent
+
+
 def test_el_diagrama_de_datos_se_puede_revisar():
     markdown = check(project_form("datos"), {
         "tipo": "relacional", "porque": "los contactos pertenecen a una agenda",

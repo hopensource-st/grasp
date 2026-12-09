@@ -219,17 +219,56 @@ LINKS = Group("conexiones", "Piezas y conexiones", "Una conexión por fila: de q
     Field("hacia", "Hacia", "P. ej. Servidor."),
     Field("como", "Cómo se hablan", "HTTP, una llamada, SQL...", required=False),
 ), add="Añadir otra conexión")
-STACK = Group("stack", "Stack", "Una elección por fila. En Android, también: Kotlin o Java, y XML o Compose.", (
-    Field("que", "Qué", "P. ej. SQLite."),
+STACK = Group("stack", "Stack", """\
+Una elección por fila. Piensa en cada capa: el lenguaje; la interfaz o el framework (consola, web, móvil...); dónde \
+se guardan los datos; las librerías principales (las que usarás tú directamente, no las que traen otras); con qué \
+se escriben los tests; y, si las hay, herramientas para empaquetar o publicar. En Android, también: Kotlin o Java, y \
+XML o Compose. Lo que escribas aquí es lo que el tutor usará después al ayudarte a programar.""", (
+    Field("que", "Qué", "P. ej. Python, FastAPI, SQLite, pytest."),
     Field("porque", "Por qué para esta aplicación"),
+    Field("version", "Versión", "P. ej. 3.12, o «la última». Evita ejemplos de código que no funcionan con la "
+          "tuya.", required=False),
+    Field("pieza", "Para qué pieza", "Dónde se usa, si no es evidente: «la interfaz», «los tests».",
+          required=False),
     Field("alternativa", "Una alternativa", "La que descartas, para que se vea que hubo elección.", required=False),
 ), add="Añadir otra elección")
+# «Cómo se programa»: las costumbres del proyecto, para que todo el código salga igual lo escriba la persona o
+# ayude el tutor. Nada es obligatorio, pero cada línea escrita es algo que la IA no tiene que adivinar luego.
+CODING = (
+    Field("carpetas", "Carpetas", "Dónde va cada cosa: «src/agenda/ con dominio/, logica/, web/; "
+          "tests/ aparte».", kind=AREA, required=False),
+    Field("arrancar", "Cómo se arranca", "El comando: «python -m agenda».", required=False),
+    Field("tests", "Cómo se pasan los tests", "El comando: «pytest».", required=False),
+    Field("convenciones", "Convenciones", "Idioma de los nombres, estilo, formato... «Nombres en español, "
+          "funciones en snake_case, ruff para el formato».", kind=AREA, required=False),
+    Field("evitar", "Lo que no se usa", "Librerías o prácticas que descartas: «nada de ORM: SQL a mano para "
+          "aprender», «sin dependencias que no estén en el stack».", kind=AREA, required=False),
+)
+LANGUAGES = ("python", "java", "kotlin", "javascript", "typescript", "c#", "csharp", "go", "golang", "rust", "php",
+             "ruby", "swift", "dart", "c++", "c", "r", "scala", "elixir", "lua", "gdscript")
+TEST_TOOLS = ("test", "tests", "pytest", "junit", "jest", "vitest", "mocha", "espresso", "nunit", "xunit", "rspec",
+              "phpunit", "testthat", "kotest", "mockk")
 
 
 def _stack(a: Answers) -> str:
-    return "\n### Stack\n" + "".join(f"- {r['que']}: {r['porque']}" + (f" (alternativa: {r['alternativa']})"
-                                                                       if r["alternativa"] else "") + "\n"
-                                       for r in _rows(a, STACK))
+    def line(r: dict) -> str:
+        extra = [f"versión {r['version']}" if r["version"] else "", f"para {_sentence(r['pieza'])}" if r["pieza"] else ""]
+        extra = ", ".join(e for e in extra if e)
+        return (f"- {r['que']}" + (f" ({extra})" if extra else "") + f": {r['porque']}"
+                + (f" (alternativa: {r['alternativa']})" if r["alternativa"] else "") + "\n")
+    return "\n### Stack\n" + "".join(line(r) for r in _rows(a, STACK)) + _coding(a)
+
+
+def _coding(a: Answers) -> str:
+    """«### Cómo se programa»: solo lo que se ha escrito; nada si está vacío."""
+    lines = []
+    for f in CODING:
+        items = [i for i in (_lines(a.get(f.key)) if f.kind == AREA else [_text(a.get(f.key))]) if i]
+        if len(items) == 1:
+            lines.append(f"- {f.label}: {items[0]}\n")
+        elif items:
+            lines.append(f"- {f.label}:\n" + "".join(f"  - {i}\n" for i in items))
+    return "\n### Cómo se programa\n" + "".join(lines) if lines else ""
 
 
 def _arquitectura(a: Answers) -> str:
@@ -238,22 +277,47 @@ def _arquitectura(a: Answers) -> str:
     return "```mermaid\nflowchart LR\n" + "\n".join(lines) + "\n```\n" + _stack(a)
 
 
-def _stack_hints(a: Answers) -> list[str]:
-    return [f"«{r['que']}» no tiene alternativa. Nombrar la que descartas obliga a pensar por qué eliges esta."
-            for r in _rows(a, STACK) if not r["alternativa"]]
+def _mentions(rows: list[dict], names: tuple[str, ...]) -> bool:
+    said = {w for r in rows for w in re.findall(r"[\w#+]+", plain(f"{r['que']} {r['pieza']}"))}
+    return any(n in said for n in names)
 
+
+def _stack_hints(a: Answers) -> list[str]:
+    rows = _rows(a, STACK)
+    out = [f"«{r['que']}» no tiene alternativa. Nombrar la que descartas obliga a pensar por qué eliges esta."
+           for r in rows if not r["alternativa"]]
+    if rows and not _mentions(rows, LANGUAGES):
+        out.append("No veo el lenguaje de programación. Ponlo en una fila: es lo primero que necesita saber "
+                   "quien te ayude con el código.")
+    if rows and not _mentions(rows, TEST_TOOLS) and not _text(a.get("tests")):
+        out.append("No dices con qué se escriben los tests (pytest, JUnit, Jest...). Cada paso del plan empieza por "
+                   "un test: mejor decidirlo ahora.")
+    if rows and not any(r["version"] for r in rows):
+        out.append("Ninguna elección tiene versión. Con la del lenguaje basta para que los ejemplos que te dé el "
+                   "tutor funcionen en tu ordenador.")
+    if rows and not any(_text(a.get(f.key)) or _lines(a.get(f.key)) for f in CODING):
+        out.append("«Cómo se programa» está vacío. No es obligatorio, pero con las carpetas y el comando de los "
+                   "tests el tutor te ayudará con código que encaje en tu proyecto.")
+    return out
+
+
+CODING_PURPOSE = """
+
+Debajo del stack, **cómo se programa**: las carpetas, los comandos y las costumbres del proyecto. Nada es \
+obligatorio, pero cuanto más concreto, mejor encaja después el código que te proponga el tutor: lo que escribas aquí \
+es lo que lee cuando te ayuda con cada paso del plan."""
 
 ARQUITECTURA = Form("arquitectura", "Arquitectura de alto nivel", """\
 La **arquitectura** son las piezas grandes (interfaz, lógica, datos, servicios de fuera) y cómo se conectan. Cada \
 elección de tecnología se justifica **para esta aplicación**, no porque esté de moda, y tiene una alternativa: si no \
-la hay, no ha habido elección.""", (LINKS, STACK), _arquitectura, _stack_hints)
+la hay, no ha habido elección.""" + CODING_PURPOSE, (LINKS, STACK) + CODING, _arquitectura, _stack_hints)
 
 ARQUITECTURA_LOCAL = Form("arquitectura", "Arquitectura de alto nivel", """\
 En un proyecto **local de una persona**, la arquitectura cabe en una línea: las piezas, en orden. Lo que sí merece \
-pensarse es con qué se hace cada una y por qué.""", (
+pensarse es con qué se hace cada una y por qué.""" + CODING_PURPOSE, (
     Field("piezas", "Las piezas, en una línea", "P. ej. «Interfaz de consola → lógica → SQLite, en un solo programa»."),
     STACK,
-), lambda a: _text(a.get("piezas")) + "\n" + _stack(a), _stack_hints)
+) + CODING, lambda a: _text(a.get("piezas")) + "\n" + _stack(a), _stack_hints)
 
 
 # --- 6. Datos ---

@@ -1406,3 +1406,22 @@ Hay un test por cada una de estas lecturas en `tests/test_project_forms.py`.
 
 **Capturas nuevas del README** (`formulario-datos.png`, `formulario-funcionalidad.png`): con Playwright y Edge sin interfaz, como las anteriores, sobre dos proyectos de ejemplo hechos para ello (unos gastos personales y la agenda de contactos del banco de pruebas). Al hacerlas salió un detalle: cada fila de un grupo repetía el título entero («Secuencia del caso principal: 2»). Ahora tiene un nombre corto («Mensaje 2», «Tabla 1»), en `ITEM_NAMES` de `logic/part_forms.py`, con un test que comprueba que no falta en ningún grupo.
 
+## El stack completo y «Cómo se programa», pensando en quien escribe el código
+
+**Lo que preguntó la usuaria:** dónde se decide el stack (lenguaje, librerías...). Ya estaba, en la parte 5 (Arquitectura), pero la ayuda solo decía «una elección por fila» con SQLite de ejemplo: era fácil apuntar la base de datos y olvidarse del lenguaje o de con qué se escriben los tests. Pidió añadir todo lo que ayude, aunque no sea obligatorio, también para que la IA tenga mejor contexto al ayudar con el código.
+
+**Qué cambia en el formulario** (`logic/project_forms.py`):
+- **Stack**: la ayuda repasa las capas una a una (lenguaje, interfaz o framework, datos, librerías principales, tests, empaquetar). Cada fila tiene dos campos nuevos opcionales: **Versión** y **Para qué pieza**. La versión importa más de lo que parece: un ejemplo escrito para Python 3.12 o para otra versión de una librería puede no funcionar en tu ordenador, y ese error desanima mucho a quien empieza.
+- **Cómo se programa**, cinco campos opcionales: carpetas, cómo se arranca, cómo se pasan los tests, convenciones y lo que no se usa. Es lo que un equipo deja en su guía de contribución; aquí sirve para que el código salga siempre igual, lo escriba la persona o lo proponga el tutor. «Lo que no se usa» es tan útil como lo que sí: «nada de ORM: SQL a mano para aprender» evita que la IA traiga una librería que la persona descartó a propósito.
+- Son campos sueltos y no un grupo de filas: no hay varias «formas de programar», hay una.
+
+**Avisos, no obligaciones.** Nada de lo nuevo impide guardar. Si falta algo, la vista avisa al momento y dice para qué sirve: no veo el lenguaje, no dices con qué se escriben los tests (cada paso del plan empieza por uno), ninguna elección tiene versión, «Cómo se programa» está vacío. Detectar el lenguaje o la herramienta de tests es una lista de nombres conocidos (`LANGUAGES`, `TEST_TOOLS`): sin IA, instantáneo y fácil de ampliar. Si un nombre no está en la lista, el peor caso es un aviso de más.
+
+**Para que la IA lo use de verdad**, no basta con que esté escrito:
+1. **Que le llegue entero.** Cuando los documentos no caben en la memoria del modelo, `_keep_section` (`logic/tutor_context.py`) manda enteras solo la parte actual, la anterior y las decisiones; las demás van resumidas a su título. Con plan, la parte actual es el plan, así que justo al programar la arquitectura llegaba como «## Arquitectura de alto nivel (resumida)»: el modelo no sabía qué lenguaje ni qué librerías usar. Ahora, con plan, la arquitectura va siempre entera; suele ser corta.
+2. **Que sepa que tiene que seguirlo.** En cada paso del plan, la nota del paso (`phase_note` en `logic/study_plan.py`) añade `STACK_NOTE`: usa el stack y «Cómo se programa»; si propones otra librería, dilo y explica por qué. Solo se añade si DISEÑO.md tiene un apartado de stack: sin él, la frase confundiría.
+3. **Que el tutor lo pregunte en la parte 5.** El guion de Arquitectura (`PART_TEXTS`) pide ahora las versiones, las librerías principales, la herramienta de tests y, si ya lo sabe, «### Cómo se programa».
+
+**Formato en DISEÑO.md:** `- Python (versión 3.12, para todo): lo conozco (alternativa: Java)` y, debajo, `### Cómo se programa` con una línea por campo escrito (lo vacío no se escribe).
+
+**Comprobado:** dos tests nuevos en `tests/test_project_forms.py`: uno para el formato y los avisos, y otro para comprobar que, con plan, la arquitectura llega entera aunque se resuma el resto, y que la nota del paso pide seguir el stack solo si existe. 473 tests en total.

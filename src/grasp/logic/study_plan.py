@@ -23,11 +23,12 @@ from grasp.domain.work_item import INTEGRATED, WorkItem
 from grasp.prompts.process_scripts import (ALL_STEPS_DONE, ANDROID_EXTRA, BUGFIX_NOTE, CHANGE_NOTE, CRITERIA_HEADER,
                                    EDIT_NOTE, EXPLORE_STEP, FINISH_WITH_TESTS, FINISH_WITHOUT_TESTS, FOCUS, LEVELS,
                                    LOCAL_NOTE, NEW_DOCUMENT_TITLE, NO_WORK_NOTE, OBJECTS_TITLE, PART_NOTE, PART_TEXTS,
-                                   STEP_HEADER, STEPS_DONE, TESTS_FIRST, WORK_INTEGRATED_NOTE, WORK_KIND_TITLES,
-                                   WORK_NOTE, WORK_PART_GOALS, WORK_READY_NOTE)
+                                   STACK_NOTE, STEP_HEADER, STEPS_DONE, TESTS_FIRST, WORK_INTEGRATED_NOTE,
+                                   WORK_KIND_TITLES, WORK_NOTE, WORK_PART_GOALS, WORK_READY_NOTE)
 
 CHECKBOX = re.compile(r"^[ \t]*[-*][ \t]+\[(?P<mark>[ xX])\][ \t]+(?P<text>.+?)[ \t]*$", re.M)
 CRITERION = re.compile(r"^[ \t]+[-*][ \t]+Comprueba:[ \t]*(?P<text>.+?)[ \t]*$", re.M | re.I)  # con sangría
+STACK_HEADING = re.compile(r"^#+[ \t]*stack", re.M | re.I)  # «### Stack» en la arquitectura, o «## Stack» a mano
 
 
 @dataclass(frozen=True)
@@ -154,4 +155,5 @@ def phase_note(requirements: str | None, design: str | None = None, xml: bool = 
         return header + EXPLORE_STEP
     return (header
             + (CRITERIA_HEADER + "".join(f"- {c}\n" for c in criteria) + TESTS_FIRST if criteria else "")
+            + (STACK_NOTE if STACK_HEADING.search(design or "") else "")  # sin stack escrito no hay nada que seguir
             + FOCUS + (FINISH_WITH_TESTS if criteria else FINISH_WITHOUT_TESTS))

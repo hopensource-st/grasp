@@ -17,7 +17,7 @@ from grasp.logic.data_question import is_data_question
 from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.design_process import CYCLES, FREE, NEW, PLAN, STEP, WORK_CYCLES, current_part, full_cycle, plain
+from grasp.domain.design_process import ARQUITECTURA, CYCLES, FREE, NEW, PLAN, STEP, WORK_CYCLES, current_part, full_cycle, plain
 from grasp.domain.work_item import WorkItem
 from grasp.logic.part_forms import without_answers
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
@@ -126,10 +126,12 @@ def wants_phase(s: Situation) -> bool:
 def _keep_section(s: Situation) -> Callable[[str], bool]:
     """Las secciones que van enteras aunque no quepa todo: la de la parte actual si ya existe (el plan, si lo hay),
     la de la anterior (la parte actual se construye sobre ella: las fichas salen de los contratos) y las decisiones
-    del proyecto, que todo cambio debe respetar."""
+    del proyecto, que todo cambio debe respetar. Con plan, también la arquitectura: al programar, el modelo tiene
+    que saber con qué lenguaje, librerías y carpetas se hace el código, y suele ser corta."""
     cycle = full_cycle(s.profile is ANDROID)
     part = PLAN if s.has_plan else current_part(s.requirements, s.design, s.profile is ANDROID)
-    parts = [part] + ([cycle[cycle.index(part) - 1]] if cycle.index(part) > 0 else [])
+    parts = ([part] + ([cycle[cycle.index(part) - 1]] if cycle.index(part) > 0 else [])
+             + ([ARQUITECTURA] if s.has_plan else []))
     return lambda heading: (any(p.done_in({plain(heading)}) for p in parts)
                             or plain(heading).startswith("decisiones"))
 
