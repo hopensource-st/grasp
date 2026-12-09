@@ -5,6 +5,8 @@ logic/work_integration.py.
 Como el editor de diseño, guarda directamente (es la propia persona quien rellena el formulario) y siempre sobre el
 archivo recién leído. El último guardado se puede deshacer.
 """
+from __future__ import annotations  # «list» es también un método de la clase: sin esto, Python 3.13 lee list[...] como el método
+
 from datetime import date
 
 from grasp.app.session import Session
