@@ -17,7 +17,9 @@ from grasp.logic.data_question import is_data_question
 from grasp.logic.document_context import fit_documents, fit_map, path_matches, words
 from grasp.domain.project_profile import ANDROID, DATOS, ProjectProfile
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.design_process import CYCLES, FREE, NEW, PLAN, STEP, current_part, full_cycle, plain
+from grasp.domain.design_process import CYCLES, FREE, NEW, PLAN, STEP, WORK_CYCLES, current_part, full_cycle, plain
+from grasp.domain.work_item import WorkItem
+from grasp.logic.part_forms import without_answers
 from grasp.logic.study_plan import edit_note, has_plan, phase_note
 from grasp.prompts.context import CONDENSED_NOTE, MAP_CONDENSED_NOTE, MAP_HEADER, REQUIREMENTS_HEADER
 from grasp.prompts.editing import EDIT_INSTRUCTIONS, REPLACE_INSTRUCTIONS, WRITE_MYSELF_NOTE
@@ -37,7 +39,8 @@ class Situation:
     has_workspace: bool = False
     requirements: str | None = None     # contenido de REQUISITOS.md (None si no existe)
     design: str | None = None           # contenido de DISEÑO.md (None si no existe)
-    cycle: str = STEP                   # con plan: seguir el paso, funcionalidad nueva o cambio pequeño
+    cycle: str = STEP                   # con plan: seguir el paso o un tipo de cambio (funcionalidad, arreglo...)
+    work: WorkItem | None = None        # funcionalidad o reestructuración: su archivo de cambios/
     project_map: str | None = None      # contenido de ARQUITECTURA.md
     question: str = ""
     debugging: bool = False             # la persona ha pegado un error
@@ -148,7 +151,10 @@ def build(s: Situation) -> TutorContext:
     if s.has_workspace and s.profile.tutor_notes:  # p. ej. buenas prácticas de Unity
         context.append(Message("system", s.profile.tutor_notes))
     # lo acordado va siempre, como el mapa: el código debe seguirlo. Si no caben enteros, por secciones
-    documents = [(name, text) for name, text in ((REQUIREMENTS_FILE, s.requirements), (DESIGN_FILE, s.design)) if text]
+    work = s.work if s.cycle in WORK_CYCLES else None  # el archivo del cambio va junto a los del proyecto
+    documents = [(name, text) for name, text in ((REQUIREMENTS_FILE, s.requirements), (DESIGN_FILE, s.design),
+                                                 (work.path if work else "", without_answers(work.text) if work else None))
+                 if text]
     budget = s.share(DOCUMENTS_SHARE)
     if budget is not None:  # los encabezados y el aviso también ocupan
         budget -= sum(estimate_tokens(REQUIREMENTS_HEADER.format(file=name) + CONDENSED_NOTE) for name, _ in documents)
@@ -159,7 +165,7 @@ def build(s: Situation) -> TutorContext:
     for name, text in documents:
         context.append(Message("system", REQUIREMENTS_HEADER.format(file=name) + (CONDENSED_NOTE if condensed else "")
                                + text))
-    phase = (Message("system", phase_note(s.requirements, s.design, s.profile is ANDROID, s.cycle))
+    phase = (Message("system", phase_note(s.requirements, s.design, s.profile is ANDROID, s.cycle, s.work))
              if wants_phase(s) else None)
     instructions = mode_instructions(s)
     return TutorContext(tuple(context), phase, Message("system", instructions) if instructions else None)

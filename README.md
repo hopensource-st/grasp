@@ -105,7 +105,13 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
    - **Editar:** propone cambios en tus documentos, tus tests y tu código (con *Lo escribo yo*, el código lo escribes tú). Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cuando estés de acuerdo con una parte, pulsa **Parte hecha**. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges **Funcionalidad nueva** (la diseñáis antes de programarla) o **Cambio pequeño** (frase completa, fichas afectadas y blindar).
+4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cuando estés de acuerdo con una parte, pulsa **Parte hecha**. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges qué vas a hacer:
+   - **Funcionalidad nueva**: la aplicación hará algo que antes no hacía.
+   - **Reestructurar**: hace lo mismo, organizado de otra forma.
+   - **Arreglar un fallo**: depuración en seis pasos y un test que reproduce el fallo.
+   - **Cambio pequeño**: frase completa, fichas afectadas y blindar.
+
+   La funcionalidad y la reestructuración se diseñan cada una en su archivo de `cambios/`, aparte de `DISEÑO.md`. El botón **Formulario** abre la parte actual: a la izquierda, para qué sirve y los campos, cada uno con su ayuda; a la derecha, cómo queda la sección y los avisos, al momento y sin IA. Las partes que no hacen falta se marcan con su motivo. Al terminar, **Integrar en DISEÑO.md** pasa las fichas, los contratos y los pasos al proyecto.
 
 **Ideas para empezar:**
 - *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
@@ -156,6 +162,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── design_process.py       el proceso de diseño: sus partes, dónde va cada una y en cuál está el proyecto
 │   ├── design.py               DISEÑO.md como tipos (fichas, relaciones, diagramas), de ida y vuelta
 │   ├── scale.py                la calculadora de escala: peticiones por segundo y datos, con sus cuentas
+│   ├── work_item.py            un cambio con archivo propio (funcionalidad o reestructuración): partes y en cuál va
 │   ├── data_model.py           el modelo de datos (tablas, columnas, relaciones) de un erDiagram o de un .sql
 │   └── model_catalog.py        los modelos que se ofrecen (Ligero / Potente / Teoría y datos)
 ├── logic/                 LÓGICA: decide sin tocar el exterior (sin disco, red ni IA)
@@ -170,6 +177,8 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── code_checks.py          avisos automáticos (seguridad, limpieza y los del manual) sobre el código nuevo
 │   ├── arrow_test.py           el test de las flechas que Grasp ofrece crear en los proyectos por roles
 │   ├── study_plan.py           la parte o el paso actual como mensaje para el modelo; pasos y criterios
+│   ├── part_forms.py           los formularios de cada parte de un cambio: para qué sirve, campos, sección y avisos
+│   ├── work_integration.py     integrar un cambio terminado en DISEÑO.md: fichas, contratos, pasos e historial
 │   ├── diagrams.py             «Ver diseño»: nueve vistas del diseño, cada una con su «cómo se lee»
 │   ├── design_checks.py        avisos del diseño y de los datos: qué pasa, por qué importa y cómo arreglarlo
 │   ├── proposal_checks.py      avisos de las propuestas: clases sin ficha y dependencias al revés
@@ -195,6 +204,7 @@ src/grasp/                 cada carpeta por lo que es (su rol); los imports apun
 │   ├── project.py              mapa, plan, «Comprobar» y «Paso hecho»
 │   ├── design.py               «Ver diseño» y el editor: guardar, vista previa y deshacer
 │   ├── new_development.py      «Desarrollo nuevo»: en qué parte estás, «Parte hecha» y el borrador sin carpeta
+│   ├── work.py                 los cambios de cambios/: crear, guardar cada parte, integrar y deshacer
 │   ├── describer.py, file_selector.py   consultas cortas a la IA (describir un archivo, elegir archivos)
 │   └── ai_model.py             elegir el modelo: descargarlo (Ollama) o probar y guardar una API
 └── web/                   FRONTERA: rutas HTTP (FastAPI) y la página del chat

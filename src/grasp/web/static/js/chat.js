@@ -94,6 +94,7 @@ export async function ask(question, mode) {
     const resp = await api("POST", "/conversations/" + state.currentId + "/chat", { text: question, files: [...state.selected], mode, auto_files: $("autoFiles").checked,
       write_myself: mode === "edit" && $("writeMyself").checked,  // «Lo escribo yo»: Grasp no toca el código
       cycle: $("cycle").value,
+      work: $("workBar").hidden ? null : $("work").value || null,  // funcionalidad o reestructuración: su archivo
       debug_step: mode === "tutor" ? state.debugStep : null });  // depurando: el tutor ayuda solo en ese paso  // con plan: el paso, algo nuevo o un cambio pequeño
     const reader = resp.body.getReader(), decoder = new TextDecoder();
     let md = "";

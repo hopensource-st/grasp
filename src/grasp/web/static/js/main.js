@@ -4,6 +4,7 @@ import "./design.js";
 import "./desktop.js";
 import { loadModel } from "./model.js";
 import { refreshWorkspace } from "./project.js";
+import "./work.js";
 
 newConversation();
 loadModel().catch(() => {});

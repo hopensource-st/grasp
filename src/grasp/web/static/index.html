@@ -55,6 +55,13 @@
     <button class="ghost" id="partDone">Parte hecha</button>
     <button class="ghost" id="saveDraft" hidden title="Escribe lo acordado en REQUISITOS.md y DISEÑO.md de la carpeta abierta">Guardar en esta carpeta</button>
   </div>
+  <div id="workBar" hidden>
+    <select id="work" aria-label="Qué cambio estás diseñando" title="Cada funcionalidad o reestructuración tiene su archivo en cambios/, aparte de DISEÑO.md"></select>
+    <span id="workNew" hidden><input id="workName" maxlength="120" placeholder="Nombre corto, p. ej. Exportar a PDF" aria-label="Nombre del cambio nuevo"><button class="ghost" id="workCreate" type="button">Crear</button></span>
+    <span id="workText"></span>
+    <button class="ghost" id="workForm" type="button" title="Rellena la parte actual: primero piensas tú, después Grasp lo revisa">Formulario</button>
+    <button class="ghost" id="workIntegrate" type="button" hidden title="Pasa las fichas, los contratos y los pasos a DISEÑO.md. Se puede deshacer">Integrar en DISEÑO.md</button>
+  </div>
   <div id="debugBar" hidden>
     <strong id="debugTitle"></strong>
     <span id="debugGoal"></span>
@@ -72,11 +79,13 @@
     <label id="writeMyselfRow" hidden title="Activado: en Editar, Grasp propone documentos y tests, pero no toca tu código. Te dice qué clases y métodos escribir; los escribes tú y pides «Revisar mi intento»">
       <input type="checkbox" id="writeMyself"> Lo escribo yo
     </label>
-    <select id="cycle" aria-label="Qué estás haciendo" title="Pregunta suelta: una duda, sin seguir el proceso. Desarrollo nuevo: una aplicación desde cero, por sus nueve partes (también sin carpeta). Paso del plan: el tutor te acompaña en el paso actual. Funcionalidad nueva: la diseñáis antes de programarla. Cambio pequeño: frase completa, fichas afectadas y blindar">
+    <select id="cycle" aria-label="Qué estás haciendo" title="Pregunta suelta: una duda, sin seguir el proceso. Desarrollo nuevo: una aplicación desde cero, por sus nueve partes (también sin carpeta). Paso del plan: el tutor te acompaña en el paso actual. Funcionalidad nueva: la aplicación hará algo nuevo; se diseña en su propio archivo de cambios/. Reestructurar: hace lo mismo, organizado de otra forma; también en su archivo. Arreglar un fallo: depuración en seis pasos y un test que lo reproduce. Cambio pequeño: frase completa, fichas afectadas y blindar">
       <option value="suelta">Pregunta suelta</option>
       <option value="nuevo">Desarrollo nuevo</option>
       <option value="paso" hidden>Paso del plan</option>
       <option value="funcionalidad" hidden>Funcionalidad nueva</option>
+      <option value="reestructurar" hidden>Reestructurar</option>
+      <option value="arreglo" hidden>Arreglar un fallo</option>
       <option value="cambio" hidden>Cambio pequeño</option>
     </select>
     <textarea id="text" placeholder="Escribe tu pregunta (Enter envía, Mayús+Enter salto de línea)" required></textarea>
@@ -97,6 +106,16 @@
     </div>
     <ul id="designProblems" hidden></ul>
     <div id="designBody" role="tabpanel"></div>
+  </div>
+</div>
+<div id="workPanel" hidden>
+  <div class="design-card" role="dialog" aria-modal="true" aria-labelledby="workTitle">
+    <div class="design-head">
+      <h2 id="workTitle">Cambio</h2>
+      <div id="workParts" role="tablist" aria-label="Partes del cambio"></div>
+      <button class="ghost" id="workClose" aria-label="Cerrar" title="Cerrar (Escape)">×</button>
+    </div>
+    <div id="workBody"></div>
   </div>
 </div>
 <div id="setup" hidden>

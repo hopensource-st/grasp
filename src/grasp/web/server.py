@@ -22,6 +22,7 @@ from grasp.app.new_development import DevelopmentError
 from grasp.domain.debugging import STEPS as DEBUG_STEPS
 from grasp.domain.design import DesignError
 from grasp.domain.scale import ScaleError
+from grasp.domain.work_item import WorkError
 from grasp.effects.workspace import WorkspaceError
 
 STATIC = Path(__file__).parent / "static"
@@ -49,8 +50,9 @@ class Question(BaseModel):
     mode: Literal["tutor", "review", "edit"] = "tutor"  # review: corrige tu intento · edit: propone cambios
     auto_files: bool = True                            # si no se marcan archivos, Grasp elige los necesarios
     write_myself: bool = False                         # «Lo escribo yo»: en Editar, Grasp no toca el código
-    # con plan: el paso, algo nuevo o un cambio pequeño; sin plan: desarrollo nuevo (las nueve partes) o pregunta suelta
-    cycle: Literal["paso", "funcionalidad", "cambio", "nuevo", "suelta"] = "paso"
+    # con plan: el paso o un tipo de cambio; sin plan: desarrollo nuevo (las nueve partes) o pregunta suelta
+    cycle: Literal["paso", "funcionalidad", "reestructurar", "arreglo", "cambio", "nuevo", "suelta"] = "paso"
+    work: str | None = Field(None, max_length=80)  # funcionalidad o reestructuración: su archivo de cambios/
     debug_step: int | None = Field(None, ge=1, le=len(DEBUG_STEPS))  # depuración en seis pasos: en cuál está
 
 
@@ -104,6 +106,18 @@ class Scale(BaseModel):
     years: float = 5
     peak: float = 10
     save: bool = False  # escribir «## Escala» en REQUISITOS.md
+
+
+class NewWork(BaseModel):
+    """Un cambio nuevo con archivo propio (app/work.py)."""
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["funcionalidad", "reestructurar"]
+
+
+class WorkAnswers(BaseModel):
+    """Lo escrito en el formulario de una parte: clave → texto, o lista de filas en los campos que se repiten."""
+    part: str = Field(min_length=1, max_length=40)
+    answers: dict = {}
 
 
 class Folder(BaseModel):
@@ -245,11 +259,47 @@ def create_app(services: Services, ai_model_controller: AIModelController, allow
     def undo_design():
         return design_call(services.design.undo)
 
+    # --- funcionalidades y reestructuraciones: cada una en su archivo de cambios/, con un formulario por parte ---
+
+    def work_call(action):
+        try:
+            return action()
+        except (WorkspaceError, WorkError, DesignError) as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/work")
+    def list_work():
+        return {"items": services.work.list()}
+
+    @app.post("/work")
+    def create_work(w: NewWork):
+        return work_call(lambda: services.work.create(w.name, w.kind))
+
+    @app.post("/work/undo")
+    def undo_work():
+        return work_call(services.work.undo)
+
+    @app.get("/work/{work_slug}")
+    def get_work(work_slug: str, part: str | None = None):
+        return work_call(lambda: services.work.get(work_slug, part))
+
+    @app.post("/work/{work_slug}/preview")
+    def preview_work(work_slug: str, a: WorkAnswers):
+        return work_call(lambda: services.work.preview(work_slug, a.part, a.answers))
+
+    @app.post("/work/{work_slug}/save")
+    def save_work(work_slug: str, a: WorkAnswers):
+        return work_call(lambda: services.work.save(work_slug, a.part, a.answers))
+
+    @app.post("/work/{work_slug}/integrate")
+    def integrate_work(work_slug: str):
+        return work_call(lambda: services.work.integrate(work_slug))
+
     @app.post("/conversations/{conversation_id}/chat")
     def chat(conversation_id: int, q: Question):
         stream = services.chat.send(conversation_id, q.text, q.files, edit=q.mode == "edit", auto_files=q.auto_files,
                                  review=q.mode == "review", cycle=q.cycle, debug_step=q.debug_step,
-                                 write_myself=q.write_myself)
+                                 write_myself=q.write_myself, work=q.work)
         if stream is None:
             raise HTTPException(404, "Conversación no encontrada")
         return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

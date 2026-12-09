@@ -17,12 +17,14 @@ import re
 from dataclasses import dataclass
 
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
-from grasp.domain.design_process import (CHANGE, FEATURE, OBJECTS, STEP, SYSTEM_PARTS, Part, current_part, full_cycle,
-                                  is_local, system_number)
-from grasp.prompts.process_scripts import (ALL_STEPS_DONE, ANDROID_EXTRA, CHANGE_NOTE, CRITERIA_HEADER, EDIT_NOTE,
-                                   EXPLORE_STEP, FEATURE_NOTE, FINISH_WITH_TESTS, FINISH_WITHOUT_TESTS, FOCUS, LEVELS,
-                                   LOCAL_NOTE, NEW_DOCUMENT_TITLE, OBJECTS_TITLE, PART_NOTE, PART_TEXTS, STEP_HEADER,
-                                   STEPS_DONE, TESTS_FIRST)
+from grasp.domain.design_process import (BUGFIX, CHANGE, OBJECTS, STEP, SYSTEM_PARTS, WORK_CYCLES, Part, current_part,
+                                  full_cycle, is_local, system_number)
+from grasp.domain.work_item import INTEGRATED, WorkItem
+from grasp.prompts.process_scripts import (ALL_STEPS_DONE, ANDROID_EXTRA, BUGFIX_NOTE, CHANGE_NOTE, CRITERIA_HEADER,
+                                   EDIT_NOTE, EXPLORE_STEP, FINISH_WITH_TESTS, FINISH_WITHOUT_TESTS, FOCUS, LEVELS,
+                                   LOCAL_NOTE, NEW_DOCUMENT_TITLE, NO_WORK_NOTE, OBJECTS_TITLE, PART_NOTE, PART_TEXTS,
+                                   STEP_HEADER, STEPS_DONE, TESTS_FIRST, WORK_INTEGRATED_NOTE, WORK_KIND_TITLES,
+                                   WORK_NOTE, WORK_PART_GOALS, WORK_READY_NOTE)
 
 CHECKBOX = re.compile(r"^[ \t]*[-*][ \t]+\[(?P<mark>[ xX])\][ \t]+(?P<text>.+?)[ \t]*$", re.M)
 CRITERION = re.compile(r"^[ \t]+[-*][ \t]+Comprueba:[ \t]*(?P<text>.+?)[ \t]*$", re.M | re.I)  # con sangría
@@ -110,14 +112,35 @@ def is_exploration(step: Step) -> bool:
     return step.text.lower().startswith("explorar")
 
 
-def phase_note(requirements: str | None, design: str | None = None, xml: bool = False, cycle: str = STEP) -> str:
+def work_note(cycle: str, work: WorkItem | None) -> str:
+    """Mensaje para el modelo en una funcionalidad o una reestructuración: en qué parte de su archivo estáis."""
+    kind = WORK_KIND_TITLES[cycle]
+    if work is None:
+        return NO_WORK_NOTE.format(kind=kind)
+    names = dict(kind=kind, name=work.name, file=work.path)
+    if work.status == INTEGRATED:
+        return WORK_INTEGRATED_NOTE.format(**names)
+    part = work.current
+    if part is None:
+        return WORK_READY_NOTE.format(**names)
+    done = [p.heading + (f" (no hace falta: {reason})" if (reason := work.skip_reason(p)) is not None else "")
+            for p in work.parts if work.is_done(p)]
+    return WORK_NOTE.format(**names, number=work.parts.index(part) + 1, total=len(work.parts), heading=part.heading,
+                            done=", ".join(done) or "ninguna", goal=WORK_PART_GOALS[part.key])
+
+
+def phase_note(requirements: str | None, design: str | None = None, xml: bool = False, cycle: str = STEP,
+               work: WorkItem | None = None) -> str:
     """Mensaje para el modelo: en qué parte del diseño o en qué paso estáis. None en un documento: no existe.
-    xml=True: proyecto Android. cycle: con plan, lo que ha elegido la persona (paso, funcionalidad o cambio)."""
+    xml=True: proyecto Android. cycle: con plan, lo que ha elegido la persona (el paso o un tipo de cambio).
+    work: en una funcionalidad o una reestructuración, su archivo de cambios/ (None si aún no lo ha creado)."""
     steps = parse_steps(plan_document(requirements, design)[1])
     if not steps:
         return part_note(requirements, design, xml)
-    if cycle == FEATURE:
-        return FEATURE_NOTE
+    if cycle in WORK_CYCLES:
+        return work_note(cycle, work)
+    if cycle == BUGFIX:
+        return BUGFIX_NOTE
     if cycle == CHANGE:
         return CHANGE_NOTE
     i = current_index(steps)

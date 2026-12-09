@@ -13,8 +13,8 @@ preguntar al modelo. Las secciones del proceso antiguo cuentan por su equivalent
 
 Ese es el ciclo completo (una aplicación nueva): la persona lo elige con «Desarrollo nuevo», y si no hay carpeta
 abierta lo acordado se guarda como borrador de la conversación. Sin plan también puede hacer una pregunta suelta.
-Con el plan hecho, elige en cada pregunta: seguir el paso del plan, diseñar una funcionalidad nueva (ciclo de
-funcionalidad) o un cambio pequeño (ciclo corto).
+Con el plan hecho, elige en cada pregunta: seguir el paso del plan, diseñar una funcionalidad nueva, reestructurar
+(lo mismo, organizado de otra forma), arreglar un fallo o un cambio pequeño.
 En un proyecto local de una persona, escala, arquitectura y cuellos de botella se resumen en una línea.
 """
 import re
@@ -24,9 +24,12 @@ from dataclasses import dataclass
 from grasp.domain.documents import DESIGN_FILE, REQUIREMENTS_FILE
 
 SYSTEM, OBJECTS = "sistema", "objetos"     # nivel de cada parte
-STEP, FEATURE, CHANGE = "paso", "funcionalidad", "cambio"  # ciclo elegido cuando ya hay plan
+# con plan: seguir el paso, o un cambio de uno de cuatro tipos. Funcionalidad y reestructurar tienen archivo propio en
+# cambios/ (domain/work_item.py); arreglar un fallo y el cambio pequeño, no: su registro es el test que los comprueba
+STEP, FEATURE, RESTRUCTURE, BUGFIX, CHANGE = "paso", "funcionalidad", "reestructurar", "arreglo", "cambio"
+WORK_CYCLES = (FEATURE, RESTRUCTURE)
 NEW, FREE = "nuevo", "suelta"  # sin plan: desarrollo nuevo (las nueve partes, también sin carpeta) o pregunta suelta
-CYCLES = (STEP, FEATURE, CHANGE, NEW, FREE)
+CYCLES = (STEP, FEATURE, RESTRUCTURE, BUGFIX, CHANGE, NEW, FREE)
 
 # «- Alcance: local, una persona», también con negritas («- **Alcance:** local») y sin guion: los modelos pequeños
 # lo olvidan, y sin la línea Escala y Cuellos de botella no se aligeran

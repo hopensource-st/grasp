@@ -1324,3 +1324,47 @@ De dónde salen: una conversación de prueba (una app Android de calendario mens
 9. **La corrección de la pregunta antes de aplicar** pide como mucho 60 palabras, sin código ni tablas. Es un límite medible, que los modelos pequeños cumplen mejor que «en pocas líneas».
 
 **Comprobado:** 11 tests nuevos (uno o varios por arreglo), con los textos reales de la conversación donde se puede. Que el modelo siga los guiones nuevos (7 y 8) se comprueba con el banco de pruebas, no con pytest.
+
+## Cambios con archivo propio y formularios como la calculadora
+
+**De dónde sale:** dos ideas de la usuaria (09/12/2026):
+- le gusta cómo funciona la calculadora de escala y quiere lo mismo en todas las partes del diseño;
+- un proyecto tiene muchas funcionalidades a lo largo de su vida, así que su diseño no debe mezclarse con el del proyecto.
+
+**Antes:** el ciclo «Funcionalidad nueva» era solo un guion para el modelo, y lo acordado iba a `DISEÑO.md`. Dos problemas:
+- Grasp sabe en qué parte estás por los títulos de los documentos. Si el proyecto ya tenía «## Fichas de clase», la parte de fichas de la funcionalidad salía como hecha.
+- No se podía llevar más de una funcionalidad a la vez, ni ver cuáles había.
+
+**Ahora hay cuatro tipos de trabajo con el plan hecho** (`domain/design_process.py`):
+
+| Tipo | ¿Archivo propio? | Por qué |
+|---|---|---|
+| Funcionalidad nueva | Sí, en `cambios/` | Es diseño nuevo: frase, contratos, fichas, comportamiento, blindar, evaluar y pasos |
+| Reestructurar | Sí, en `cambios/` | Cambia la organización sin cambiar lo que hace: qué duele, cómo es ahora, fichas, lo que no puede cambiar y pasos |
+| Arreglar un fallo | No | El registro es el test que reproduce el fallo. Si descubre un hueco del diseño, se corrige la ficha |
+| Cambio pequeño | No | Como antes: frase, fichas afectadas y blindar |
+
+**Un archivo por cambio** (`domain/work_item.py`): `cambios/exportar-a-pdf.md` lleva su título, `- Tipo:` y `- Estado:`. Como en el proyecto, una parte está hecha cuando su sección está en el archivo. Se eligió una carpeta para todos los tipos, y no una por tipo, para que el selector enseñe en una sola lista todo lo que está a medias.
+
+**Partes que se pueden saltar:** contratos, fichas y comportamiento. Al marcar «Este cambio no lo necesita», el formulario pide el motivo y la sección queda como «No hace falta: …». Decidir que algo no hace falta también es diseñar, y así el motivo queda escrito y el tutor puede comprobar que se sostiene. La frase, blindar, evaluar y los pasos no se pueden saltar.
+
+**Los formularios** (`logic/part_forms.py`) copian lo que funciona de la calculadora:
+1. Primero piensa la persona: el formulario no trae respuestas, solo preguntas con su ayuda.
+2. Arriba, «Para qué sirve»: unas líneas que enseñan la idea del manual (la frase completa, los roles, la regla de la flecha, *fail loud*, la escalera de la pereza). Es la parte de formación.
+3. Mientras escribe, a la derecha sale la sección tal como quedará, con sus diagramas (secuencia y estados), lo que falta y avisos sin IA. Por ejemplo: «parece hacer dos cosas», un porqué vago, un dominio que depende de otra ficha, un riesgo sin test o que falla en silencio.
+4. «Guardar» escribe la sección; «Guardar y pedir revisión» además pide al tutor que la revise. El tutor corrige sobre lo escrito y no escribe la sección por ella (guion `WORK_NOTE` en `prompts/process_scripts.py`).
+
+Lo escrito se guarda también, oculto, al final de la sección (`<!-- grasp-formulario: {...} -->`). Así el formulario se vuelve a abrir relleno. Al tutor se le manda el archivo sin esos comentarios, para no gastar tokens. Un límite conocido: si alguien edita la sección a mano y después guarda desde el formulario, gana lo del formulario.
+
+**Integrar** (`logic/work_integration.py`) pasa lo importante a `DISEÑO.md`, que debe seguir diciendo cómo es el sistema:
+- las fichas nuevas se añaden y las que cambian se sustituyen por su nombre;
+- los contratos, bajo «### Funcionalidad: …» en «## Contratos»;
+- los pasos, al plan, donde los sigue «Paso del plan»;
+- una línea en «## Historial de cambios» con el enlace al archivo.
+
+El archivo del cambio se queda como registro de qué se decidió y por qué, con «- Estado: integrado (fecha)». Integrar y cada guardado se pueden deshacer.
+
+**Un fallo de antes, encontrado al probarlo:** en `development.js` había un salto de línea de verdad dentro de un texto entre comillas (`"\n\n"` escrito como dos saltos). Eso no es JavaScript válido: el módulo no cargaba y la página entera se quedaba sin funcionar. Entró en el commit anterior. Hay un test nuevo en `tests/test_web_modules.py` que busca líneas que acaban abriendo comillas.
+
+**Comprobado:** 13 tests en `tests/test_work.py` (partes, formularios, avisos, respuestas guardadas, integrar, deshacer, nombres que no valen y lo que recibe el tutor). En Chrome, con un proyecto de prueba en una carpeta temporal: crear una funcionalidad, rellenar la frase (salen los tres avisos), saltar contratos con su motivo, ver la secuencia y los estados dibujados al momento e integrar. La barra del plan pasó a «Paso 2 de 2: Crear Exportador».
+

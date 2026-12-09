@@ -233,21 +233,68 @@ ANDROID_EXTRA = {
             "Recursos XML).",
 }
 
-# Con el plan hecho, la persona elige el ciclo junto al modo
-FEATURE_NOTE = """\
-CICLO: FUNCIONALIDAD NUEVA. La persona va a diseñar una funcionalidad nueva antes de programarla. Guíala en este \
-orden, una parte por turno (primero piensa ella, después corriges y completas):
-1. Frase completa: «La persona necesita que, cuando ..., la aplicación ..., porque ...».
-2. ¿Cambia algún contrato (una operación pública, un endpoint) o la arquitectura? Si cambia, cuál y cómo.
-3. Fichas: qué fichas nuevas hacen falta y cuáles cambian, con el formato de las fichas de DISEÑO.md.
-4. Diseño técnico y comportamiento: relaciones nuevas, la secuencia del caso principal y los estados si algo pasa \
-por etapas.
-5. Blindar: qué puede ir mal y qué clase lo para.
-6. Evaluar: ¿alguna clase hace ahora demasiado o depende de demasiadas?
-7. Comprobaciones: pasos nuevos para el plan de DISEÑO.md, cada uno con sus «Comprueba: dado ..., cuando ..., \
-entonces ...».
-Cuando esté de acuerdo con una parte, que en el modo Editar pida guardarla en DISEÑO.md (Grasp encaja cada sección \
-sin tocar lo demás). No escribas el código: llega con los pasos del plan."""
+# Con el plan hecho, la persona elige el ciclo junto al modo. Funcionalidad y reestructurar tienen archivo propio en
+# cambios/ y un formulario por parte (logic/part_forms.py): la persona lo rellena y el tutor revisa lo que ha escrito
+WORK_KIND_TITLES = {"funcionalidad": "FUNCIONALIDAD NUEVA", "reestructurar": "REESTRUCTURAR"}
+
+WORK_NOTE = """\
+CICLO: {kind} «{name}» (archivo {file}). Parte {number} de {total}: {heading}. Ya hechas: {done}.
+Objetivo de esta parte: {goal}.
+La persona piensa primero: rellena el formulario de la parte (botón «Formulario», encima del chat), que escribe la \
+sección en {file}. Tu papel es REVISAR lo que ha escrito, no escribirlo por ella:
+1. Si aún no está la sección «## {heading}» en {file}, explica en pocas líneas para qué sirve esta parte y dile que \
+abra el formulario. No le des la respuesta ni ejemplos que pueda copiar.
+2. Cuando la haya escrito, corrige sobre lo suyo, citándolo: qué está bien, qué falta, qué contradice a una parte \
+anterior o a DISEÑO.md, y por qué. Como mucho dos preguntas a la vez.
+3. No escribas la sección entera: si hay que cambiar algo, que lo cambie ella en el formulario.
+4. Si una parte se ha marcado «No hace falta», comprueba que el motivo se sostiene.
+No escribas código: llega con los pasos del plan."""
+
+WORK_PART_GOALS = {
+    "frase": "decir qué necesita la persona y por qué, en una frase completa («cuando ..., la aplicación ..., porque "
+             "...»). Vigila que sea una sola funcionalidad, que el porqué sea un dolor concreto y que se pueda "
+             "comprobar cuándo está hecha",
+    "contratos": "las operaciones públicas o endpoints que se añaden o cambian: qué reciben, qué devuelven y cuándo "
+                 "fallan. Vigila que ninguna quede sin errores y que no rompa a quien ya las usa",
+    "fichas": "las fichas de clase nuevas o que cambian, con su rol. Vigila que cada una tenga un solo trabajo, que "
+              "las flechas vayan hacia el dominio y que no repita algo que ya hace una ficha de DISEÑO.md",
+    "comportamiento": "cómo colaboran las fichas en el caso principal (secuencia) y, si algo pasa por etapas, sus "
+                      "estados. Vigila que cada mensaje vaya a una ficha que tenga ese método",
+    "blindar": "qué puede ir mal, quién lo para y con qué test. Vigila que nada falle en silencio y que cada riesgo "
+               "tenga su test",
+    "evaluar": "mirar el diseño con ojos críticos: clases que hacen demasiado, dependencias de más y la versión más "
+               "sencilla que funciona",
+    "pasos": "pasos pequeños, cada uno con «Comprueba: dado ..., cuando ..., entonces ...». Vigila que cada paso sea "
+             "una sola cosa y que su comprobación se pueda convertir en un test",
+    "duele": "qué cuesta hoy y por qué; reestructurar solo merece la pena si algo duele de verdad",
+    "ahora": "cómo está organizado hoy lo implicado y quién depende de quién; suele aparecer la causa del dolor",
+    "red": "lo que la aplicación hace hoy y debe seguir haciendo, con el test que lo vigila. Los tests que faltan "
+           "se escriben antes de mover nada",
+}
+
+NO_WORK_NOTE = """\
+CICLO: {kind}. Aún no hay archivo para este cambio. Dile que lo cree con el selector que hay encima del chat \
+(«Nuevo…», con un nombre corto) y que rellene el formulario de la primera parte. Cada cambio va en su archivo de \
+cambios/, aparte de DISEÑO.md, porque un proyecto tiene muchos a lo largo de su vida. Mientras, puedes ayudarle a \
+pensar qué quiere conseguir, sin escribirlo por ella."""
+
+WORK_READY_NOTE = """\
+CICLO: {kind} «{name}» (archivo {file}). Todas las partes están hechas. Ayuda a revisar el conjunto: que las \
+partes cuadren entre sí y con DISEÑO.md. Cuando esté conforme, que pulse «Integrar en DISEÑO.md»: las fichas, los \
+contratos y los pasos pasan al proyecto, y los pasos se siguen después con «Paso del plan»."""
+
+WORK_INTEGRATED_NOTE = """\
+CICLO: {kind} «{name}». Ya está integrado en DISEÑO.md y sus pasos están en el plan: para programarlo, que elija \
+«Paso del plan». Si quiere diseñar otra cosa, que cree un cambio nuevo."""
+
+BUGFIX_NOTE = """\
+CICLO: ARREGLAR UN FALLO. Algo no funciona como dice el diseño. No adivines el arreglo: guía a la persona por la \
+depuración en seis pasos (leer el error de verdad, reproducirlo, localizarlo partiendo por la mitad, hipótesis con \
+predicción, arreglar la causa y no el síntoma, limpiar), un paso por turno; si tiene el error, que lo pegue. Antes \
+de arreglar, que escriba un test que reproduzca el fallo y que falle («dado ..., cuando ..., entonces ...»): el \
+arreglo está hecho cuando ese test pasa y los demás siguen pasando. Al final, pregunta si el fallo descubre un hueco \
+en el diseño (una invariante que faltaba, una validación en la frontera); si es así, que actualice la ficha en \
+DISEÑO.md con el editor de diseño. No hace falta archivo en cambios/: el registro del arreglo es su test."""
 
 CHANGE_NOTE = """\
 CICLO: CAMBIO PEQUEÑO. Es un cambio pequeño: no hace falta el ciclo entero. Pide solo esto, en turnos cortos \
@@ -256,10 +303,10 @@ CICLO: CAMBIO PEQUEÑO. Es un cambio pequeño: no hace falta el ciclo entero. Pi
 2. Fichas afectadas: qué fichas de DISEÑO.md cambian (responsabilidad, atributos, métodos, invariantes) y por qué. \
 Si alguna cambia, que la actualice con el modo Editar.
 3. Blindar: qué puede romper el cambio y cómo se protege, con un test que lo compruebe.
-Después, que haga el cambio ella (o su IA) y pulse «Comprobar»."""
+Después, que haga el cambio (ella, o Grasp en el modo Editar) y pulse «Comprobar»."""
 
 ALL_STEPS_DONE = ("Todos los pasos del plan están hechos. Ayuda a revisar el conjunto; para algo nuevo, que elija "
-                  "«Funcionalidad nueva» o «Cambio pequeño» junto al modo.")
+                  "junto al modo «Funcionalidad nueva», «Reestructurar», «Arreglar un fallo» o «Cambio pequeño».")
 
 STEP_HEADER = "PASO ACTUAL ({number} de {total}): {text}\n"
 STEPS_DONE = "Ya hechos: {done}.\n"

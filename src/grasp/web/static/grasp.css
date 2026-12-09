@@ -244,3 +244,34 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* «Desarrollo nuevo»: la parte en que estás, «Parte hecha» y guardar el borrador */
 #devBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
 #devBar span { flex: 1; min-width: 200px; }
+/* Cambios con archivo propio (funcionalidad, reestructurar): la barra y el panel de formularios */
+#workBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#workBar select, #workBar input { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px system-ui; background: var(--bg); color: var(--fg); }
+#workBar #workText { flex: 1; min-width: 160px; color: var(--muted); }
+#workNew { display: flex; gap: 6px; }
+#workNew[hidden] { display: none; }
+#workNew input { width: 240px; }
+#workPanel { position: fixed; inset: 0; z-index: 15; background: #0007; display: grid; place-items: center; padding: 16px; }
+#workPanel[hidden] { display: none; }
+#workParts { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+#workParts button { padding: 5px 10px; font-size: 13px; }
+#workParts button.active { background: var(--btn); color: var(--btn-fg); }
+#workParts button.done:not(.active) { border-color: #2e7d32; }
+#workParts button.skipped:not(.active) { text-decoration: line-through; opacity: .7; }
+#workParts button.pending:not(.active) { opacity: .55; }
+#workBody { flex: 1; overflow: auto; padding: 16px 24px; }
+#workBody .purpose { border-left: 3px solid var(--btn); padding: 4px 12px; margin-bottom: 14px; font-size: 14px; }
+#workBody .purpose p { margin: 4px 0; }
+#workBody .saved-note { color: #2e7d32; font-size: 13px; margin: 0 0 10px; }
+#workBody .how { color: var(--muted); font-size: 14px; }
+.design-form fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 10px; }
+.design-form legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+.design-form .row { border-top: 1px dashed var(--line); padding-top: 8px; display: grid; gap: 8px; }
+.design-form .row:first-of-type { border-top: none; padding-top: 0; }
+.design-form .row-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.design-form .row-head button, .design-form .add { padding: 2px 8px; font-size: 12px; justify-self: start; }
+.design-form .skip { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.work-preview .missing { margin: 0 0 8px; padding-left: 18px; color: #b3261e; font-size: 13px; }
+.work-preview .hints { margin: 0 0 8px; padding-left: 18px; color: #8a5a00; font-size: 13px; }
+.work-preview .missing:empty, .work-preview .hints:empty { display: none; }
+@media (prefers-color-scheme: dark) { .work-preview .hints { color: #e0b44c; } }

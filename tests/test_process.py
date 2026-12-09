@@ -91,8 +91,11 @@ def test_el_plan_esta_en_diseño_y_si_no_en_requisitos():
 def test_con_plan_la_persona_elige_el_ciclo():
     plan = "## Plan de implementación\n- [ ] Clase Contacto\n"
     assert "PASO ACTUAL (1 de 1)" in phase_note(REQS, plan)
-    feature = phase_note(REQS, plan, cycle="funcionalidad")
-    assert "FUNCIONALIDAD NUEVA" in feature and "¿Cambia algún contrato" in feature and "Comprueba:" in feature
+    feature = phase_note(REQS, plan, cycle="funcionalidad")  # sin archivo aún: que lo cree (tests/test_work.py)
+    assert "FUNCIONALIDAD NUEVA" in feature and "Aún no hay archivo" in feature and "cambios/" in feature
+    assert "REESTRUCTURAR" in phase_note(REQS, plan, cycle="reestructurar")
+    bugfix = phase_note(REQS, plan, cycle="arreglo")
+    assert "ARREGLAR UN FALLO" in bugfix and "test que reproduzca el fallo" in bugfix
     change = phase_note(REQS, plan, cycle="cambio")
     assert "CAMBIO PEQUEÑO" in change and "Fichas afectadas" in change and "Blindar" in change
     assert "PROCESO DE DISEÑO" in phase_note(REQS, None, cycle="funcionalidad")  # sin plan, el ciclo completo

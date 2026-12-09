@@ -10,6 +10,7 @@ from grasp.app.new_development import NewDevelopmentService
 from grasp.app.project import ProjectService
 from grasp.app.proposals import ProposalService
 from grasp.app.session import Session
+from grasp.app.work import WorkService
 from grasp.effects.conversation_store import ConversationStore
 
 
@@ -22,6 +23,7 @@ class Services:
     chat: ChatService            # preguntas
     design: DesignService        # «Ver diseño» y el editor
     development: NewDevelopmentService  # «Desarrollo nuevo»: en qué parte, «Parte hecha» y el borrador
+    work: WorkService            # funcionalidades y reestructuraciones, cada una en su archivo de cambios/
 
 
 def build_services(client, store: ConversationStore, max_context_tokens: int,
@@ -33,4 +35,4 @@ def build_services(client, store: ConversationStore, max_context_tokens: int,
     proposals = ProposalService(session, client)
     return Services(store, session, ProjectService(session, describer), proposals,
                     ChatService(session, client, store, proposals, max_context_tokens, selector),
-                    DesignService(session), NewDevelopmentService(session, store))
+                    DesignService(session), NewDevelopmentService(session, store), WorkService(session))

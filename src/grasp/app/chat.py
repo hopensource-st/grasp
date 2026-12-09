@@ -14,7 +14,8 @@ from grasp.effects.conversation_store import ConversationStore
 from grasp.logic.error_trace import Trace, excerpt, find_trace
 from grasp.app.file_selector import FileSelector
 from grasp.domain.documents import DESIGN_FILE, MAP_FILE, REQUIREMENTS_FILE
-from grasp.domain.design_process import NEW, STEP, current_part
+from grasp.domain.design_process import NEW, STEP, WORK_CYCLES, current_part
+from grasp.domain.work_item import WorkItem, path_of
 from grasp.domain.project_profile import ANDROID, for_new_project
 from grasp.logic.process_hints import hint as process_hint
 from grasp.logic.study_plan import has_plan
@@ -43,22 +44,32 @@ class ChatService:
 
     def send(self, conversation_id: int, text: str, files: list[str] = (), edit: bool = False,
              auto_files: bool = False, review: bool = False, cycle: str = STEP,
-             debug_step: int | None = None, write_myself: bool = False) -> Iterator[str] | None:
+             debug_step: int | None = None, write_myself: bool = False,
+             work: str | None = None) -> Iterator[str] | None:
         """Devuelve la respuesta trozo a trozo, o None si la conversación no existe.
         edit=True (modo Editar): el modelo propone cambios que quedan pendientes de aprobación.
         review=True (modo Revisar): el modelo corrige lo que la persona ha escrito desde que empezó el paso.
         auto_files=True: si el usuario no marcó archivos, Grasp elige los que hacen falta.
         cycle: con el plan hecho, seguir el paso (STEP), diseñar una funcionalidad (FEATURE) o un cambio (CHANGE).
         debug_step: en Tutor, el paso de la depuración en seis pasos en que está la persona (1 a 6), o None.
-        write_myself=True («Lo escribo yo»): en Editar, Grasp no toca el código; solo documentos y tests."""
+        write_myself=True («Lo escribo yo»): en Editar, Grasp no toca el código; solo documentos y tests.
+        work: en una funcionalidad o una reestructuración, el nombre de su archivo en cambios/ (sin «.md»)."""
         conversation = self.store.get(conversation_id)
         if conversation is None:
             return None
-        return self._stream(conversation, text, list(files), edit, auto_files, review, cycle, debug_step, write_myself)
+        return self._stream(conversation, text, list(files), edit, auto_files, review, cycle, debug_step, write_myself,
+                            work)
+
+    def _read_work(self, cycle: str, work: str | None) -> WorkItem | None:
+        """El archivo del cambio elegido, o None si no hay (o el ciclo no lo usa)."""
+        if cycle not in WORK_CYCLES or not work or any(c in work for c in "/\\"):
+            return None
+        text = self.session.read_document(path_of(work))
+        return WorkItem.parse(work, text) if text else None
 
     def _stream(self, conversation: Conversation, text: str, files: list[str], edit: bool = False,
                 auto_files: bool = False, review: bool = False, cycle: str = STEP,
-                debug_step: int | None = None, write_myself: bool = False) -> Iterator[str]:
+                debug_step: int | None = None, write_myself: bool = False, work: str | None = None) -> Iterator[str]:
         workspace, profile, baseline = self.session.workspace, self.session.profile, self.session.baseline
         if not self.client.model:
             yield "*Primero elige un modelo de IA.*"
@@ -106,6 +117,7 @@ class ChatService:
         situation = Situation(
             profile=profile, mode=EDIT if edit else REVIEW if review else TUTOR,
             has_workspace=workspace is not None, requirements=requirements, design=design, cycle=cycle,
+            work=self._read_work(cycle, work),
             project_map=project_map, files=tuple(files), memory_tokens=self.context_tokens,
             question=text, debugging=trace is not None, findings=tuple(findings),
             debug_step=None if edit or review else debug_step, write_myself=write_myself,

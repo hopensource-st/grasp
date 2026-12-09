@@ -320,3 +320,6 @@ Versión 0.6.0. La parte A no cambia nada de lo que se ve: la red de seguridad s
   - Comprueba: dada una propuesta con un controlador y un test, cuando se aplica, entonces se escriben los dos; con «Lo escribo yo», solo el test, y el controlador sale con su motivo
 - [x] Guía de consulta a partir del manual
   - Es el propio manual, en el repositorio (`docs/manual-diseno-orientado-a-objetos.pdf`) y enlazado desde las fuentes de `GRASP_PLAN.md`: se consulta allí, no dentro de Grasp
+- [x] Cuatro tipos de trabajo con el plan hecho, y funcionalidades y reestructuraciones en su archivo de `cambios/`
+  - Funcionalidad nueva, reestructurar, arreglar un fallo y cambio pequeño. Las dos primeras tienen archivo propio (`domain/work_item.py`) con un formulario por parte, como la calculadora de escala (`logic/part_forms.py`): para qué sirve, campos con ayuda, la sección y avisos al momento sin IA, y partes que se saltan con su motivo. Al terminar, «Integrar en DISEÑO.md» (`logic/work_integration.py`)
+  - Comprueba: dada una funcionalidad con todas sus partes, cuando se integra, entonces sus fichas están en DISEÑO.md, sus pasos en el plan y queda una línea en «Historial de cambios»
