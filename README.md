@@ -23,16 +23,23 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 **Aprender**
 - **Te explica lo justo:** el concepto que necesitas (clases, encapsulación, herencia, interfaces, capas MVC…) con un ejemplo corto y una pregunta para que pienses el siguiente paso.
-- **Te ayuda desde el principio:** si sabes qué quieres hacer pero no qué necesita la aplicación, te guía por el proceso de diseño parte a parte: el qué en `REQUISITOS.md` y el cómo en `DISEÑO.md`. En cada parte piensas tú primero; Grasp corrige y completa.
-- **Te enseña a diseñar, parte por parte:** fichas de clase, arquitectura, pseudocódigo de los casos de uso (con los puntos de seguridad y lo que puede ir lento), stack, los XML en Android (cuáles, dónde y cuándo) y el plan de pasos. En cada parte, primero piensas tú con una pregunta y después Grasp corrige y completa.
 - **Errores para aprender a depurar:** pega un error y te explica qué significa, dónde está, cómo encontrarlo tú y una pista, sin darte la solución hecha.
 - **Datos y estadística:** te recomienda una técnica y una alternativa, sus supuestos, la fórmula bien dibujada, el código en Python, SQL o R y cómo leer el resultado. Tú analizas: Grasp no lee tus datos.
+
+**Diseñar antes de programar**
+- **Un proceso guiado en nueve partes:** si sabes qué quieres hacer pero no qué necesita la aplicación, Grasp te lleva de la idea al plan de pasos. El qué va en `REQUISITOS.md` y el cómo en `DISEÑO.md`.
+- **Un formulario en cada parte:** te explica para qué sirve la parte y qué conviene pensar, y mientras escribes ves al momento, sin IA, cómo queda la sección (con sus diagramas) y qué falta. Primero piensas tú; después el tutor revisa lo que has escrito.
+- **El tutor no te da el diseño hecho:** corrige lo tuyo, pregunta solo por lo que falta y, si no sabes algo, te da una pista. Si quieres que escriba él una sección, pídeselo («escríbela tú») y marcará lo que suponga.
+- **Ver diseño:** tu diseño en nueve vistas (fichas, clases, secuencia, estados, entidad-relación, sistema, API, escala y decisiones), cada una con su «cómo se lee» y avisos de lo que conviene revisar. Desde ahí también editas fichas y relaciones, y usas la calculadora de escala.
+- **Cada cambio en su archivo:** con el proyecto ya diseñado, una funcionalidad nueva o una reestructuración se diseña aparte, en `cambios/`, y al terminar se integra en `DISEÑO.md`. Una aplicación puede tener muchas.
 
 **Trabajar con tu proyecto**
 - **Lee tu código:** abre la carpeta de tu proyecto y pregunta. Si no marcas archivos, Grasp elige los que hacen falta y te dice cuáles ha mirado.
 - **Mapa de arquitectura:** genera `ARQUITECTURA.md` con las capas, qué hace cada archivo, un diagrama de conexiones y los fallos de diseño. Se mantiene al día solo.
 - **Revisa tu intento:** escribe tú el código del paso y pide que lo revise. Grasp corrige lo que has cambiado desde que empezó el paso.
 - **Especificación primero:** cada paso del plan puede llevar criterios de aceptación. Escribes un test por criterio y después el código; *Comprobar* ejecuta tus tests (pytest, en proyectos Python).
+- **Checklist de cierre:** al pulsar *Paso hecho*, Grasp te enseña el checklist del paso con lo que ha podido comprobar solo ya marcado: los tests, las dependencias que van al revés, los errores que se tragan sin avisar y los nombres vagos.
+- **Test de las flechas:** en proyectos organizados por roles, Grasp puede crear un test que falla si un import va en contra de la regla de las flechas.
 
 **Cambiar tus archivos (modo Editar)**
 - Pide un cambio y Grasp **crea, modifica o borra archivos**. Antes te enseña las diferencias en verde y rojo, con una línea de explicación por cambio.
@@ -99,19 +106,45 @@ Un solo archivo, sin instalación. Novedades y versiones anteriores en [Releases
 
 ## Cómo se usa
 
-1. **Abre tu proyecto** con **Abrir carpeta del proyecto**. Grasp detecta qué tipo de proyecto es (aplicación MVC, aplicación Android, videojuego Unity o análisis de datos) y adapta sus consejos. Puedes marcar archivos para preguntar por ellos, o dejar que Grasp elija.
+### Lo básico
+
+1. **Abre tu proyecto** con **Abrir carpeta del proyecto**. Grasp detecta qué tipo de proyecto es (aplicación MVC, aplicación Android, videojuego Unity, análisis de datos u organizado por roles) y adapta sus consejos. Puedes marcar archivos para preguntar por ellos o dejar que Grasp elija.
 2. **Crea el mapa** con **Crear mapa**. Grasp genera `ARQUITECTURA.md`, que le sirve de resumen de todo tu proyecto.
 3. **Elige el modo** antes de escribir:
    - **Tutor:** preguntas y explicaciones. Te guía sin darte el código, salvo que se lo pidas.
    - **Revisar mi intento:** corrige lo que has escrito tú desde que empezó el paso.
-   - **Editar:** propone cambios en tus documentos, tus tests y tu código (con *Lo escribo yo*, el código lo escribes tú). Revisa las diferencias y pulsa *Aplicar* (o *Deshacer* después).
-4. **Sigue el proceso:** si empiezas una aplicación, elige **Desarrollo nuevo** junto al modo (también sin carpeta: lo acordado se guarda en el borrador de la conversación hasta que pulses *Guardar en esta carpeta*). Cada parte tiene su **Formulario**: lo que conviene pensar (en Aclarar, las preguntas guía), la sección y los avisos al momento, sin IA, y «Guardar y pedir revisión» para que el tutor corrija lo que has escrito. Si lo hablas en el chat y pides al tutor que escriba la sección, pulsa **Parte hecha** para guardarla. Grasp te guía por sus nueve partes (aclarar, requisitos, escala, contratos, arquitectura, datos, inmersión en el diseño de objetos, cuellos de botella y plan) hasta los pasos del plan, en `DISEÑO.md`. En cada paso, cuando termines, pulsa **Comprobar** (pasa tus tests, en Python) y **Paso hecho**. Con el plan hecho, junto al modo eliges qué vas a hacer:
-   - **Funcionalidad nueva**: la aplicación hará algo que antes no hacía.
-   - **Reestructurar**: hace lo mismo, organizado de otra forma.
-   - **Arreglar un fallo**: depuración en seis pasos y un test que reproduce el fallo.
-   - **Cambio pequeño**: frase completa, fichas afectadas y blindar.
+   - **Editar:** propone cambios en tus documentos, tus tests y tu código (con *Lo escribo yo*, el código lo escribes tú). Revisa las diferencias y pulsa *Aplicar*, o *Deshacer* después.
+4. **Elige qué estás haciendo**, en el selector de al lado del modo. Grasp adapta lo que te pide según lo que elijas:
 
-   La funcionalidad y la reestructuración se diseñan cada una en su archivo de `cambios/`, aparte de `DISEÑO.md`. El botón **Formulario** abre la parte actual: a la izquierda, para qué sirve y los campos, cada uno con su ayuda; a la derecha, cómo queda la sección y los avisos, al momento y sin IA. Las partes que no hacen falta se marcan con su motivo. Al terminar, **Integrar en DISEÑO.md** pasa las fichas, los contratos y los pasos al proyecto.
+| Opción | Cuándo | Qué hace Grasp |
+|---|---|---|
+| **Pregunta suelta** | Una duda que no es de un paso | Responde y, si en realidad es una aplicación entera, te sugiere *Desarrollo nuevo* |
+| **Desarrollo nuevo** | Empiezas una aplicación | Te lleva por las nueve partes del diseño hasta el plan |
+| **Paso del plan** | Ya hay plan en `DISEÑO.md` | Te acompaña en el paso actual, sin adelantar los siguientes |
+| **Funcionalidad nueva** | La aplicación hará algo que antes no hacía | Diseñas el cambio en su archivo de `cambios/` y lo integras |
+| **Reestructurar** | Hace lo mismo, organizado de otra forma | Igual, con sus propias partes: qué duele, cómo está ahora y la red de seguridad |
+| **Arreglar un fallo** | Algo falla o hace lo que no debe | Depuración en seis pasos y un test que reproduce el fallo |
+| **Cambio pequeño** | Un ajuste acotado | Frase completa, fichas afectadas y qué blindar |
+
+Las cuatro últimas aparecen cuando el proyecto ya tiene plan.
+
+### Diseñar una aplicación nueva (Desarrollo nuevo)
+
+1. Elige **Desarrollo nuevo**. Funciona también sin carpeta: lo que guardes va al borrador de la conversación hasta que pulses **Guardar en esta carpeta**.
+2. Encima del chat verás en qué parte estás, por ejemplo «parte 3 de 9: Escala». Las partes son: Aclarar, Requisitos, Escala, Contratos, Arquitectura, Datos, la inmersión en el diseño de objetos (7.1 Fichas de clase, 7.2 Relaciones, 7.3 Secuencia, 7.4 Estados y 7.5 Blindar; en Android, también 7.6 Recursos XML), Cuellos de botella y Plan.
+3. Pulsa **Formulario**. Arriba tienes «Para qué sirve»; a la izquierda, los campos con su ayuda; a la derecha, la sección tal como quedará y los avisos, al momento. Las pestañas te llevan a cualquier parte, también a las ya hechas para revisarlas.
+   - En **Aclarar**, las preguntas guía ya están escritas: responde al menos tres y di qué decides por cada respuesta. Aunque la aplicación sea para ti, escribirlas es buena costumbre.
+   - Si el proyecto es local, de una persona, **Escala**, **Arquitectura** y **Cuellos de botella** se resuelven en una línea.
+   - **Datos** y **Estados** se pueden marcar como «No hace falta», con su motivo.
+4. Pulsa **Guardar** (pasa a la parte siguiente) o **Guardar y pedir revisión**, para que el tutor te diga qué está bien, qué falta y por qué. **Deshacer** quita el último guardado.
+5. Si prefieres hablarlo en el chat, adelante: el tutor corrige lo que cuentas. Si le pides que escriba él la sección, pulsa después **Parte hecha** para guardarla.
+6. Con la última parte, el plan queda en `DISEÑO.md`. Elige **Paso del plan** y ve paso a paso: programa (o pide a Grasp que lo haga en modo Editar), pulsa **Comprobar** para pasar tus tests y **Paso hecho** para cerrar el paso con su checklist.
+
+### Cambiar una aplicación que ya tiene diseño
+
+- **Funcionalidad nueva o Reestructurar:** ponle nombre y pulsa **Crear**. Se crea su archivo en `cambios/` (por ejemplo `cambios/exportar-contactos.md`) y se abre el formulario de su primera parte. Las partes que no apliquen (por ejemplo, contratos en una funcionalidad sin endpoints) se marcan como «No hace falta» con su motivo. Cuando estén todas, pulsa **Integrar en DISEÑO.md**: las fichas, los contratos y los pasos pasan al proyecto, y queda una línea en «Historial de cambios». Después, elige **Paso del plan** para programarlo.
+- **Arreglar un fallo:** el tutor te guía por los seis pasos de depuración (leer el error, reproducirlo, localizarlo, una hipótesis, arreglar la causa y limpiar). Antes de arreglarlo escribes un test que lo reproduce, y ese test es su registro (el fallo no tiene archivo propio). Cuando *Comprobar* falla, encima del chat aparece el paso de depuración en el que estás, con **Paso siguiente** y **Terminar**.
+- **Cambio pequeño:** se habla en el chat; Grasp te pide la frase completa del cambio, las fichas que toca y qué blindar.
 
 **Ideas para empezar:**
 - *«Quiero hacer una agenda de contactos en Python. ¿Por dónde empiezo?»*
