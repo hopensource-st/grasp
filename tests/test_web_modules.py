@@ -41,3 +41,12 @@ def test_el_estado_compartido_se_usa_siempre_desde_state():
 def test_la_pagina_carga_el_modulo_principal():
     html = (JS.parent / "index.html").read_text(encoding="utf-8")
     assert '<script type="module" src="/static/js/main.js"></script>' in html
+
+
+def test_ningun_texto_entre_comillas_se_parte_en_dos_lineas():
+    """Un salto de línea real dentro de "..." no es JavaScript válido: el módulo no carga y la página entera deja de
+    funcionar (pasó en development.js con «"\\n\\n"» escrito como dos saltos de verdad). Se escribe «\\n»."""
+    opened = re.compile(r'(?:[(?:+,=]|return)\s*"$')  # una línea que acaba abriendo comillas
+    broken = [f"{p.name}:{n}" for p in JS.glob("*.js")
+              for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if opened.search(line.rstrip())]
+    assert broken == []

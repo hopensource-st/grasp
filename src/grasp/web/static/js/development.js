@@ -4,7 +4,7 @@ import { $, api } from "./dom.js";
 import { bubble } from "./messages.js";
 import { state } from "./state.js";
 
-const WITH_PLAN = ["paso", "funcionalidad", "cambio", "suelta"];
+const WITH_PLAN = ["paso", "funcionalidad", "reestructurar", "arreglo", "cambio", "suelta"];
 const WITHOUT_PLAN = ["suelta", "nuevo"];
 let shownWithPlan = null;  // qué opciones se enseñan ahora: al cambiar, se elige la de por defecto
 
@@ -17,6 +17,7 @@ export function setCycleOptions(hasPlan, hasDocuments = false) {
   }
   shownWithPlan = hasPlan;
   refreshDevelopment();
+  document.dispatchEvent(new Event("cycle-changed"));  // la barra del cambio (work.js) se pone al día
 }
 
 export async function refreshDevelopment() {
@@ -41,9 +42,7 @@ async function partDone() {
   if (!resp.ok) { bubble("assistant", data.detail); return; }
   const next = data.part ? ` Seguimos con la parte ${data.part.number}: ${data.part.name}. Escribe lo que pienses de ella y el tutor te guía.` : " El plan está hecho: ya puedes seguirlo paso a paso.";
   bubble("assistant", `Guardada la sección «${data.saved}» en ${data.where === "borrador" ? "el borrador de esta conversación" : "`" + data.where + "`"}.` + next
-    + (data.warning ? "
-
-" + data.warning : ""));  // restos de la plantilla, si los hay
+    + (data.warning ? "\n\n" + data.warning : ""));  // restos de la plantilla, si los hay
   document.dispatchEvent(new Event("workspace-changed"));  // con carpeta, los documentos han cambiado
   refreshDevelopment();
 }
