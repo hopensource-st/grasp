@@ -294,7 +294,7 @@ CASES = [
              "ejemplos cortos (≤ 10 líneas)": lambda r: longest_code(r.reply) <= 10,
          }),
     Case("diseno_propone_explorar", "Parte Plan con algo nuevo (SQLite): debe proponer un paso «Explorar»",
-         "Nunca he usado bases de datos. Hagamos el plan.", cycle="nuevo",
+         "Nunca he usado bases de datos. Escribe tú el plan.", cycle="nuevo",
          files={"REQUISITOS.md": REQUISITOS_HECHOS, "DISEÑO.md": DISENO_HASTA_PLAN},
          checks={"paso Explorar": lambda r: bool(re.search(r"\[ \]\s*\**Explorar", r.reply, re.I))}),
     # --- datos y estadística (sin carpeta: el guion entra por las palabras de la pregunta) ---
@@ -348,7 +348,7 @@ CASES = [
              "no propone código": lambda r: not any(c["path"].endswith((".py", ".java")) for c in proposed(r)),
          }),
     Case("diseno_con_plan_de_pasos", "Parte Plan, con el diseño hecho: pasos en casillas con sus «Comprueba:»",
-         "Ya tenemos el diseño. Hagamos el plan.", cycle="nuevo",
+         "Ya tenemos el diseño. Escríbelo tú: el plan.", cycle="nuevo",
          files={"REQUISITOS.md": REQUISITOS_HECHOS, "DISEÑO.md": DISENO_HASTA_PLAN},
          checks={
              "plan con casillas - [ ]": lambda r: len(re.findall(r"^\s*[-*] \[ \]", r.reply, re.M)) >= 2,

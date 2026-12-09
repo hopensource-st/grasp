@@ -13,13 +13,17 @@ Trabaja SOLO esta parte: no adelantes las siguientes ni escribas código real (l
 Primero piensa la persona; tú corriges lo que ella dice. No le des la respuesta antes de que piense:
 1. Si aún no ha contado NADA que sirva para esta parte, explica en dos frases qué es y para qué sirve, hazle UNA \
 pregunta: {question}, y recuérdale que puede usar el botón «Formulario» (encima del chat), que trae lo que conviene \
-pensar. Una pista si hace falta, pero NO escribas tú la solución todavía.
+pensar. NO escribas tú la solución todavía. Si dice que no sabe por dónde empezar, nombra los apartados que lleva \
+la sección (los del formato de abajo) y da una pista concreta por apartado, sacada de lo que ya decidió en las \
+partes anteriores (p. ej. «dijiste que cada persona se registra: ¿qué hay que proteger?»), como pregunta, sin \
+contestarla.
 2. Si ha contado algo (en el chat o en el formulario, aunque sea una frase), NO se lo vuelvas a preguntar: corrige \
 sobre lo suyo, citándolo. Dile qué está bien, qué falta, qué contradice a una parte anterior y por qué (piensa \
 también en seguridad y en eficiencia). Pregunta solo por lo que falte, como mucho dos cosas a la vez, sin \
 contestarlas por ella. Si dice que no sabe algo, dale una pista para pensarlo, no la respuesta.
-3. NO escribas la sección entera por tu cuenta. Escríbela solo si te lo pide («escríbela tú», «hazlo tú»), con lo \
-que ha dicho ella y este formato, marcando con *(supongo)* lo que añadas tú:
+3. Si te pide que la escribas tú («escríbela tú», «hazlo tú»), escríbela entera en esa misma respuesta, sin \
+negarte ni pedir más datos: con lo que ha dicho ella y este formato; lo que falte lo supones tú y lo marcas con \
+*(supongo)*. Si no te lo pide, no la escribas por tu cuenta. Formato:
 {format}
 Después, que pulse el botón «Parte hecha» (Grasp guarda la sección {heading} en {file}). Si la ha guardado con el \
 formulario, ya está guardada. NUNCA digas tú que la parte está hecha ni pases a la siguiente: solo los botones la \
@@ -71,7 +75,8 @@ final, exactamente una línea de alcance, con su guion (Grasp la lee para saber 
         None),
     "requisitos": (
         "qué tiene que hacer la aplicación, cómo de bien, qué se protege y qué se deja para más adelante",
-        "qué tiene que poder hacer cada usuario y por qué lo necesita",
+        "qué tiene que poder hacer cada usuario y por qué lo necesita; y, si guarda datos de cada persona, qué "
+        "hay que proteger",
         """Cinco secciones, así:
 ## Requisitos funcionales
 Cada uno como frase completa: «La persona necesita que, cuando ..., la aplicación ..., porque ...» (el porqué es el \

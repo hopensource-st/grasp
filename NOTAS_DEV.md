@@ -1397,3 +1397,10 @@ Hay un test por cada una de estas lecturas en `tests/test_project_forms.py`.
 **Sin carpeta**, guardar desde el formulario va al borrador de la conversación. Si aún no hay conversación, se crea, porque el borrador vive en ella. «Deshacer» solo funciona con carpeta.
 
 **Comprobado:** 10 tests en `tests/test_project_forms.py`. En Chrome, con una carpeta vacía: Aclarar con las preguntas guía, guardar (pasa a Requisitos), Escala en una línea por ser local y el diagrama de Datos dibujado al momento.
+
+**Probado con Ollama (banco de pruebas, gemma4:12b y qwen2.5-coder:14b):**
+- *Escribir la sección cuando se pide* funcionó a la primera. *Dar pistas cuando no sabe* no escribía la sección (bien), pero las pistas eran genéricas: los modelos pequeños copian casi literal la pregunta fija de la parte, y nunca salía la seguridad. Arreglo: la pregunta de Requisitos incluye «si guarda datos de cada persona, qué hay que proteger», y la regla 1 pide nombrar los apartados de la sección con una pista concreta por apartado, sacada de lo ya decidido.
+- Con tanto «NO escribas», qwen se pasaba al otro lado: aunque se lo pidieran, decía «no puedo escribirla por ti» o pedía más datos. La regla 3 empieza ahora por la excepción: si te lo pide, escríbela entera en esa respuesta, sin negarte; lo que falte, *(supongo)*. Es una lección general con modelos pequeños: una prohibición repetida pesa más que su excepción, así que la excepción va delante y en positivo.
+- Los casos del Plan («Hagamos el plan») esperaban el comportamiento anterior. Ahora dicen «escríbelo tú», como el de requisitos.
+- Resultado con el guion final: las pistas mencionan la seguridad en 6 de 10 respuestas de gemma y en 5 de 5 de qwen; escribe la sección cuando se pide en 5 de 5 de gemma y en 3 de 5 de qwen (a veces aún se niega); Plan y «Explorar», 6 de 6 con los dos.
+
